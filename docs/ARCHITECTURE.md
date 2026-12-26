@@ -56,7 +56,7 @@ Later records refer to a **recording**, never to a performance number, and ask f
 
 ### Which videos of a library
 
-[`captionarr/library.py`](../captionarr/library.py) finds the videos of the operator's folders and says for each why it is in or out. [`captionarr/naming.py`](../captionarr/naming.py) reads which episode or film a file is from its folders, its name and the `.nfo` file of the show. Neither changes anything in a media folder, and neither starts work. No page calls them yet, and the only command is the preview below.
+[`captionarr/library.py`](../captionarr/library.py) finds the videos of the operator's folders and says for each why it is in or out. [`captionarr/naming.py`](../captionarr/naming.py) reads which episode or film a file is from its folders, its name and the `.nfo` file of the show. Neither changes anything in a media folder, and neither starts work. No page calls them yet. There are two commands, a preview of the names and one that reads the videos, both below.
 
 - **Two steps:** `sweep` lists the folders, and `arrived` does the same for one file that somebody told about. `look` then reads one video to its end, with the steps below, and is repeated only if the file, its name or a subtitle beside it changed. `files` works out the state from what is noted, so an answer counts at once.
 - **Mixed folders:** only the genre or tag in a `.nfo` file says that a show is anime. Another genre leaves it out. Animation, or no information, is one question for the show, and none of its videos is opened before the answer.
@@ -82,6 +82,18 @@ python3 -B tools/preview_library.py --anime /media/anime --mixed /media/films --
 ```
 
 It reads names, sizes and dates, and `.nfo` files only with `--nfo`. The printed counts hold no names, and a name that was not understood appears as a shape such as `a/a a 0.a`. The file from `--names` lists the shows and episodes as understood. It is private, and only its owner can read it.
+
+[`tools/read_library.py`](../tools/read_library.py) then reads the videos and keeps what it finds in the state folder. It makes no subtitle:
+
+```sh
+python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --anime /media/anime --limit 20
+```
+
+- **One at a time, with `library.look_all`.** It can be stopped at any time and goes on with the next run. New files are waited for once, for a minute.
+- **The model is needed** to compare English text with the dub. Without English text nothing is heard.
+- **`too_slow` is tried once more in every run,** after all others, because a busy drive may have been the reason. Everything else that is held waits until the file changes.
+- **`failed`** is a video that could not be noted. Nothing is kept of it, so the next run tries again, and the others go on.
+- The printed lines hold no names. `--names` writes them into a private file. Questions cannot be answered with this command yet.
 
 ### Which sound gets subtitles
 

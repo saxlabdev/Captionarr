@@ -200,7 +200,7 @@ with `CAPTIONARR_MODEL=large-v3-turbo` by default; set it to the model you provi
 `./models` read-only, `./config` writable and `./media` read-only (change these with `CAPTIONARR_MODELS`,
 `CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`.
 
-Nothing works through a library by itself yet, so the container keeps a
+Nothing makes subtitles for a library by itself yet, so the container keeps a
 `sleep infinity` command alive for the healthcheck and for `docker compose exec`:
 
 ```sh
