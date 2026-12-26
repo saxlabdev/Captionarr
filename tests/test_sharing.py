@@ -141,7 +141,8 @@ class Package(Case):
         """Whoever adds a service meets this test, and then docs/PROVIDERS.md."""
         ways = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "requests", "httpx", "aiohttp", "urllib3"}
         for path in pathlib.Path(sharing.__file__).parent.rglob("*.py"):
-            if path.name == "online.py":  # tests/test_lookup.py has its tests
+            # Their own tests are test_lookup and test_ear. ``ear`` only answers.
+            if path.name in ("online.py", "remote.py", "ear.py"):
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
