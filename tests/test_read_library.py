@@ -4,6 +4,7 @@ import contextlib
 import io
 import os
 import pathlib
+import shutil
 import stat
 import tempfile
 import unittest
@@ -139,6 +140,43 @@ class Reading(unittest.TestCase):
         self.assertIn("state folder", err)
         with self.assertRaises(SystemExit):
             self.run_tool("--limit", 0)
+
+    def test_a_state_folder_is_only_made_where_it_belongs(self):
+        self.run_tool("--limit", 1)
+        first, self.state = self.state, self.anime / "state"
+        self.assertIn("no library folder yet", self.run_tool(folders=False)[2])
+        self.assertFalse(self.state.exists())  # nothing is made only to find that out
+        first.rename(self.state)  # it knows its folders, also those that are not named now
+        before = sorted((p.name, p.stat().st_size) for p in self.state.iterdir())
+        for more in ((), ("--mixed", self.top)):
+            code, _, err = self.run_tool(*more, folders=False)
+            self.assertEqual((code, "state folder" in err), (1, True))
+        self.assertEqual(sorted((p.name, p.stat().st_size) for p in self.state.iterdir()), before)
+        with library.Store(self.top / "other") as other:  # as after a run that was killed: all is in the second file
+            library.add(other, self.films, "mixed")
+            shutil.copytree(self.top / "other", self.films / "state")
+        self.state = self.films / "state"
+        self.assertIn("state folder", self.run_tool(folders=False)[2])
+
+    def test_a_slow_one_is_tried_once_in_a_run(self):
+        slow = mock.Mock(side_effect=library.Unusable("too_slow", "made up"))
+        with mock.patch.object(library, "observe", slow):
+            self.run_tool("--limit", 3)
+            self.assertEqual(slow.call_count, 3)
+            self.put(f"{made.SHOW}/Season 1/{made.SHOW} - S01E04.mkv", made.video(4))
+            with mock.patch("captionarr.library._why", self.new_waits(library._why)):
+                self.run_tool()
+        self.assertEqual((slow.call_count, self.waits), (3 + 4, [1.0]))
+
+    def new_waits(self, real):
+        """The fourth episode is still copied until the command has waited."""
+
+        def why(row, *more):
+            if b"E04" in row["path"] and not self.waits:
+                return "waiting", "still_copying"
+            return real(row, *more)
+
+        return why
 
     def test_a_model_that_is_not_there(self):
         missing = mock.Mock(side_effect=tool.Missing("there is no model"))

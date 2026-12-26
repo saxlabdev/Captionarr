@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import itertools
 import os
 import pathlib
@@ -31,7 +32,7 @@ from tools.preview_library import _place, _write  # noqa: E402
 
 def _add(store: Store, folders) -> None:
     """Adds those that are new. One that is there already has to be of the same kind."""
-    known = {os.fsdecode(path): kind for path, kind in store.db.execute("SELECT path, kind FROM root")}
+    known = dict(_folders(store.db))
     for folder, kind in folders:
         place = os.path.realpath(folder)
         if known.get(place, kind) != kind:
@@ -40,8 +41,23 @@ def _add(store: Store, folders) -> None:
             library.add(store, place, kind)
 
 
+def _folders(db) -> list[tuple[str, str]]:
+    return [(os.fsdecode(path), kind) for path, kind in db.execute("SELECT path, kind FROM root")]
+
+
 def _outside(state: str, folders) -> None:
+    """Asked before the state folder is opened, because opening makes one that is not there. If it is new, only the
+    folders that are named now can be known."""
     place = os.path.realpath(state)
+    path = pathlib.Path(place, "state.db")
+    if path.exists():
+        # Without "immutable", SQLite would leave two files beside it. With changes in one of them it has to read that.
+        how = "mode=ro" if os.path.exists(f"{path}-wal") else "mode=ro&immutable=1"
+        with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?{how}", uri=True)) as db:
+            with contextlib.suppress(sqlite3.OperationalError):  # an older version, which knows no folders
+                folders = folders + _folders(db)
+    if not folders:
+        raise StoreError("there is no library folder yet; name one with --anime or --mixed")
     for folder, _ in folders:
         top = os.path.realpath(folder)
         if os.path.commonpath([top, place]) == top:
@@ -55,12 +71,13 @@ def read(store: Store, recognizer, limit: int | None, say, wait=time.sleep) -> N
         found = speech.transcribe(store, source, position, path, seen, recognizer, spans=spans)
         return recognition.words_of(store, found)
 
-    done = 0
+    done, tried = 0, set()
     for last in (False, True):
         swept = library.sweep(store)
         say(f"{swept.videos} videos, {len(swept.away)} library folders away, {swept.closed} folders cannot be read")
         started = time.monotonic()
-        for one in itertools.islice(library.look_all(store, hear), None if limit is None else limit - done):
+        left = None if limit is None else limit - done
+        for one in itertools.islice(library.look_all(store, hear, tried=tried), left):
             done += 1
             say(f"{done}: {one.state}, {one.reason}, {time.monotonic() - started:.1f} seconds")
             started = time.monotonic()
@@ -82,7 +99,7 @@ def names(store: Store) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("state", help="the folder where Captionarr keeps what it knows")
+    parser.add_argument("state", help="the folder where Captionarr keeps what it knows, outside every library folder")
     parser.add_argument("--model", required=True, help="folder of a faster-whisper model")
     parser.add_argument("--anime", action="append", default=[], metavar="FOLDER", help="holds only anime")
     parser.add_argument("--mixed", action="append", default=[], metavar="FOLDER", help="holds other films or shows too")
@@ -103,10 +120,7 @@ def main(argv=None) -> int:
         recognizer.request()  # a model that is not there is said now, and not after the first hour
         with Store(args.state) as store:
             _add(store, given)
-            folders = [(os.fsdecode(path), kind) for path, kind in store.db.execute("SELECT path, kind FROM root")]
-            if not folders:
-                raise StoreError("there is no library folder yet; name one with --anime or --mixed")
-            place, code = args.names and _place(args.names, folders), 0
+            place, code = args.names and _place(args.names, _folders(store.db)), 0
             try:
                 read(store, recognizer, args.limit, say)
             except KeyboardInterrupt:

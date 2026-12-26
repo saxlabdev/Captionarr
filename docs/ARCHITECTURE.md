@@ -71,7 +71,7 @@ Later records refer to a **recording**, never to a performance number, and ask f
 | `waiting` | `still_copying`, `not_read`, `incomplete_video` |
 | `skipped` | `extra`, `not_anime`, `chosen`, `official_captions`, `no_audio`, `no_english_audio` |
 | `asks` | `which_episode`, `which_show`, `is_it_anime`, `other_episode`, and the questions about the sound and the captions |
-| `held` | `unreadable`, `no_picture`, `too_slow` |
+| `held` | `unreadable`, `no_picture`, `too_slow`, and `failed`, which only `look_all` gives and nobody keeps |
 
 An answer is `belongs`, `on` (also with official captions), `off` or `open`, which takes it back. The newest one counts. One for an episode wins over that of its show.
 
@@ -93,6 +93,7 @@ python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --
 - **The model is needed** to compare English text with the dub. Without English text nothing is heard.
 - **`too_slow` is tried once more in every run,** after all others, because a busy drive may have been the reason. Everything else that is held waits until the file changes.
 - **`failed`** is a video that could not be noted. Nothing is kept of it, so the next run tries again, and the others go on.
+- **The state folder** must not lie in a library folder. That is checked against the folders that are named and those it knows. A new state folder inside a library folder that is not named cannot be noticed.
 - The printed lines hold no names. `--names` writes them into a private file. Questions cannot be answered with this command yet.
 
 ### Which sound gets subtitles
