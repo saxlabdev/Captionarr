@@ -8,6 +8,9 @@ was found is kept in the state folder, so the next run goes on where this one st
 
 ``--each 1`` reads one video of every show, to see what a library holds. It says nothing certain about the others.
 
+A video is read only once, until its file changes. ``--again unreadable`` reads those with this result once more, for
+example after an update of Captionarr. It is only needed for the first of several runs.
+
 What it prints holds no names, so it can be shown to others. ``--names`` writes every video with its state into a new
 file for the owner alone.
 """
@@ -114,6 +117,7 @@ def main(argv=None) -> int:
     parser.add_argument("--mixed", action="append", default=[], metavar="FOLDER", help="holds other films or shows too")
     parser.add_argument("--limit", type=int, metavar="N", help="stop after N videos")
     parser.add_argument("--each", type=int, metavar="N", help="at most N videos of each show, with earlier runs")
+    parser.add_argument("--again", action="append", default=[], metavar="REASON", help="read these results again")
     parser.add_argument("--names", metavar="FILE", help="write what was found into this new, private file")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
@@ -132,6 +136,8 @@ def main(argv=None) -> int:
         recognizer.request()  # a model that is not there is said now, and not after the first hour
         with Store(args.state) as store:
             _add(store, given)
+            for reason in args.again:
+                say(f"{library.read_again(store, reason)} videos with {reason} are read again")
             place, code = args.names and _place(args.names, _folders(store.db)), 0
             try:
                 read(store, recognizer, args.limit, args.each, say)

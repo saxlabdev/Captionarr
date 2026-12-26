@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 
-from . import captions, naming, selection
+from . import captions, naming, sound
 from .observe import Unusable, observe
 from .store import Store, StoreError, _writing
 
@@ -424,6 +424,13 @@ def look_all(
                 yield replace(one, state="held", reason="failed")
 
 
+def read_again(store: Store, reason: str) -> int:
+    """Every video that was read with this result waits to be read once more, as after a correction in Captionarr. The
+    words that were heard stay."""
+    with _writing(store.db):
+        return store.db.execute("UPDATE file SET state = NULL, reason = NULL WHERE reason = ?", (reason,)).rowcount
+
+
 def _file(store: Store, path: str, now: float | None) -> File:
     found = next((f for f in files(store, now) if f.path == path), None)
     if found is None:
@@ -466,7 +473,7 @@ def _take_along(store: Store, old: int, new: int) -> None:
 
 
 def _judge(store: Store, path: str, source: int, seen, hear: Hear | None, tell: Tell | None) -> tuple[str, str]:
-    chosen = selection.select(store, source, seen)
+    chosen = sound.settle(store, source, path, seen)
     if chosen.question:
         return "skipped" if chosen.question in ("no_audio", "no_english_audio") else "asks", chosen.question
     tracks = captions.inside(path, seen.picture.start) + captions.beside(store, path)
