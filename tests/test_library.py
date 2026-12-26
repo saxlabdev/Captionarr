@@ -342,6 +342,58 @@ class Arrivals(Case):
             library.look(self.store, library.files(self.store)[0].path, self.hear, self.now)
 
 
+class All(Case):
+    def look_all(self, hear=None):
+        found = library.look_all(self.store, hear or self.hear, lambda: self.now)
+        return [(pathlib.Path(f.path).name[-10:-4], f.state, f.reason) for f in found]
+
+    def test_every_video_that_waits_is_read_once(self):
+        self.episode(1)
+        self.episode(2, 1, texts=("English",))
+        self.put(f"{SHOW}/A Door.mkv")
+        self.sweep()
+        self.episode(3, 2)
+        self.sweep(wait=False)  # it is new, so it waits
+        found = [("S01E01", "ready", "no_captions"), ("S01E02", "skipped", "official_captions")]
+        self.assertEqual((self.look_all(), self.look_all()), (found, []))
+        self.now += library.SETTLED
+        self.assertEqual(self.look_all(), [("S01E03", "ready", "no_captions")])
+
+    def test_it_can_be_left_and_goes_on(self):
+        for n in (1, 2, 3):
+            self.episode(n, n)
+        self.sweep()
+        self.assertEqual(next(library.look_all(self.store, None, lambda: self.now)).state, "ready")
+        self.assertEqual([f[0] for f in self.look_all()], ["S01E02", "S01E03"])
+
+    def test_a_slow_one_is_tried_again_after_the_others_and_once_each_time(self):
+        slow, _ = self.episode(1), self.episode(2, 1)
+        self.sweep()
+        real, stuck = library.observe, [True]
+
+        def observe(path):
+            if path == str(slow) and stuck[0]:
+                raise library.Unusable("too_slow", "made up")
+            return real(path)
+
+        with mock.patch.object(library, "observe", observe):
+            self.assertEqual(self.look_all(), [("S01E01", "held", "too_slow"), ("S01E02", "ready", "no_captions")])
+            self.assertEqual(self.look_all(), [("S01E01", "held", "too_slow")])
+            self.episode(3, 2)
+            self.sweep()
+            stuck[0] = False
+            self.assertEqual(self.look_all(), [("S01E03", "ready", "no_captions"), ("S01E01", "ready", "no_captions")])
+        self.assertEqual(self.look_all(), [])
+
+    def test_one_that_cannot_be_noted_does_not_stop_the_others(self):
+        self.episode(1, texts=("English",))
+        self.episode(2, 1)
+        self.sweep()
+        broken = mock.Mock(side_effect=StoreError("made up"))
+        self.assertEqual(self.look_all(broken), [("S01E01", "held", "failed"), ("S01E02", "ready", "no_captions")])
+        self.assertEqual(self.look_all(), [("S01E01", "skipped", "official_captions")])
+
+
 class Gone(Case):
     def test_a_file_that_is_gone(self):
         one, two = self.episode(1), self.episode(2, 1)

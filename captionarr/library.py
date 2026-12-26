@@ -4,6 +4,7 @@
     sweep    lists the folders. Cheap, and it finds what no event told
     arrived  the same for one file, when somebody says that it is there
     look     reads one video to its end: which episode it is, which dub, and whether it has official captions
+    look_all looks at every video that waits, one after another
     choose   what a person answers, for a show or for one episode
     files    every video with its state and the reason, worked out from what is noted
 
@@ -18,8 +19,8 @@ import hashlib
 import os
 import stat
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field, replace
 
 from . import captions, naming, selection
 from .observe import Unusable, observe
@@ -384,6 +385,27 @@ def look(store: Store, path, hear: Hear | None = None, now: float | None = None,
             (item, state, reason, place, *(row[k] for k in ("size", "changed", "beside", "show", "season", "episode"))),
         )
     return _file(store, path, now)
+
+
+def look_all(
+    store: Store, hear: Hear | None = None, clock: Callable[[], float] = time.time, tried: set[str] | None = None
+) -> Iterator[File]:
+    """Looks at every video that waits to be read, and gives each as soon as it is done. It can be left at any time,
+    and the next call goes on with the rest.
+
+    What was too slow before is tried once more, after all others, because a busy drive may have been the reason. A
+    video that cannot be noted for another reason is given as "failed". Nothing is kept of that, so it is tried again
+    the next time, and the others go on. Two calls that share ``tried`` do not try a slow one twice."""
+    tried = set() if tried is None else tried
+    for reason in ("not_read", "too_slow"):
+        for one in [f for f in files(store, clock()) if f.reason == reason]:
+            if reason == "too_slow" and one.path in tried:
+                continue
+            tried.add(one.path)
+            try:
+                yield look(store, one.path, hear, clock(), again=reason == "too_slow")
+            except StoreError:
+                yield replace(one, state="held", reason="failed")
 
 
 def _file(store: Store, path: str, now: float | None) -> File:
