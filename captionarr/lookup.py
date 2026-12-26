@@ -187,7 +187,8 @@ def _clean(texts) -> list[str]:
 def _wikidata(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
     """The answer, the entries of ANN it leads to, and the names with their entry."""
     either = " UNION ".join(f'{{ ?w wdt:{prop} "{value}" }}' for prop, value in by)
-    rows = asking.query(f"SELECT DISTINCT ?w ?a WHERE {{ {either} OPTIONAL {{ ?w wdt:P1985 ?a }} }}")
+    # The number at ANN is with the show, or only with its parts, which are the seasons.
+    rows = asking.query(f"SELECT DISTINCT ?w ?a WHERE {{ {either} OPTIONAL {{ ?w wdt:P527?/wdt:P1985 ?a }} }}")
     items = {found[0] for row in rows if (found := re.search(r"Q\d{1,12}$", row.get("w", "")))}
     if len(items) != 1:
         return "two_answers" if items else "unknown", [], []

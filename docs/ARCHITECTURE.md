@@ -263,7 +263,7 @@ Store structured records in SQLite and large immutable assets in an application-
 
 [`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, sharing)` asks for what is due and gives (show, service, answer) after each. **Nothing calls it yet**, and name correction stays off by default.
 
-- **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart.
+- **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart.
 - **Seasons:** ANN has an entry for each. The lookup follows ANN's own links between sequels, up to 12 entries, and no other relation.
 - **When again:** new episodes and an answer at least a week old, or other numbers after no match. A renamed or replaced file is nothing new.
 - **Without names:** `states` says why: `no_number`, `unknown`, `two_answers`, `none` or `open`.

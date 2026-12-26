@@ -241,6 +241,14 @@ class Seasons(Case):
         self.run_it()
         self.assertEqual(self.texts(ANN), ["One"])
 
+    def test_the_numbers_of_all_seasons_are_asked_together(self):
+        self.video()
+        self.items = items(("Q7", "11"), ("Q7", "12"))
+        self.casts = {n: cast(n, ("EN", f"Name {n}")) for n in ("11", "12")}
+        self.run_it()
+        self.assertIn("wdt:P527?/wdt:P1985", self.asked[0][1])
+        self.assertEqual((self.asked[-1][1], self.texts(ANN)), ("11/12", ["Name 11", "Name 12"]))
+
     def test_a_long_line_of_sequels_ends(self):
         self.video()
         self.casts = {str(n): cast(n, ("EN", f"Name {n}"), sequel=n + 1) for n in range(11, 60)}
