@@ -16,5 +16,6 @@ Accepted direction from the December 2026 owner interview. The choices below gui
 12. [Where glossary spellings may come from, and what may be shipped](0012-glossary-data-sources.md)
 13. [What the web interface is built with](0013-web-interface.md)
 14. [Who may open Captionarr](0014-administrator-access.md)
+15. [Names of a show from ANN and Wikidata](0015-name-lookup.md)
 
 To supersede a record, add a dated proposal with status, context, considered options, measurements, risks, tradeoffs, reversal plan, approver and link to the prior record. Preserve the history. Changes to strategy or protected decisions go to the owner.

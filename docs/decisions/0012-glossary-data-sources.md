@@ -1,6 +1,7 @@
 # 0012 · Where glossary spellings may come from, and what may be shipped
 
-Accepted by the owner · 24 December 2026 · Details below the decision are the proposal's reasoning
+Accepted by the owner · 24 December 2026 · Details below the decision are the proposal's reasoning ·
+[Decision 0015](0015-name-lookup.md) adds two sources for the online lookup
 
 **Decision.**
 
