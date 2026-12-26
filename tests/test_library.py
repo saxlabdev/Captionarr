@@ -373,6 +373,33 @@ class All(Case):
         self.assertEqual(read(2), ["S01E02"] * 2)
         self.assertEqual(read(None), ["S01E03"] * 2)
 
+    def test_so_many_of_each_show_also_of_slow_ones(self):
+        for n in (1, 2, 3, 4):
+            self.episode(n, n)
+        self.sweep()
+
+        def read(each, tried=None):
+            found = library.look_all(self.store, self.hear, lambda: self.now, tried, each)
+            return [(pathlib.Path(f.path).name[-10:-4], f.reason) for f in found]
+
+        with mock.patch.object(library, "observe", side_effect=library.Unusable("too_slow", "made up")):
+            self.assertEqual(read(3), [(f"S01E0{n}", "too_slow") for n in (1, 2, 3)])
+            run = set()  # of one run with two rounds
+            self.assertEqual((read(1, run), read(1, run)), ([("S01E01", "too_slow")], []))
+            self.assertEqual(read(1), [("S01E01", "too_slow")])
+        self.assertEqual(read(1), [("S01E01", "no_captions")])
+        self.assertEqual(read(1), [])  # the show has its one, so the slow ones are left
+        self.assertEqual(read(2), [("S01E02", "no_captions")])
+
+    def test_one_that_failed_counts_for_its_show_in_this_run(self):
+        self.episode(1, texts=("English",))
+        self.episode(2, 1)
+        self.sweep()
+        run, broken = set(), mock.Mock(side_effect=StoreError("made up"))
+        for reasons in (["failed"], []):
+            found = library.look_all(self.store, broken, lambda: self.now, run, 1)
+            self.assertEqual([f.reason for f in found], reasons)
+
     def test_it_tells_what_was_compared(self):
         self.episode(1, texts=("English",))
         self.episode(2, 1)

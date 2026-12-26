@@ -404,18 +404,19 @@ def look_all(
     video that cannot be noted for another reason is given as "failed". Nothing is kept of that, so it is tried again
     the next time, and the others go on. Two calls that share ``tried`` do not try a slow one twice.
 
-    ``each`` leaves the rest of a show alone once so many of its videos were read, now or before, whatever came out."""
+    ``each`` is the most videos of one show. Those read before count, whatever came out. One that was too slow has its
+    place already, so it is tried again only while the others of its show leave one."""
     tried = set() if tried is None else tried
-    unread = ("not_read", "still_copying")
-    of_show = collections.Counter(f.show for f in files(store, clock()) if f.reason not in unread)
     for reason in ("not_read", "too_slow"):
-        for one in [f for f in files(store, clock()) if f.reason == reason]:
+        noted = files(store, clock())
+        open_ = ("not_read", "still_copying") if reason == "not_read" else ("not_read", "still_copying", "too_slow")
+        of_show = collections.Counter(f.show for f in noted if f.path in tried or f.reason not in open_)
+        for one in [f for f in noted if f.reason == reason]:
             if reason == "too_slow" and one.path in tried:
                 continue
-            if reason == "not_read":
-                if each is not None and of_show[one.show] >= each:
-                    continue
-                of_show[one.show] += 1
+            if each is not None and of_show[one.show] >= each:
+                continue
+            of_show[one.show] += 1
             tried.add(one.path)
             try:
                 yield look(store, one.path, hear, clock(), again=reason == "too_slow", tell=tell)

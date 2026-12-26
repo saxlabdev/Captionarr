@@ -105,8 +105,8 @@ class Reading(unittest.TestCase):
     def test_it_prints_how_much_matches(self):
         lines = [line for line in self.run_tool()[1].splitlines() if "seconds" in line]
         self.assertEqual([line.partition("seconds")[2] for line in lines], ["", ", English text matches 100%", ""])
-        close = mock.Mock(verdicts=[mock.Mock(share=share) for share in (0.7999, None, 0.0)])
-        self.assertEqual(tool._matches([close]), ", English text matches 79% 0%")
+        close = mock.Mock(verdicts=[mock.Mock(share=share) for share in (0.7999, None, 0.29, 0.0)])
+        self.assertEqual(tool._matches([close]), ", English text matches 79% 29% 0%")
 
     def test_it_can_be_stopped(self):
         real = library.look

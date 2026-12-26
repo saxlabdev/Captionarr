@@ -92,7 +92,7 @@ def read(store: Store, recognizer, limit: int | None, each: int | None, say, wai
 
 def _matches(told) -> str:
     """How much of each English text is what was heard. Rounded down, so that a limit is not shown as reached."""
-    shares = [f"{int(v.share * 100)}%" for d in told for v in d.verdicts if v.share is not None]
+    shares = [f"{int(v.share * 100 + 1e-9)}%" for d in told for v in d.verdicts if v.share is not None]
     return f", English text matches {' '.join(shares)}" if shares else ""
 
 
