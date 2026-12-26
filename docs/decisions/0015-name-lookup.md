@@ -26,7 +26,8 @@ Terms as read on 26 December 2026. Read them again before the lookup is released
 
 ## Rules for the lookup
 
-- **What is sent:** the public number of a show at a service such as TheTVDB or TMDB, which the library already reads. Wikidata translates it into the number at ANN. **No title, file name, path, episode or subtitle.** The services also see the internet address, and the question says so.
+- **What is sent:** the public number of a show at a service such as TheTVDB or TMDB, which the library already reads. Wikidata translates it into the number at ANN.
+  A number of TMDB is only a key in the question to Wikidata, and nothing is fetched from TMDB. **No title, file name, path, episode or subtitle.** The services also see the internet address, and the question says so.
 - **No guess by title.** A show without a number, or with two answers, gets no names and is listed for the person.
 - **When the library changes:** the one yes at setup also covers what is added later. Only what changed is asked for:
 

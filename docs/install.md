@@ -243,7 +243,8 @@ hour; `docker compose restart web` prints a new one until there is a password.
   another version, the log says so and the container tries again.
 - **Its login** is `access.db` in the same folder. It is not in a backup, so set it up again after a restore.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
-- **Sharing** with other services is off, and there is none to share with yet.
+- **Sharing** with other services is off. Wikidata and Anime News Network can be allowed, for the names of characters,
+  but nothing asks them yet.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.
 - **Another port:** `CAPTIONARR_WEB_PORT`.

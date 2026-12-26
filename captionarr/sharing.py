@@ -3,7 +3,7 @@
 A permission holds for exactly what the person read. If the address or what is sent changes, it is a new question. The
 permissions are in ``access.db``, so neither a restored backup nor a new administrator has one from before.
 
-Captionarr has nothing to share with yet, so ``KNOWN`` is empty. Whoever adds a service adds it here and goes through
+Whoever adds a service adds it to ``KNOWN`` and connects through :mod:`captionarr.online`, which goes through
 :meth:`Sharing.sending` before each connection, a repeated one included. See docs/PROVIDERS.md.
 """
 
@@ -33,7 +33,19 @@ class Share:
         return f"{self.recipient}: {self.purpose}"
 
 
-KNOWN: tuple[Share, ...] = ()
+# Decision 0015. The question at setup is one for both.
+WIKIDATA = Share(
+    "Wikidata", "character names", "query.wikidata.org",
+    "The public number of a show or film, for example at TheTVDB. Like every website, it also sees your internet"
+    " address, and that Captionarr is asking.",
+)  # fmt: skip
+ANN = Share(
+    "Anime News Network", "character names", "cdn.animenewsnetwork.com",
+    "The number of a show or film in its encyclopedia. Like every website, it also sees your internet address, and"
+    " that Captionarr is asking.",
+)  # fmt: skip
+
+KNOWN: tuple[Share, ...] = (WIKIDATA, ANN)
 
 
 @dataclass(frozen=True)

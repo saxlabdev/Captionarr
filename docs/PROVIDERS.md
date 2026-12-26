@@ -2,7 +2,7 @@
 
 A contract for the optional remote services a caption run may use: remote speech recognition, remote text repair and remote name decisions. Local models are the default and the offline installation must work without contacting any service. Everything below applies only after an operator enables a provider, and [decision 0004](decisions/0004-evidence.md) already requires approved data categories, cost limits and a fallback order.
 
-The rules are contracts, not vendor choices. No provider is selected here, no cap is set here, and no paid call is authorized by this page. Cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
+The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](decisions/0015-name-lookup.md) has no price, probe or key, and otherwise follows this page. No provider is selected here, no cap is set here, and no paid call is authorized by this page. Cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
 
 ## Admission before the first request
 

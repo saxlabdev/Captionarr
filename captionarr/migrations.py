@@ -298,7 +298,25 @@ LIBRARY = (
     ),
 )  # fmt: skip
 
+# What the services of decision 0015 said about a show. ``asked`` is the last answer: with which numbers, for which
+# episodes, and to which entries of the other service it leads. ``service_rest`` is until when a service is left alone.
+SHOW_NAMES = (
+    (
+        """CREATE TABLE asked (
+            show INTEGER NOT NULL REFERENCES show (id), service TEXT NOT NULL, by TEXT NOT NULL,
+            episodes TEXT NOT NULL, answer TEXT NOT NULL CHECK (answer IN ('found', 'none', 'unknown', 'two_answers')),
+            leads TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY (show, service)
+        ) STRICT""",
+        """CREATE TABLE show_name (
+            id INTEGER PRIMARY KEY, show INTEGER NOT NULL REFERENCES show (id), service TEXT NOT NULL,
+            entry TEXT NOT NULL, text TEXT NOT NULL, created REAL NOT NULL, UNIQUE (show, service, entry, text)
+        ) STRICT""",
+        "CREATE TABLE service_rest (service TEXT PRIMARY KEY, until REAL NOT NULL) STRICT",
+    ),
+    ("DROP TABLE service_rest", "DROP TABLE show_name", "DROP TABLE asked"),
+)
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY,
+    SIGN_SETS, LIBRARY, SHOW_NAMES,
 )  # fmt: skip
