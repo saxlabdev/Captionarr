@@ -100,6 +100,7 @@ C04 compares against the predecessor's frozen `main` at `68154488`, which has th
 | C44 | Guide a new operator through a safe sample | C26, C41, C43 | Codex |
 | C45 | Build the dashboard, library and show inspector | C40, C43 | Codex |
 | C46 | Expose safe settings, support bundles and storage recovery | C16, C42, C45 | Hermes |
+| C47 | Hear the sound on the operator's own graphics card on another computer | C21, C41, C42 | Claude Code |
 
 ### M5 · Editing and restoration
 
@@ -135,7 +136,7 @@ C04 compares against the predecessor's frozen `main` at `68154488`, which has th
 
 | ID | Deliverable | Depends on | Suggested lead |
 | --- | --- | --- | --- |
-| C70 | Exercise supported installations and model upgrades | C36, C44, C46, C61 | Hermes |
+| C70 | Exercise supported installations and model upgrades | C36, C44, C46, C47, C61 | Hermes |
 | C71 | Test backups, quotas and publication failures end to end | C54, C55, C46, C61 | Hermes |
 | C72 | Run the registered blind and unseen comparisons | C36, C54, C65 | Claude Code |
 | C73 | Validate accessibility, privacy and integration boundaries | C55, C56, C62, C63, C64, C66 | Codex |
