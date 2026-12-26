@@ -259,6 +259,17 @@ A failed second hearing stops the output, so that a subtitle without the correct
 
 Store structured records in SQLite and large immutable assets in an application-managed store. Commit durable asset bytes before making a record reachable. Repair orphaned files conservatively. Persist human intent independently of cache cleanup.
 
+### Names of a show from Wikidata and ANN
+
+[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. **Nothing calls it yet**, and name correction stays off by default.
+
+- **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart. A show that has both episodes and a film is only looked for by numbers that do not make this difference, such as those of IMDb, and has `no_number` without one.
+- **Seasons:** ANN has an entry for each. The lookup follows ANN's own links between sequels, up to 12 entries, and no other relation.
+- **When again:** new episodes and an answer at least a week old, or other numbers after no match. A renamed or replaced file is nothing new.
+- **Without names:** `states` says why: `no_number`, `unknown`, `two_answers`, `none` or `open`.
+- **Pace:** `service_rest` holds until when a service is left alone, for all processes: 1.1 seconds after an answer, and after a refusal as long as the service says, or an hour. The names of the last answer stay.
+- **What is there:** `names` gives each name with its service, entry, time and page. ANN has to be named with that link wherever its names are shown. `spellings` gives them to the glossary, and `forget` deletes everything of one service.
+
 ## Planning and scheduling
 
 See the [episode planning contract](PLANNER.md) for revision identities, recovery precedence and executable examples.
@@ -391,7 +402,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 - **From where.** `127.0.0.1`, or also the `https://` name in `--address`, which a proxy has to pass on as `Host`. Headers such as `X-Forwarded-For` are never believed. With `https` the cookie is called `__Host-captionarr` and is `Secure`.
 - A change needs the session, the `Origin` of the page and the key. What was typed never comes back in an answer, also not when it could not be read.
 - Opening a page, coming back to it and any change are a use of the session. Reading the lists again is none. An open page is told when its session ends, and it then forgets what it showed.
-- **Sending something out** has to go through `Sharing.sending(share)` before each connection, a repeated one included. Without a permission it raises `Refused("permission")` and nothing is connected. A service is added to `KNOWN` in [`captionarr/sharing.py`](../captionarr/sharing.py); the list is empty today. `/api/v1/sharing` shows and changes the permissions, and `/api/v1/record` shows the record.
+- **Sending something out** has to go through `Sharing.sending(share)` before each connection, a repeated one included. Without a permission it raises `Refused("permission")` and nothing is connected. A service is added to `KNOWN` in [`captionarr/sharing.py`](../captionarr/sharing.py), which has Wikidata and ANN. Only [`captionarr/online.py`](../captionarr/online.py) connects, over https, to the address of the permission and nowhere else. A test looks for connections in every other module. In this one, the address of the permission and the refusal of redirects are the limit. `/api/v1/sharing` shows and changes the permissions, and `/api/v1/record` shows the record.
 - A refusal is `Refused` with one of a few fixed words and, if it helps, the seconds to wait. It never holds what was typed.
 
 ## Commit, interruption and restore

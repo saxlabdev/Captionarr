@@ -131,13 +131,18 @@ class Permission(Case):
 
 
 class Package(Case):
-    def test_there_is_nothing_to_share_with_yet(self):
-        self.assertEqual(sharing.KNOWN, ())
+    def test_every_service_is_off_at_first(self):
+        self.ready()
+        choices = Sharing(self.access).choices()
+        self.assertEqual([c.recipient for c in choices], ["Wikidata", "Anime News Network"])
+        self.assertEqual([c.allowed for c in choices], [False, False])
 
-    def test_no_module_can_connect_to_somewhere(self):
+    def test_only_one_module_can_connect_to_somewhere(self):
         """Whoever adds a service meets this test, and then docs/PROVIDERS.md."""
         ways = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "requests", "httpx", "aiohttp", "urllib3"}
         for path in pathlib.Path(sharing.__file__).parent.rglob("*.py"):
+            if path.name == "online.py":  # tests/test_lookup.py has its tests
+                continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
                 if isinstance(node, ast.ImportFrom) and not node.level:
