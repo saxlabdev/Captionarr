@@ -643,7 +643,7 @@ class Real(unittest.TestCase):
         self.assertEqual(self.start("--in-container")[1][2], "0.0.0.0")
         self.assertEqual(self.start("--address", "https://captions.example")[1][2], "127.0.0.1")
         self.assertEqual(files() - before, {access.NAME, record.NAME})
-        self.assertEqual(app.state.sharing.known, ())  # nothing made up here
+        self.assertEqual(app.state.sharing.known, sharing.KNOWN)  # nothing made up here
         self.assertEqual(views.ask(self.folder, lambda db: list(db.iterdump())), rows)
 
 
