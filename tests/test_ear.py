@@ -7,6 +7,8 @@ import json
 import pathlib
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -258,6 +260,23 @@ class Addresses(unittest.TestCase):
             self.assertEqual((made, stat.S_IMODE(file.stat().st_mode)), (True, 0o600))
             self.assertEqual(ear.key_in(file), (key, False))
             signing.checked(key)
+
+
+class Program(unittest.TestCase):
+    def test_it_says_at_once_that_it_answers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            key = pathlib.Path(folder) / "key"
+            run = [sys.executable, "-B", "-m", "captionarr.ear", folder, "--key", str(key), "--port", "0"]
+            place = pathlib.Path(ear.__file__).parents[1]
+            with subprocess.Popen(run, cwd=place, stdout=subprocess.PIPE, text=True) as program:
+                try:
+                    said = [program.stdout.readline() for _ in range(2)]
+                finally:
+                    program.terminate()
+            self.assertIn("A new key was made", said[0])
+            self.assertRegex(said[1], "answers at port [0-9]+")
+            self.assertNotIn(key.read_text().strip(), "".join(said))
+            self.assertNotIn(folder, "".join(said))
 
 
 class Allowed(AccessCase):

@@ -217,8 +217,9 @@ def main(argv=None) -> int:
     except (OSError, ValueError) as error:
         print(f"The speech service did not start: {getattr(error, 'strerror', None) or error}", file=sys.stderr)
         return 1
-    print("A new key was made. Copy its file to the other computer." if made else "The key is there.")
-    print(f"The speech service answers at port {server.server_port}. Sound and words are readable in this network.")
+    print("A new key was made. Copy its file to the other computer." if made else "The key is there.", flush=True)
+    said = f"The speech service answers at port {server.server_port}. Sound and words are readable in this network."
+    print(said, flush=True)
     with server:
         try:
             server.serve_forever()
