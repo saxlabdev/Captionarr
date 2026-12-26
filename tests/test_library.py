@@ -359,6 +359,29 @@ class All(Case):
         self.now += library.SETTLED
         self.assertEqual(self.look_all(), [("S01E03", "ready", "no_captions")])
 
+    def test_so_many_of_each_show(self):
+        for n in (1, 2, 3):
+            self.episode(n, n)
+            self.episode(n, n + 3, show="Vacant Meridian")
+        self.sweep()
+
+        def read(each):
+            found = library.look_all(self.store, self.hear, lambda: self.now, each=each)
+            return [pathlib.Path(f.path).name[-10:-4] for f in found]
+
+        self.assertEqual((read(1), read(1)), (["S01E01"] * 2, []))  # what was read before counts
+        self.assertEqual(read(2), ["S01E02"] * 2)
+        self.assertEqual(read(None), ["S01E03"] * 2)
+
+    def test_it_tells_what_was_compared(self):
+        self.episode(1, texts=("English",))
+        self.episode(2, 1)
+        self.sweep()
+        told = []
+        list(library.look_all(self.store, self.hear, lambda: self.now, tell=told.append))
+        self.assertEqual([(d.reason, [v.share for v in d.verdicts]) for d in told],
+                         [("official_captions", [1.0]), ("no_captions", [])])  # fmt: skip
+
     def test_it_can_be_left_and_goes_on(self):
         for n in (1, 2, 3):
             self.episode(n, n)

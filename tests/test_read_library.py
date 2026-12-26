@@ -94,6 +94,20 @@ class Reading(unittest.TestCase):
         self.assertIn("1 waiting, not_read", self.summary(self.run_tool("--limit", 2)[1]))
         self.assertEqual(self.summary(self.run_tool("--limit", 2)[1]), self.summary(self.run_tool()[1]))
 
+    def test_one_of_each_show(self):
+        self.put("Vacant Meridian/Vacant Meridian - S01E01.mkv", made.video(4))
+        code, out, _ = self.run_tool("--each", 1)
+        self.assertEqual((code, self.summary(out)), (0, ["2 ready, no_captions", "2 waiting, not_read"]))
+        self.assertNotIn("1: ", self.run_tool("--each", 1)[1])
+        with self.assertRaises(SystemExit):
+            self.run_tool("--each", 0)
+
+    def test_it_prints_how_much_matches(self):
+        lines = [line for line in self.run_tool()[1].splitlines() if "seconds" in line]
+        self.assertEqual([line.partition("seconds")[2] for line in lines], ["", ", English text matches 100%", ""])
+        close = mock.Mock(verdicts=[mock.Mock(share=share) for share in (0.7999, None, 0.0)])
+        self.assertEqual(tool._matches([close]), ", English text matches 79% 0%")
+
     def test_it_can_be_stopped(self):
         real = library.look
 

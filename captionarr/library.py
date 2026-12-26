@@ -14,6 +14,7 @@ folder is anime, and a folder that is not there never means that its videos are 
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import hashlib
 import os
@@ -352,12 +353,17 @@ def files(store: Store, now: float | None = None) -> tuple[File, ...]:
 
 # Words heard in these spans of one audio stream, or None if nobody can listen.
 Hear = Callable[..., "list | None"]
+Tell = Callable[[captions.Decision], object]
 
 
-def look(store: Store, path, hear: Hear | None = None, now: float | None = None, again: bool = False) -> File:
+def look(
+    store: Store, path, hear: Hear | None = None, now: float | None = None, again: bool = False,
+    tell: Tell | None = None,
+) -> File:  # fmt: skip
     """Reads one video that waits to be read, or ``again`` one that was. Every other one is left as it is.
 
-    ``hear(source, position, path, seen, spans)`` is only called if there is a text to compare with."""
+    ``hear(source, position, path, seen, spans)`` is only called if there is a text to compare with. ``tell`` gets
+    the decision about its captions, if it comes to that."""
     path = os.path.abspath(path)
     before = _file(store, path, now)
     place = os.fsencode(path)
@@ -373,7 +379,7 @@ def look(store: Store, path, hear: Hear | None = None, now: float | None = None,
         item, state, reason = _identify(store, path, row, seen)
         if state is None:
             source = store.record(path, seen, item).source
-            state, reason = _judge(store, path, source, seen, hear)
+            state, reason = _judge(store, path, source, seen, hear, tell)
     except Unusable as no:
         if not os.path.lexists(path):  # it says nothing about the video if the drive goes away
             return before
@@ -388,22 +394,31 @@ def look(store: Store, path, hear: Hear | None = None, now: float | None = None,
 
 
 def look_all(
-    store: Store, hear: Hear | None = None, clock: Callable[[], float] = time.time, tried: set[str] | None = None
-) -> Iterator[File]:
+    store: Store, hear: Hear | None = None, clock: Callable[[], float] = time.time, tried: set[str] | None = None,
+    each: int | None = None, tell: Tell | None = None,
+) -> Iterator[File]:  # fmt: skip
     """Looks at every video that waits to be read, and gives each as soon as it is done. It can be left at any time,
     and the next call goes on with the rest.
 
     What was too slow before is tried once more, after all others, because a busy drive may have been the reason. A
     video that cannot be noted for another reason is given as "failed". Nothing is kept of that, so it is tried again
-    the next time, and the others go on. Two calls that share ``tried`` do not try a slow one twice."""
+    the next time, and the others go on. Two calls that share ``tried`` do not try a slow one twice.
+
+    ``each`` leaves the rest of a show alone once so many of its videos were read, now or before, whatever came out."""
     tried = set() if tried is None else tried
+    unread = ("not_read", "still_copying")
+    of_show = collections.Counter(f.show for f in files(store, clock()) if f.reason not in unread)
     for reason in ("not_read", "too_slow"):
         for one in [f for f in files(store, clock()) if f.reason == reason]:
             if reason == "too_slow" and one.path in tried:
                 continue
+            if reason == "not_read":
+                if each is not None and of_show[one.show] >= each:
+                    continue
+                of_show[one.show] += 1
             tried.add(one.path)
             try:
-                yield look(store, one.path, hear, clock(), again=reason == "too_slow")
+                yield look(store, one.path, hear, clock(), again=reason == "too_slow", tell=tell)
             except StoreError:
                 yield replace(one, state="held", reason="failed")
 
@@ -449,7 +464,7 @@ def _take_along(store: Store, old: int, new: int) -> None:
         _answer(store, answer, "renamed", new, None)
 
 
-def _judge(store: Store, path: str, source: int, seen, hear: Hear | None) -> tuple[str, str]:
+def _judge(store: Store, path: str, source: int, seen, hear: Hear | None, tell: Tell | None) -> tuple[str, str]:
     chosen = selection.select(store, source, seen)
     if chosen.question:
         return "skipped" if chosen.question in ("no_audio", "no_english_audio") else "asks", chosen.question
@@ -458,4 +473,6 @@ def _judge(store: Store, path: str, source: int, seen, hear: Hear | None) -> tup
     if hear and any(t.words and not t.generated for t in tracks):
         heard = hear(source, chosen.outputs[0].positions[0], path, seen, spans)
     found = captions.judge(heard, tracks, spans)
+    if tell:
+        tell(found)
     return {"process": "ready", "skip": "skipped", "ask": "asks"}[found.action], found.reason
