@@ -6,6 +6,8 @@ It opens every video that belongs here and reads it to its end, one at a time. W
 pieces of 30 seconds are heard to compare it with. Nothing in the folders changes and nothing is sent anywhere. What
 was found is kept in the state folder, so the next run goes on where this one stopped, and needs no folders.
 
+``--each 1`` reads one video of every show, to see what a library holds. It says nothing certain about the others.
+
 What it prints holds no names, so it can be shown to others. ``--names`` writes every video with its state into a new
 file for the owner alone.
 """
@@ -64,27 +66,34 @@ def _outside(state: str, folders) -> None:
             raise StoreError("the state folder must not lie in a library folder")
 
 
-def read(store: Store, recognizer, limit: int | None, say, wait=time.sleep) -> None:
+def read(store: Store, recognizer, limit: int | None, each: int | None, say, wait=time.sleep) -> None:
     """Two rounds: a file that is seen for the first time has to stay the same for a minute before it is read."""
 
     def hear(source, position, path, seen, spans):
         found = speech.transcribe(store, source, position, path, seen, recognizer, spans=spans)
         return recognition.words_of(store, found)
 
-    done, tried = 0, set()
+    done, tried, told = 0, set(), []
     for last in (False, True):
         swept = library.sweep(store)
         say(f"{swept.videos} videos, {len(swept.away)} library folders away, {swept.closed} folders cannot be read")
         started = time.monotonic()
         left = None if limit is None else limit - done
-        for one in itertools.islice(library.look_all(store, hear, tried=tried), left):
+        for one in itertools.islice(library.look_all(store, hear, tried=tried, each=each, tell=told.append), left):
             done += 1
-            say(f"{done}: {one.state}, {one.reason}, {time.monotonic() - started:.1f} seconds")
+            say(f"{done}: {one.state}, {one.reason}, {time.monotonic() - started:.1f} seconds{_matches(told)}")
+            told.clear()
             started = time.monotonic()
         if last or done == limit or not any(f.reason == "still_copying" for f in library.files(store)):
             return
         say("waiting a minute, to see whether the new files stay the same")
         wait(library.SETTLED + 1)
+
+
+def _matches(told) -> str:
+    """How much of each English text is what was heard. Rounded down, so that a limit is not shown as reached."""
+    shares = [f"{int(v.share * 100 + 1e-9)}%" for d in told for v in d.verdicts if v.share is not None]
+    return f", English text matches {' '.join(shares)}" if shares else ""
 
 
 def summary(store: Store) -> str:
@@ -104,10 +113,13 @@ def main(argv=None) -> int:
     parser.add_argument("--anime", action="append", default=[], metavar="FOLDER", help="holds only anime")
     parser.add_argument("--mixed", action="append", default=[], metavar="FOLDER", help="holds other films or shows too")
     parser.add_argument("--limit", type=int, metavar="N", help="stop after N videos")
+    parser.add_argument("--each", type=int, metavar="N", help="at most N videos of each show, with earlier runs")
     parser.add_argument("--names", metavar="FILE", help="write what was found into this new, private file")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit is at least 1")
+    if args.each is not None and args.each < 1:
+        parser.error("--each is at least 1")
     given = [(f, "anime") for f in args.anime] + [(f, "mixed") for f in args.mixed]
     shown = sys.stdout.encoding or "utf-8"
 
@@ -122,7 +134,7 @@ def main(argv=None) -> int:
             _add(store, given)
             place, code = args.names and _place(args.names, _folders(store.db)), 0
             try:
-                read(store, recognizer, args.limit, say)
+                read(store, recognizer, args.limit, args.each, say)
             except KeyboardInterrupt:
                 say("stopped; the next run goes on from here")
                 code = 130

@@ -91,6 +91,8 @@ python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --
 
 - **One at a time, with `library.look_all`.** It can be stopped at any time and goes on with the next run. New files are waited for once, for a minute.
 - **The model is needed** to compare English text with the dub. Without English text nothing is heard.
+- **`--each 1` reads one video of every show,** to see what a library holds without hours of reading. Earlier runs count, and also a video that could not be read. One that was too slow is tried again only while its show has no other. It decides nothing about the other episodes.
+- **After each video** stands how much of every English text is what was heard. Captions of the dub reach 80 %.
 - **`too_slow` is tried once more in every run,** after all others, because a busy drive may have been the reason. Everything else that is held waits until the file changes.
 - **`failed`** is a video that could not be noted. Nothing is kept of it, so the next run tries again, and the others go on.
 - **The state folder** must not lie in a library folder. That is checked against the folders that are named and those it knows. A new state folder inside a library folder that is not named cannot be noticed.
