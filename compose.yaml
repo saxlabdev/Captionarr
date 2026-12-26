@@ -16,6 +16,10 @@
 # The web interface is a second container, which starts only when it is asked for (docs/install.md):
 #
 #   docker compose --profile web up -d web
+#
+# So is the speech service, for the computer with the graphics card if the videos are on another one:
+#
+#   docker compose --profile ear up -d ear
 
 services:
   captionarr:
@@ -93,3 +97,47 @@ services:
       timeout: 10s
       retries: 3
       start_period: 5s
+
+  # Hears for a Captionarr on another computer. It gets the models and the folder with the key, and no media.
+  ear:
+    profiles: ["ear"]
+    build:
+      context: .
+      target: gpu
+    image: captionarr:gpu
+    init: true
+    command:
+      - python3
+      - -m
+      - captionarr.ear
+      - /models/${CAPTIONARR_MODEL:-large-v3-turbo}
+      - --key=/config/speech.key
+      - --listen=0.0.0.0  # inside the container. Who can reach it is decided under "ports"
+    restart: unless-stopped
+    # The owner of the config folder, so that the key belongs to that user and not to root.
+    user: ${CAPTIONARR_USER:-1000:1000}
+    # Only this computer, until CAPTIONARR_EAR names its address in the home network. Never 0.0.0.0: a port that
+    # Docker publishes can be open although the firewall of the computer says otherwise.
+    ports:
+      - "${CAPTIONARR_EAR:-127.0.0.1}:8687:8687"
+    volumes:
+      - ${CAPTIONARR_MODELS:-./models}:/models:ro
+      - ${CAPTIONARR_CONFIG:-./config}:/config
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    # Only whether it answers. A question without the key is refused before anything is read.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8687, timeout=5); c.request('POST', '/ask'); assert c.getresponse().status == 403"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

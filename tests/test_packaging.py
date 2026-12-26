@@ -4,6 +4,8 @@ import re
 import unittest
 from pathlib import Path
 
+from captionarr import ear
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -70,7 +72,7 @@ class WebTest(unittest.TestCase):
     def setUp(self):
         self.image = (ROOT / "Dockerfile").read_text(encoding="utf-8").split(" AS pages\n")[1].split("\nFROM speech AS cpu")[0]
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        self.captionarr, self.web = compose.split("\n  web:\n")
+        self.captionarr, self.web = compose.split("\n  ear:\n")[0].split("\n  web:\n")
 
     def test_the_image_has_only_the_code_and_the_pages(self):
         self.assertEqual(re.findall(r"^COPY (.+)$", self.image.split(" AS web\n")[1], flags=re.M), [
@@ -96,6 +98,35 @@ class WebTest(unittest.TestCase):
         for line in ('cap_drop: ["ALL"]', "no-new-privileges:true", "read_only: true", 'profiles: ["web"]'):
             self.assertIn(line, self.web)
         self.assertNotIn("ports:", self.captionarr)
+
+
+class EarTest(unittest.TestCase):
+    def setUp(self):
+        self.ear = (ROOT / "compose.yaml").read_text(encoding="utf-8").split("\n  ear:\n")[1]
+
+    def under(self, name):
+        """The entries of a list in the service."""
+        return re.findall(r"^      - (.+)$", re.split(r"^    \w", self.ear.split(f"    {name}:\n")[1], flags=re.M)[0], flags=re.M)
+
+    def test_it_starts_only_when_asked_for_from_the_image_with_the_card(self):
+        for line in ('profiles: ["ear"]', "target: gpu", "image: captionarr:gpu", "driver: nvidia", "init: true"):
+            self.assertIn(line, self.ear)
+
+    def test_it_is_published_on_this_computer_until_an_address_is_named(self):
+        self.assertEqual(self.under("ports"), [f'"${{CAPTIONARR_EAR:-127.0.0.1}}:{ear.PORT}:{ear.PORT}"'])
+
+    def test_it_gets_no_media_and_no_rights(self):
+        self.assertEqual([v.split("}:")[1] for v in self.under("volumes")], ["/models:ro", "/config"])
+        for line in ('cap_drop: ["ALL"]', "no-new-privileges:true", "read_only: true", "user: ${CAPTIONARR_USER:-1000:1000}"):
+            self.assertIn(line, self.ear)
+        self.assertNotIn("cap_add", self.ear)
+
+    def test_its_key_is_where_the_other_side_looks(self):
+        command = self.under("command")
+        self.assertIn("captionarr.ear", command)
+        self.assertIn("/models/${CAPTIONARR_MODEL:-large-v3-turbo}", command)
+        self.assertIn("--key=/config/speech.key", command)
+        self.assertIn("CAPTIONARR_SPEECH_KEY: /config/speech.key", (ROOT / "compose.yaml").read_text(encoding="utf-8"))
 
 
 class DockerignoreTest(unittest.TestCase):

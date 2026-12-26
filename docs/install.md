@@ -184,7 +184,7 @@ new folder.
 ## Run in a container
 
 The repository carries a `Dockerfile` with three targets — `cpu` (the default, and the last stage), `gpu` and
-[`web`](#the-web-interface) — and a `compose.yaml`. No image is published yet, so build it from a clone. No model is in any image: models live in
+[`web`](#the-web-interface) — and a `compose.yaml`, which can also start the [speech service](#hear-on-another-computer). No image is published yet, so build it from a clone. No model is in any image: models live in
 the `/models` volume, and `provision_model.py` is still the only code that uses the network.
 
 ```sh
@@ -230,14 +230,31 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 Captionarr can run where the videos are and hear on another computer of yours that has a graphics card. Only the
 sound goes there, in pieces, and the names of characters if you use them. Without the setting nothing connects.
 
-**On the computer with the card**, from a clone with the [programs](#1-the-programs) and a [model](#2-a-model):
+**On the computer with the card**, from a clone, with a [model](#2-a-model) and the NVIDIA Container Toolkit. Put the
+address of that computer in your network into `.env` beside `compose.yaml`:
+
+```sh
+CAPTIONARR_EAR=192.168.1.20
+```
+
+```sh
+mkdir -p models config
+docker compose --profile ear up -d ear
+docker compose logs ear
+```
+
+The first start makes the key file `config/speech.key`. Without `CAPTIONARR_EAR` only that computer itself can reach the
+service. The container runs as user 1000; if `config` belongs to another one, name it with `CAPTIONARR_USER=1001:1001`. It gets no
+media. `docker compose up -d` without a name also starts the container that works on episodes, which is not needed there.
+
+**The firewall:** Docker can open a published port although the firewall of that computer says otherwise. So assume that every
+device in your network can reach port 8687; the key is what keeps them out.
+
+Without a container, with the [programs](#1-the-programs), the firewall has to let the other computer in at port 8687:
 
 ```sh
 python3 -m captionarr.ear models/large-v3-turbo --key speech.key --listen 192.168.1.20
 ```
-
-`--listen` is the address of that computer in your network. The first start makes the key file. If that
-computer has a firewall, it has to let the other one in at port 8687. There is no container for this yet.
 
 **On the computer with the videos:** copy the key file to `config/speech.key`, so that only you can read it, and put
 this into `.env` beside `compose.yaml`:
@@ -248,7 +265,8 @@ CAPTIONARR_NETWORK=bridge
 ```
 
 Then run `docker compose --profile web up -d` and allow "Your own speech service" on the page
-[Access](#the-web-interface). `--model` is not needed any more. Without a container, set `CAPTIONARR_SPEECH` and
+[Access](#the-web-interface). `--model` is not needed any more, and no model on this computer; the healthcheck looks for the
+key instead. Without a container, set `CAPTIONARR_SPEECH` and
 `CAPTIONARR_SPEECH_KEY`, the path of the key file.
 
 - **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the names.

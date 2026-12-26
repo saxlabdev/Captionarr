@@ -14,6 +14,7 @@ loaded: this answers "is it there", not "is it any good", and hashing three giga
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import shutil
 import sys
@@ -64,10 +65,22 @@ def model(folder: pathlib.Path | None) -> tuple[bool, str]:
     return True, f"a model of {total / 2**20:.0f} MiB, {looked}"
 
 
+def elsewhere(key: str) -> tuple[bool, str]:
+    """Whether the key for the speech service on another computer is there. The service is not asked: that it is
+    switched off is no fault of this installation."""
+    try:
+        there = bool(key) and bool(pathlib.Path(key).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        there = False
+    if not there:
+        return False, "CAPTIONARR_SPEECH_KEY does not name a file with the key of the speech service"
+    return True, "another computer hears, so no model is needed, and its key is there"
+
+
 def runtime(asked: bool) -> tuple[bool, str]:
     """Whether the speech library is installed, which only matters when a model is. Nothing is imported."""
     if not asked:
-        return True, "no model asked for, so no speech library is needed"
+        return True, "no model is loaded here, so no speech library is needed"
     absent = []
     for one in ("faster_whisper", "ctranslate2", "tokenizers"):
         try:
@@ -100,11 +113,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state", type=pathlib.Path, help="where the database and the cache live")
     said = parser.parse_args(argv)
 
+    remote = bool(os.environ.get("CAPTIONARR_SPEECH", "").strip())
     missing = programs()
     checks = [
         (not missing, "ffprobe and ffmpeg are on the path" if not missing else "missing: " + ", ".join(missing)),
-        model(said.model),
-        runtime(said.model is not None),
+        elsewhere(os.environ.get("CAPTIONARR_SPEECH_KEY", "")) if remote else model(said.model),
+        runtime(said.model is not None and not remote),
         writable(said.state),
     ]
     for fine, line in checks:

@@ -52,7 +52,7 @@ class Away(Exception):
     @property
     def passes(self) -> bool:
         """Whether it can pass by itself. A wrong key and a wrong clock do not, so a person has to be told."""
-        return self.reason in ("away", "busy", "changed")
+        return self.reason in NOW | {"away"}
 
 
 class Broken(StoreError):
