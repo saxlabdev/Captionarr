@@ -6,6 +6,9 @@ on later. It never hears here instead.
 
 It connects only inside ``sending``, which is ``Sharing.sending`` for this address. Plain HTTP goes only to an address
 of the home network or of this computer.
+
+The setting is two variables: ``CAPTIONARR_SPEECH``, the address, and ``CAPTIONARR_SPEECH_KEY``, the file with the key.
+Without the first one nothing here is used.
 """
 
 from __future__ import annotations
@@ -14,19 +17,23 @@ import contextlib
 import http.client
 import ipaddress
 import json
+import os
+import pathlib
 import socket
 import time
 import urllib.parse
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import asdict
 
-from . import ear, signing
+from . import ear, sharing, signing
+from .access import Access
 from .recognition import Request, Word
 from .sharing import Share
-from .speech import Limits, Passage
+from .speech import Limits, Passage, Recognizer
 from .store import StoreError
 
+SETTING, KEY = "CAPTIONARR_SPEECH", "CAPTIONARR_SPEECH_KEY"
 HOME = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "::1/128", "fc00::/7")]
 CONNECT = 10.0  # seconds
 HEAR = 1800.0  # seconds for one piece. A computer that is switched off is noticed long before
@@ -41,6 +48,11 @@ class Away(Exception):
     def __init__(self, reason: str):
         super().__init__(f"the speech service cannot hear now: {reason}")
         self.reason = reason
+
+    @property
+    def passes(self) -> bool:
+        """Whether it can pass by itself. A wrong key and a wrong clock do not, so a person has to be told."""
+        return self.reason in ("away", "busy", "changed")
 
 
 class Broken(StoreError):
@@ -66,6 +78,45 @@ def _split(address: str) -> tuple[str, str, int]:
     if parts.path not in ("", "/") or parts.query or parts.fragment:
         raise ValueError("the address of the speech service ends after the port")
     return parts.scheme, parts.hostname, port
+
+
+
+def address(environ: Mapping[str, str] = os.environ) -> str | None:
+    """The address of the setting, always written in the same way, or ``None`` without one."""
+    if not (given := environ.get(SETTING, "").strip()):
+        return None
+    scheme, host, port = _split(given)
+    return f"{scheme}://{f'[{host}]' if ':' in host else host}:{port}"
+
+
+def known(environ: Mapping[str, str] = os.environ) -> tuple[Share, ...]:
+    """Everything that something could be sent to on this installation."""
+    where = address(environ)
+    return (*sharing.KNOWN, share(where)) if where else sharing.KNOWN
+
+
+def chosen(state, here: Callable[..., Recognizer], environ: Mapping[str, str] = os.environ) -> Callable[..., Recognizer]:
+    """What makes a recogniser: ``here`` without the setting, or else the service, and then never ``here``.
+
+    ``state`` is the folder whose page Access has the permission."""
+    where = address(environ)
+    if where is None:
+        return here
+    try:
+        key = pathlib.Path(environ.get(KEY, "")).read_text("utf-8")
+        signing.checked(key)
+    except (OSError, ValueError):
+        raise Broken(f"{KEY} does not name a file with the key of the speech service") from None
+
+    @contextlib.contextmanager
+    def sending():
+        if not os.path.isfile(os.path.join(state, "access.db")):  # do not make one only to find nothing in it
+            raise sharing.Refused("permission")
+        one = share(where)
+        with sharing.Sharing(Access(state), (one,)).sending(one):
+            yield
+
+    return lambda **how: Remote(where, key, sending, **how)
 
 
 class Remote:

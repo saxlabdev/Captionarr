@@ -19,6 +19,7 @@ VERSION = "captionarr-speech-1"
 TIME, ONCE, DIGEST, SIGN = (f"X-Captionarr-{name}" for name in ("Time", "Once", "Digest", "Sign"))
 DRIFT = 300  # seconds that the two clocks may differ
 SHORTEST = 32  # characters of a key
+METHOD = "POST"  # the only one there is
 
 
 class Rejected(Exception):
@@ -54,7 +55,7 @@ def digest(body: bytes) -> str:
 
 def question(key: bytes, path: str, body: bytes, now: float) -> dict[str, str]:
     at, once, what = str(int(now)), secrets.token_hex(16), digest(body)
-    return {TIME: at, ONCE: once, DIGEST: what, SIGN: _sign(key, "question", path, at, once, what)}
+    return {TIME: at, ONCE: once, DIGEST: what, SIGN: _sign(key, "question", METHOD, path, at, once, what)}
 
 
 def answer(key: bytes, once: str, status: int, body: bytes) -> dict[str, str]:
@@ -83,10 +84,10 @@ class Guard:
     def admit(self, path: str, headers: Mapping[str, str]) -> Asked:
         """Looks only at the headers, before anything else is read."""
         at, once, what, sign = (headers.get(name) or "" for name in (TIME, ONCE, DIGEST, SIGN))
-        if not _same(sign, _sign(self.key, "question", path, at, once, what)):
+        if not _same(sign, _sign(self.key, "question", METHOD, path, at, once, what)):
             raise Rejected("key")
         now = self.clock()
-        if abs(now - int(at)) > DRIFT:
+        if not at.isdecimal() or abs(now - int(at[:12])) > DRIFT:
             raise Rejected("clock")
         with self._lock:
             self._seen = {o: t for o, t in self._seen.items() if now - t <= 2 * DRIFT}

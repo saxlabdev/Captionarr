@@ -198,7 +198,7 @@ docker compose ps
 The healthcheck runs `python3 -B tools/check_install.py --state /config/state --model /models/$CAPTIONARR_MODEL`,
 with `CAPTIONARR_MODEL=large-v3-turbo` by default; set it to the model you provisioned. The compose file mounts
 `./models` read-only, `./config` writable and `./media` read-only (change these with `CAPTIONARR_MODELS`,
-`CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`.
+`CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`, unless `CAPTIONARR_NETWORK` says otherwise.
 
 Nothing makes subtitles for a library by itself yet, so the container keeps a
 `sleep infinity` command alive for the healthcheck and for `docker compose exec`:
@@ -223,7 +223,43 @@ are not pinned yet.
 **What leaves the machine: nothing, until a provider is enabled.** The only network step on this page is
 `provision_model.py` fetching a model; the container that works on episodes runs with `network_mode: none`, and no
 telemetry, update check or remote call exists in the code. The container of the web interface needs a network to be
-reached. Nothing in its code connects to anywhere, but Docker does not prevent it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
+reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
+
+## Hear on another computer
+
+Captionarr can run where the videos are and hear on another computer of yours that has a graphics card. Only the
+sound goes there, in pieces, and the names of characters if you use them. Without the setting nothing connects.
+
+**On the computer with the card**, from a clone with the [programs](#1-the-programs) and a [model](#2-a-model):
+
+```sh
+python3 -m captionarr.ear models/large-v3-turbo --key speech.key --listen 192.168.1.20
+```
+
+`--listen` is the address of that computer in your network. The first start makes the key file. If that
+computer has a firewall, it has to let the other one in at port 8687. There is no container for this yet.
+
+**On the computer with the videos:** copy the key file to `config/speech.key`, so that only you can read it, and put
+this into `.env` beside `compose.yaml`:
+
+```sh
+CAPTIONARR_SPEECH=http://192.168.1.20:8687
+CAPTIONARR_NETWORK=bridge
+```
+
+Then run `docker compose --profile web up -d` and allow "Your own speech service" on the page
+[Access](#the-web-interface). `--model` is not needed any more. Without a container, set `CAPTIONARR_SPEECH` and
+`CAPTIONARR_SPEECH_KEY`, the path of the key file.
+
+- **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the names.
+  The key is never sent. For encryption, put a proxy with HTTPS on the computer with the card and use its `https://`
+  address. `http://` works only with private addresses.
+- **If the service cannot be reached, is busy or has another model now,** the work stops, and what was heard is kept.
+  The same command goes on from there. It never hears on the computer with the videos instead.
+- **"refused"** means that the two keys differ, and **"clock"** that the clocks are more than five minutes apart.
+  These do not pass by themselves.
+- **Do not open the port to the internet.** Without the key nobody can use the service, but eight connections that
+  say nothing keep others out for a while.
 
 ## The web interface
 

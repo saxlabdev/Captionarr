@@ -26,9 +26,12 @@ services:
     init: true
     command: ["sleep", "infinity"]
     restart: unless-stopped
-    network_mode: none
+    # Only to hear on another computer of yours this has to be "bridge" (docs/install.md).
+    network_mode: ${CAPTIONARR_NETWORK:-none}
     environment:
       CAPTIONARR_MODEL: ${CAPTIONARR_MODEL:-large-v3-turbo}
+      CAPTIONARR_SPEECH: ${CAPTIONARR_SPEECH:-}
+      CAPTIONARR_SPEECH_KEY: /config/speech.key
     volumes:
       - ${CAPTIONARR_MODELS:-./models}:/models:ro
       - ${CAPTIONARR_CONFIG:-./config}:/config
@@ -69,6 +72,8 @@ services:
       - --state=${CAPTIONARR_STATE:-/config/state}
       # - --address=https://captions.example   # behind a proxy with HTTPS, its address
     restart: unless-stopped
+    environment:
+      CAPTIONARR_SPEECH: ${CAPTIONARR_SPEECH:-}  # so that the page Access can ask about it
     # Keep 127.0.0.1. Without it every device in the network could reach this port. Both numbers are the same,
     # because the interface answers only to the port that it listens on.
     ports:

@@ -29,7 +29,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import demo, record, sharing, themes, views
+from . import demo, record, remote, sharing, themes, views
 from .access import LONGEST, Access, AccessError, Refused, change_key, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -215,7 +215,7 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     access = app.state.access = Access(folder)
     app.add_middleware(Guard, access=access, address=address)
     app.state.ending = lambda: False
-    shared = app.state.sharing = sharing.Sharing(access, demo.SHARES if made_up else sharing.KNOWN)
+    shared = app.state.sharing = sharing.Sharing(access, demo.SHARES if made_up else remote.known())
 
     @app.exception_handler(Refused)
     def refused(_, no: Refused):
@@ -408,6 +408,9 @@ def main(argv=None) -> int:
             code = app.state.access.invite()
         except (AccessError, OSError, sqlite3.Error) as error:
             print(f"The login cannot be used: {why(error)}", file=sys.stderr)
+            return 1
+        except ValueError as error:  # of a setting
+            print(f"It did not start: {error}", file=sys.stderr)
             return 1
         what = "Your library" if given.state else "Made-up data"
         print(f"{what} at http://{HOST}:{given.port}/ (stop with Ctrl+C)", flush=True)
