@@ -3,6 +3,7 @@
 import contextlib
 import copy
 import dataclasses
+import json
 import os
 import pathlib
 import shutil
@@ -74,6 +75,37 @@ class Slow(unittest.TestCase):
             file.truncate(3600 << 20)
             self.assertEqual(patience(file.name), 3720)
         self.assertEqual((patience(file.name), captions._texts(file.name, [0])), (120, {}))  # it is gone now
+
+
+class Times(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.video = pathlib.Path(folder.name) / "a.mkv"
+        run = ["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=s=64x64:r=24:d=12", "-f", "lavfi"]
+        run += ["-i", "sine=r=48000:d=12", "-c:v", "mpeg4", "-bf", "2", "-c:a", "ac3", str(self.video)]
+        subprocess.run(run, check=True)
+
+    def packets(self, kind):
+        run = ["ffprobe", "-v", "error", "-select_streams", kind, "-show_entries", "packet=pts,pos", "-of", "json"]
+        return json.loads(subprocess.run([*run, str(self.video)], check=True, capture_output=True).stdout)["packets"]
+
+    def test_pictures_are_noted_when_they_are_shown(self):
+        seen, shown = observe(self.video).picture, [int(p["pts"]) for p in self.packets("v")]
+        self.assertNotEqual(shown, sorted(shown))  # they are stored in the order in which they are decoded
+        self.assertEqual(round(seen.start * 1000), min(shown))
+        self.assertEqual(seen.marks[:2], tuple(t - min(shown) for t in shown[99:200:100]))
+
+    def test_a_packet_that_is_a_little_early_is_no_damage(self):
+        before, packets, data = observe(self.video), self.packets("a"), bytearray(self.video.read_bytes())
+        at = data.index(b"\x82", int(packets[150]["pos"])) + 1  # the time in the block, after the number of the track
+        time = int.from_bytes(data[at : at + 2], "big", signed=True) - 40
+        data[at : at + 2] = time.to_bytes(2, "big", signed=True)
+        self.video.write_bytes(data)
+        times = [int(p["pts"]) for p in self.packets("a")]
+        self.assertLess(times[150], times[149])
+        after = observe(self.video)
+        self.assertEqual((after.picture, after.audio), (before.picture, before.audio))
 
 
 def dump(db) -> list[str]:
