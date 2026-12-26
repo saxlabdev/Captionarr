@@ -15,11 +15,13 @@ import unittest
 from unittest import mock
 
 from captionarr import ear, recognition, remote, sharing, signing, speech
-from captionarr.recognition import Request, Word
+from captionarr.access import Access
+from captionarr.recognition import Word
 from captionarr.remote import Away, Broken, Remote
 from captionarr.speech import Limits, Passage
 from captionarr.store import Store
 from tests import test_speech
+from tests.test_access import GOOD
 from tests.test_access import Case as AccessCase
 from tests.test_speech import SECRET, Tones
 
@@ -153,6 +155,11 @@ class Guarded(Case):
         for headers in ({}, {signing.SIGN: "ü" * 64}, {**self.question(self.body), signing.TIME: "1"}):
             status, said, sign = self.raw("/ask", self.body, {k: v.encode("latin-1") for k, v in headers.items()})
             self.assertEqual((status, said, sign), (403, {"reason": "key"}, None))
+        for at in ("", "soon", "-5", "²"):  # signed, and still no time
+            sign = signing._sign(KEY.encode(), "question", "POST", "/ask", at, "1", "2")
+            guard, headers = self.server.guard, {signing.TIME: at, signing.ONCE: "1", signing.DIGEST: "2"}
+            with self.assertRaises(signing.Rejected):
+                guard.admit("/ask", {**headers, signing.SIGN: sign})
         self.assertEqual(self.made, [])
 
     def test_the_key_and_the_names_of_the_sender_are_not_sent(self):
@@ -277,6 +284,65 @@ class Program(unittest.TestCase):
             self.assertRegex(said[1], "answers at port [0-9]+")
             self.assertNotIn(key.read_text().strip(), "".join(said))
             self.assertNotIn(folder, "".join(said))
+
+
+class Setting(Case):
+    """The variables, the page Access and the service together, with a real permission."""
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+        (self.folder / "key").write_text(KEY + "\n")
+        self.environ = {remote.SETTING: f"http://127.0.0.1:{self.port}/", remote.KEY: str(self.folder / "key")}
+
+    def chosen(self, **changes):
+        return remote.chosen(self.folder, self.never, self.environ | changes)
+
+    def never(self, **_):
+        raise AssertionError("it was heard here")
+
+    def test_without_the_setting_nothing_changes(self):
+        for none in ({}, {remote.SETTING: " "}):
+            self.assertEqual(remote.chosen(self.folder, self.never, none), self.never)
+            self.assertEqual(remote.known(none), sharing.KNOWN)
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["key"])
+
+    def test_it_is_heard_there_after_somebody_allowed_it(self):
+        make = self.chosen()
+        with self.assertRaises(sharing.Refused):
+            make().request()
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["key"])
+        entrance = Access(self.folder)
+        token = entrance.set_up(entrance.invite(), GOOD)
+        with self.assertRaises(sharing.Refused):
+            make().request()
+        permissions = sharing.Sharing(entrance, remote.known(self.environ))
+        mine = permissions.choices()[-1]
+        self.assertEqual((mine.address, mine.allowed), (f"http://127.0.0.1:{self.port}", False))
+        permissions.choose(token, mine.id, True)
+        self.assertEqual(make(names=["Mira"]).hear(SOUND), list(Made(names=["Mira"]).hear(SOUND)))
+        permissions.choose(token, mine.id, False)
+        with self.assertRaises(sharing.Refused):
+            make().request()
+
+    def test_a_key_that_is_not_there(self):
+        for wrong in ("", str(self.folder / "none"), str(self.folder)):
+            with self.subTest(wrong), self.assertRaises(Broken) as caught:
+                self.chosen(**{remote.KEY: wrong})
+            self.assertNotIn(str(self.folder), str(caught.exception))
+        (self.folder / "key").write_text("short")
+        self.assertRaises(Broken, self.chosen)
+
+    def test_an_address_has_one_form(self):
+        for given, one in (("http://Ear:8687/", "http://ear:8687"), ("http://ear", "http://ear:8687"),
+                           ("https://ear", "https://ear:443"), ("http://[fd00::1]:9", "http://[fd00::1]:9")):  # fmt: skip
+            self.assertEqual(remote.address({remote.SETTING: given}), one)
+
+    def test_what_can_pass_by_itself(self):
+        passes = [r for r in ("away", "busy", "changed", "clock", "refused") if Away(r).passes]
+        self.assertEqual(passes, ["away", "busy", "changed"])
 
 
 class Allowed(AccessCase):

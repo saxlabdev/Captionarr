@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import library
+from captionarr import library, remote
 from captionarr.recognition import Request
 from tests import test_library as made
 from tools import read_library as tool
@@ -85,6 +85,19 @@ class Reading(unittest.TestCase):
             again = self.run_tool(folders=False)  # it knows the folders by now
             self.assertEqual((again[0], self.summary(again[1])), (0, self.summary(out)))
             self.assertEqual(self.run_tool()[0], 0)
+
+    def test_the_own_speech_service_in_place_of_a_model(self):
+        before = Ears.asked
+        with mock.patch.dict(os.environ, {remote.SETTING: "http://127.0.0.1:1"}):
+            code, _, err = self.run_tool()
+            self.assertEqual(code, 1)
+            self.assertIn(remote.KEY, err)
+            key = self.state.with_name("speech.key")
+            key.write_text("k" * 40)
+            with mock.patch.dict(os.environ, {remote.KEY: str(key)}):
+                code, _, err = self.run_tool()
+        self.assertEqual((code, Ears.asked), (1, before))
+        self.assertIn("page Access", err)
 
     def test_new_files_are_waited_for_once(self):
         code, out, _ = self.run_tool(settled=60.0)

@@ -618,6 +618,14 @@ class Real(unittest.TestCase):
         (self.folder / "state.db").write_bytes(b"something else" * 100)
         self.assertIn("cannot be read", self.refused())
 
+    def test_the_own_speech_service_can_be_allowed_when_it_is_named(self):
+        Store(self.folder).close()
+        with mock.patch.dict(os.environ, {"CAPTIONARR_SPEECH": "http://192.168.1.20"}):
+            last = web.make(self.folder, made_up=False).state.sharing.choices()[-1]
+        self.assertEqual((last.address, last.allowed), ("http://192.168.1.20:8687", False))
+        with mock.patch.dict(os.environ, {"CAPTIONARR_SPEECH": "192.168.1.20"}):
+            self.assertIn("It did not start: the address of the speech service", self.refused())
+
     def start(self, *given):
         """What the program would say and serve."""
         said = io.StringIO()

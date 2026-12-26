@@ -30,7 +30,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from captionarr import captions, embed, exports, jobs, planner, publish, recognition, render, repair, sound, speech
-from captionarr import glossary, names, second, signs, validation
+from captionarr import glossary, names, remote, second, signs, validation
 from captionarr.observe import Unusable, observe
 from captionarr.store import Store
 
@@ -386,7 +386,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("video")
     parser.add_argument("folder", help="new, or from an earlier run")
-    parser.add_argument("--model", required=True, help="folder of a faster-whisper model")
+    parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
     parser.add_argument("--video", dest="embed", action="store_true", help="also make a video with the subtitle inside")
     parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
     again = parser.add_mutually_exclusive_group()
@@ -398,6 +398,11 @@ def main():
     a = parser.parse_args()
     if a.others and not a.glossary:
         parser.error("--others needs --glossary")
+    try:
+        if remote.address() is None and not a.model:
+            parser.error("--model is needed without CAPTIONARR_SPEECH")
+    except ValueError as error:
+        parser.error(str(error))
     began = time.monotonic()
 
     def trace(step, **found):
@@ -409,12 +414,13 @@ def main():
         sample = _copy(a.video, a.folder)
         with Store(os.path.join(a.folder, "state")) as store:
             videos = os.path.join(a.folder, "with-subtitles") if a.embed else None
+            ears = remote.chosen(store.folder, lambda **how: Whisper(a.model, **how))
             named, terms = None, _terms(store, a.glossary) if a.glossary else ()
             if a.names:
-                named = Whisper(a.model, names=json.loads(pathlib.Path(a.names).read_text("utf-8")))
-            result = run(store, sample, Whisper(a.model), trace, videos=videos, signs_too=a.signs, named=named,
+                named = ears(names=json.loads(pathlib.Path(a.names).read_text("utf-8")))
+            result = run(store, sample, ears(), trace, videos=videos, signs_too=a.signs, named=named,
                          terms=terms, others=_others(a.others),
-                         hearing=lambda chosen: Whisper(a.model, names=chosen))  # fmt: skip
+                         hearing=lambda chosen: ears(names=chosen))  # fmt: skip
     except Exception as error:  # noqa: BLE001 - as above
         result = getattr(error, "reason", None) or type(error).__name__
     trace("result", result=result)

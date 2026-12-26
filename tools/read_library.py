@@ -3,7 +3,8 @@
     python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --anime /media/anime --limit 20
 
 It opens every video that belongs here and reads it to its end, one at a time. Where a video has English text, twelve
-pieces of 30 seconds are heard to compare it with. Nothing in the folders changes and nothing is sent anywhere. What
+pieces of 30 seconds are heard to compare it with. Nothing in the folders changes, and nothing is sent
+anywhere but to your own speech service, if CAPTIONARR_SPEECH names one. What
 was found is kept in the state folder, so the next run goes on where this one stopped, and needs no folders.
 
 ``--each 1`` reads one video of every show, to see what a library holds. It says nothing certain about the others.
@@ -26,7 +27,8 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import library, recognition, speech  # noqa: E402
+from captionarr import library, recognition, remote, speech  # noqa: E402
+from captionarr.private import AccessError, Refused  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.preview_library import _place, _write  # noqa: E402
@@ -109,7 +111,7 @@ def names(store: Store) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("state", help="the folder where Captionarr keeps what it knows, outside every library folder")
-    parser.add_argument("--model", required=True, help="folder of a faster-whisper model")
+    parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
     parser.add_argument("--anime", action="append", default=[], metavar="FOLDER", help="holds only anime")
     parser.add_argument("--mixed", action="append", default=[], metavar="FOLDER", help="holds other films or shows too")
     parser.add_argument("--limit", type=int, metavar="N", help="stop after N videos")
@@ -120,6 +122,11 @@ def main(argv=None) -> int:
         parser.error("--limit is at least 1")
     if args.each is not None and args.each < 1:
         parser.error("--each is at least 1")
+    try:
+        if remote.address() is None and not args.model:
+            parser.error("--model is needed without CAPTIONARR_SPEECH")
+    except ValueError as error:
+        parser.error(str(error))
     given = [(f, "anime") for f in args.anime] + [(f, "mixed") for f in args.mixed]
     shown = sys.stdout.encoding or "utf-8"
 
@@ -128,7 +135,7 @@ def main(argv=None) -> int:
 
     try:
         _outside(args.state, given)
-        recognizer = Whisper(args.model)
+        recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
         recognizer.request()  # a model that is not there is said now, and not after the first hour
         with Store(args.state) as store:
             _add(store, given)
@@ -142,7 +149,10 @@ def main(argv=None) -> int:
             if place:
                 _write(place, names(store))
             return code
-    except (StoreError, Changed, Missing, OSError, sqlite3.Error) as error:
+    except Refused:
+        print("Stopped: the speech service has to be allowed first, on the page Access of this library", file=sys.stderr)
+        return 1
+    except (StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error) as error:
         print(f"Stopped: {error.strerror if isinstance(error, OSError) else error}", file=sys.stderr)
         return 1
 

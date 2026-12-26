@@ -364,14 +364,14 @@ The option `--names` hears the episode once more with a list of names and passes
 
 ### Hearing on another computer (C47)
 
-[`captionarr/ear.py`](../captionarr/ear.py) is a small service that hears with the graphics card of another computer of the same operator. [`captionarr/remote.py`](../captionarr/remote.py) is its client and a `speech.Recognizer`, so pieces are kept, continued and reused as if they were heard here. **There is no setting for it yet**, and nothing uses it by itself.
+[`captionarr/ear.py`](../captionarr/ear.py) is a small service that hears with the graphics card of another computer of the same operator. [`captionarr/remote.py`](../captionarr/remote.py) is its client and a `speech.Recognizer`, so pieces are kept, continued and reused as if they were heard here. The setting is `CAPTIONARR_SPEECH`, the address, with `CAPTIONARR_SPEECH_KEY`, the file with the key. `remote.chosen` gives the tools their recogniser, and [Install](install.md#hear-on-another-computer) has the steps.
 
 - **Two questions.** `/ask` gives the `Request` that the recogniser there would use: versions, digest of the model, device and settings. `/hear` gives the words of one piece. The client asks the first again before each piece, so another version or model is noticed before the sound leaves, and the service checks it once more.
 - **The key** ([`captionarr/signing.py`](../captionarr/signing.py)) is known to both and never sent. Questions and answers are signed. A question counts once and for five minutes, and a body that nobody signed for is not read.
 - **What can be read on the way** at an `http://` address: the sound, the words and the names. Plain HTTP goes only to private addresses and to this computer. With `https://`, a proxy on the other computer has to add the encryption.
-- **`Away`** means that the work can go on later: "away", "busy", "changed", "clock" or "refused". What was heard stays, and the next call starts at the first missing piece. It never hears here instead. `Broken` is for a person to look at.
+- **`Away`** means that the work can go on later: "away", "busy", "changed", "clock" or "refused". The first three can pass by themselves (`Away.passes`), so a job may wait on them. The other two need a person. What was heard stays, and the next call starts at the first missing piece. It never hears here instead. `Broken` is for a person to look at.
 - **The service keeps nothing** and writes no log of questions. It hears one piece at a time, and a second one is told "busy".
-- The permission is `remote.share(address)`, one for each address, and `Sharing.sending` is around each connection.
+- The permission is `remote.share(address)`, one for each address, given on the page Access of the same library, and `Sharing.sending` is around each connection.
 
 ## The web interface (C40)
 
