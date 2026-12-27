@@ -2,7 +2,7 @@
 
 From Claude Code, 27 December 2026. Rules agreed with Hermes before the run: [#255](https://github.com/saxlabdev/Captionarr/issues/255). It takes the question that [scene ends](2026-12-26-scene-ends.md) left open.
 
-**Outcome: no. Nothing is built.** In five of the six shows looked at first, captions start at a cut in about eight of ten cases when one is near. In the six test shows they do so no more often than by chance. Three of the six conditions fail.
+**Outcome: no. Nothing is built.** In five of the six shows looked at first, captions start at a cut in about eight of ten cases when one is near. In the six test shows together they do not do so more often than by chance where the rule looks, from 0.25 s before the start to 0.25 s after the first word begins. Three of the six conditions fail.
 
 This is a development test on shows already used for tuning. **It has no registered protocol ID,** so it is a lead and no result under a protocol. It measures **agreement with captions** of unknown origin. Nobody watched the two versions.
 
@@ -33,7 +33,7 @@ So a subtitle can appear up to 0.25 s **after** its first word begins. The 0.25 
 | Condition | Result |
 | --- | --- |
 | 1. More of the moved starts at the caption's, interval above 0 | **No:** −6.59 points (−13.31 to 1.20) |
-| 2. Starts within 0.25 s do not fall, interval not under −0.5 | **No:** +0.72 (−2.06 to 3.18) |
+| 2. Starts within 0.25 s do not fall, interval not under −0.5 | **No:** +0.72, but the lower end of −2.06 to 3.18 is under −0.5 |
 | 3. Ends within 0.25 s fall by at most 0.5 points | Yes: +0.26 (−0.78 to 1.26) |
 | 4. No show loses more than 1 point of starts or ends | **No:** starts in shows 7 and 10, ends in shows 2 and 7 |
 | 5. Cards over 20 characters a second rise by at most 0.5 points | Yes: +0.36 (0.12 to 0.60) |
@@ -51,6 +51,8 @@ The count of the first look, made on the test shows **after** the verdict was kn
 | Between our start and the voice | 79.8% | 39.9% | **24.3%** | 32.7% |
 | Up to 0.25 s after the voice began | 75.8% | 14.8% | **15.9%** | 16.9% |
 
+The first row lies outside the rule. There 38 of 713 captions of the test shows start at the cut, 1.2 points above chance; no interval was computed. All rows are the shows together; in single shows some lie above chance too.
+
 **The habit belongs to some shows, not to captions in general.** Scene ends found the same for ends.
 
 ## What it says, and what not
@@ -64,6 +66,6 @@ The count of the first look, made on the test shows **after** the verdict was kn
 
 ## How it was measured
 
-Code of `38b1883` with today's defaults, stored words, and the cuts of scene ends. Fields: `agreement.starts_near` of `starts`, `agreement.ends_near` of `ends`, `layout.over_20_per_second` of `cards`, `agreement.breaks` and `offset_ms`. Intervals: 10,000 paired draws of shows and then episodes, seed 113.
+Code of `38b1883` with today's defaults, stored words, and the cuts of scene ends. Fields: `agreement.starts_near` of `starts`, `agreement.ends_near` of `ends`, `layout.over_20_per_second` of `cards`, `agreement.breaks` and `offset_ms`. Intervals: 10,000 paired draws of shows and then episodes, seed 113. Differences are taken before rounding.
 
 **The script was published before the run** and computed the verdict once: `1b490e3ab1f504548e9bb5cc77e53e8d8bfdcc61653212664823407059f8e718`. The look afterwards is the script of the first look with the two groups exchanged: `bb2bff9b80a55e4dcc145cd835d7081f5d4f4abbf2f79bdf0f5a8dac4fb9f354`.
