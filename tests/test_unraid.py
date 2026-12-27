@@ -37,7 +37,7 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertEqual(self.root.get("version"), "2")
         self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1")
         self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.1")
-        self.assertIn("listed under Releases", self.text)
+        self.assertIn("once the image package is public", self.text)
         self.assertNotIn("&hyphen;", self.text)
         self.assertIn("docker build -t captionarr .", self.root.findtext("Requires"))
 
