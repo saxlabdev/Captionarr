@@ -291,6 +291,11 @@ class Program(unittest.TestCase):
         self.assertEqual((said.returncode, said.stdout, key.exists()), (1, "", False))
         self.assertIn("did not start: no NVIDIA graphics card", said.stderr)
 
+    def test_the_processor_can_be_chosen_by_the_setting_that_the_message_names(self):
+        self.cards(0)
+        self.about["CAPTIONARR_DEVICE"] = "cpu"
+        self.test_it_says_at_once_that_it_answers()
+
     def test_it_says_at_once_that_it_answers(self):
         with tempfile.TemporaryDirectory() as folder:
             key = pathlib.Path(folder) / "key"

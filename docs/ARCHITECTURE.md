@@ -107,6 +107,7 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 ```
 
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
+- **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
 - **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
@@ -328,6 +329,8 @@ Choose a measured model for the hardware with an advanced override. A remote spe
 Render after repair. Persist speech time separately from screen time. Generate distinct output identities per performance, language and format. Preserve earlier bytes for comparison. The publisher owns writes. Neither the editor nor a worker can publish through a separate path.
 
 `captionarr/render.py` (C23) is that step. It takes the heard words, with the readings that the repair step chose, and keeps the numbers and times of the transcript words that each piece of text stands for. It groups the text into cues in one pass, times them in one pass and returns the ASS bytes. It writes nothing. `render.revision(layout, duration=duration)` names the renderer, its break weights and the layout, and is the `render` stage of an export revision. Dialogue, signs and validation use the same last whole hundredth of the picture. The revision includes that limit only when the old calculation gave a different result. Those files render again from stored words. Other files keep their previous revision and can still be restored. A recognizer can split a word, such as "five" and "-star". It stores the second piece without a leading space, and `recognition.joined` finds it. Such pieces are shown as one word, up to the width of a line and seven seconds. Another width gives other cues from the same words and speech times. The cue-to-word map comes back with every cue; storing it follows when the editor needs it.
+
+**Stock phrases that nobody said,** such as "Thank you." over an opening, can be left out with `render.Layout(alone=SECONDS)`. **It is off** until [`tools/study_invented.py`](../tools/study_invented.py) has measured it on episodes with official captions. `render.invented` takes a whole phrase of a short list that has no length, or without any other word for that long before and after it. The recogniser's own chance that nobody speaks is no help: it was 0 at every such phrase that was looked at. The words stay in the store, so another setting only renders again, and `validation` leaves out the same words before it compares.
 
 ### Signs and lyrics
 

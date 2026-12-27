@@ -53,6 +53,10 @@ python3 tools/score_captions.py pool-names --cohort COHORT.json --max-show-loss 
 - `compare` writes the report of `names` for one episode and adds the errors in other words. `inserted_at_a_name` tells how many inserted names lie where the reference has a name. These can be parts of a name that is there, so inserted names do not prove invented dialogue.
 - `decide` applies the six conditions. What is missing or unknown does not pass.
 
+### The test of invented stock phrases
+
+[`tools/study_invented.py`](../../tools/study_invented.py) asks whether `render.invented` leaves out only what nobody said. It uses speech that is stored already, hears nothing and prints counts. **Fixed before any episode was looked at:** the distances of 2, 5, 10 and 15 seconds, at least 20 phrases left out in each half of the shows, and at most 5% of them in the official captions. The shows with odd numbers choose the shortest distance that meets this, and those with even numbers have to confirm it. Captions can leave out a line that was said, so a phrase that they do not have is no proof by itself.
+
 ### The test of signs and lyrics
 
 [`tools/study_signs.py`](../../tools/study_signs.py) belongs to part 3 of [#195](https://github.com/saxlabdev/Captionarr/issues/195) and holds its limits. Everything it writes holds subtitle text and is private. What `score` prints does not.

@@ -209,7 +209,7 @@ def main(argv=None) -> int:
     parser.add_argument("--key", type=pathlib.Path, required=True, help="the file with the key; made if it is missing")
     parser.add_argument("--listen", default="127.0.0.1", help="the address of this computer to answer at")
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--device", choices=("cuda", "cpu"), help="without it, CAPTIONARR_DEVICE or the card")
     given = parser.parse_args(argv)
     try:
         Whisper(given.model, device=given.device)  # a card that is not there is said now, and not to who asks

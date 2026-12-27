@@ -111,14 +111,16 @@ def check(
         return recover("sync")
     if (not isinstance(layout, render.Layout) or type(layout.width) is not int or layout.width <= 0
             or type(layout.single) is not int or layout.single < 0
+            or type(layout.alone) not in (int, float) or not 0 <= layout.alone < math.inf
             or type(layout.skip_silence) is not bool or type(layout.fps) not in (int, float) or not math.isfinite(layout.fps) or layout.fps <= 0):
         return hold("invalid_output", "Check the layout and frame rate.")
     try:
         placed = render.voiced(words, silence) if layout.skip_silence else words
-        cues = render.cues(render.shown(placed, voices, readings), layout, duration)
+        gone = render.invented(words, layout.alone)
+        cues = render.cues(render.without(render.shown(placed, voices, readings), gone), layout, duration)
     except (render.RenderError, OverflowError):
         return hold("invalid_output", "Repair the cue timing and render again.")
-    if [n for cue in cues for n in cue.words] != list(range(len(words))):
+    if [n for cue in cues for n in cue.words] != [n for n in range(len(words)) if n not in gone]:
         return hold("invalid_output", "Rebuild the cue map from all transcript words in order.")
     limit = render.picture_end(duration)
     if any(not 0 <= c.start < c.end <= limit or (i and cues[i - 1].end > c.start)
