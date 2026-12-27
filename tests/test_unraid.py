@@ -65,6 +65,8 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertIn('command: ["sleep", "infinity"]', self.main)
         extra = self.root.findtext("ExtraParams")
         self.assertIn("--restart=unless-stopped", extra)
+        self.assertIn("--init", extra)
+        self.assertIn("init: true", self.main)
         self.assertIn("--health-cmd=", extra)
         self.assertIn("tools/check_install.py --state /config/state --model /models/", extra)
         self.assertIn("/models/\\$CAPTIONARR_MODEL", extra)
@@ -73,6 +75,7 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertIn("--health-retries=3", extra)
         self.assertIn("--health-start-period=5s", extra)
         args = subprocess.run(["sh", "-c", f"printf '%s\\n' {extra}"], capture_output=True, check=True, text=True).stdout.splitlines()
+        self.assertIn("--init", args)
         self.assertIn("--restart=unless-stopped", args)
         self.assertIn(
             "--health-cmd=python3 -B tools/check_install.py --state /config/state --model /models/$CAPTIONARR_MODEL",
@@ -107,16 +110,20 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertIn("## On Unraid", page)
         self.assertIn("unraid/captionarr.xml", page)
         self.assertIn("/mnt/user/appdata/captionarr/models", page)
-        commands = re.findall(r"provision_model\.py large-v3-turbo --into (\S+)", page)
-        self.assertIn(self.paths["/models"].get("Default"), commands)
+        self.assertIn("provision_model.py large-v3-turbo --into /models", page)
+        self.assertIn("--init", self.root.findtext("ExtraParams"))
         self.assertIn("CAPTIONARR_SPEECH_KEY", page)
         self.assertIn("--runtime=nvidia", page)
+        self.assertIn("captionarr:web", page)
+        self.assertIn("-p 127.0.0.1:8686:8686", page)
+        self.assertIn("--cap-drop ALL", page)
 
     def test_the_provisioner_and_the_mounts_land_on_the_same_model_folder(self):
         source = (ROOT / "tools" / "provision_model.py").read_text(encoding="utf-8")
         self.assertRegex(source, r'--into"[^\n]*default=pathlib\.Path\("models"\)')
         self.assertIn("${CAPTIONARR_MODELS:-./models}:/models:ro", self.main)
-        self.assertIn("--into /mnt/user/appdata/captionarr/models", self.text)
+        self.assertIn("/mnt/user/appdata/captionarr/models:/models", self.text)
+        self.assertIn("provision_model.py large-v3-turbo --into /models", self.text)
         self.assertTrue(self.paths["/models"].get("Default").endswith("/models"))
 
 
