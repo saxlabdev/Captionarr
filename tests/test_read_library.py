@@ -10,7 +10,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import library, remote
+from captionarr import library, remote, sharing
+from captionarr.access import Access
 from captionarr.recognition import Request
 from tests import test_library as made
 from tools import read_library as tool
@@ -120,6 +121,23 @@ class Reading(unittest.TestCase):
         self.assertEqual([line.partition("seconds")[2] for line in lines], ["", ", English text matches 100%", ""])
         close = mock.Mock(verdicts=[mock.Mock(share=share) for share in (0.7999, None, 0.29, 0.0)])
         self.assertEqual(tool._matches([close]), ", English text matches 79% 29% 0%")
+
+    def test_a_new_library_is_there_before_a_speech_service_is_allowed(self):
+        key = self.top / "key"
+        key.write_text("k" * 43 + "\n")
+        about = {remote.SETTING: "http://127.0.0.1:1", remote.KEY: str(key)}
+        with mock.patch.dict(os.environ, about):
+            code, _, err = self.run_tool()
+            self.assertEqual(code, 1)
+            self.assertIn("allowed first", err)
+            self.assertTrue((self.state / "state.db").is_file())  # without it the page Access does not start
+            entrance = Access(self.state)
+            token = entrance.set_up(entrance.invite(), "a made-up passphrase 12")
+            permissions = sharing.Sharing(entrance, remote.known())
+            permissions.choose(token, permissions.choices()[-1].id, True)
+            code, _, err = self.run_tool(folders=False)  # they were kept
+        self.assertEqual(code, 1)
+        self.assertIn("cannot hear now: away", err)
 
     def test_a_result_can_be_read_again(self):
         with mock.patch.object(library, "observe", side_effect=library.Unusable("unreadable", "made up")):
