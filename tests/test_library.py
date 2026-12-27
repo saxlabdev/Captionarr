@@ -219,6 +219,22 @@ class Captions(Case):
         library.choose(self.store, "on", "owner", show=1)
         self.assertEqual(list(self.why().values()), [("skipped", "no_english_audio")])
 
+    def test_two_mixes_of_one_dub_are_no_question(self):
+        one = self.top / "two.mkv"
+        run = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(self.put("x.mkv")), "-map", "0", "-map", "0:a"]
+        subprocess.run([*run, "-c:v", "copy", "-c:a", "flac", "-filter:a:1", "volume=0.5", str(one)], check=True)
+        (self.media / "x.mkv").unlink()
+        path = self.put(f"{SHOW}/{SHOW} - S01E01.mkv", one.read_bytes())
+        levels = mock.patch("captionarr.sound.levels", return_value=[[0.0]])
+        with levels, mock.patch("captionarr.sound.agreement") as like:
+            like.return_value = 0.79
+            self.assertEqual(list(self.run_all().values()), [("asks", "performance_unknown")])
+            like.return_value = 0.8
+            self.assertEqual(library.look(self.store, path, self.hear, self.now).state, "asks")  # it was read
+            self.assertEqual(library.read_again(self.store, "unreadable"), 0)
+            self.assertEqual(library.read_again(self.store, "performance_unknown"), 1)
+            self.assertEqual(list(self.run_all().values()), [("ready", "no_captions")])
+
     def test_without_a_model_it_asks(self):
         self.episode(1, texts=("English",))
         self.sweep()

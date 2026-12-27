@@ -237,6 +237,19 @@ class Speech(unittest.TestCase):
         for w, (start, _) in zip(words, TONES, strict=True):
             self.assertAlmostEqual(w.start, start, delta=0.12)
 
+    def test_a_late_stream_at_the_usual_rate_keeps_the_times(self):
+        sound(self.root / "48.wav", rate=48000)  # the rate of nearly every video, and not the one a recogniser gets
+        for late in (0, 0.3, 2):
+            video, seen = self.make("48.mkv", "48.wav", late=late)
+            transcript = self.hear(Tones(), video, seen, self.store.record(video, seen).source)
+            words, _ = self.result(transcript)
+            for w, (start, end) in zip(words, TONES, strict=True):
+                self.assertAlmostEqual(w.start, start + late, delta=0.021)
+                self.assertAlmostEqual(w.end, end + late, delta=0.021)
+            # Words that were kept with the wrong times are not used again.
+            asked = recognition.request_of(self.store, transcript).preprocessing
+            self.assertEqual(asked.get("start"), "exact" if late else None)
+
     def test_samples_that_an_encoder_put_in_front_do_not_move_the_words(self):
         for late, more in ((0, []), (2, []), (0, ["-output_ts_offset", "10"])):  # the last clock does not start at 0
             video, seen = self.make("aac.mkv", "a.wav", "-c:a", "aac", *more, late=late)

@@ -123,6 +123,9 @@ def _packets(video, count: int) -> list[Stream]:
     """One :class:`Stream` for the picture and for each of ``count`` audio streams."""
     args = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-copyts", "-i", video, "-map", "0:V:0"]
     args += ["-map", "0:a"] if count else []
+    # Some healthy files have a packet that is a little earlier than the one before, and -xerror would stop there. Only
+    # the decoding time is held back for that. What is kept is the time a packet plays.
+    args += ["-bsf", "setts=pts=PTS:dts=max(DTS\\,PREV_OUTDTS)"]
     args += ["-c", "copy", "-avoid_negative_ts", "disabled", "-f", "framehash", "-hash", "sha256", "-"]
     base = [Fraction(0)] * (count + 1)
     digest = [hashlib.sha256() for _ in base]

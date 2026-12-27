@@ -121,6 +121,14 @@ class Reading(unittest.TestCase):
         close = mock.Mock(verdicts=[mock.Mock(share=share) for share in (0.7999, None, 0.29, 0.0)])
         self.assertEqual(tool._matches([close]), ", English text matches 79% 29% 0%")
 
+    def test_a_result_can_be_read_again(self):
+        with mock.patch.object(library, "observe", side_effect=library.Unusable("unreadable", "made up")):
+            self.run_tool("--limit", 1)
+        self.assertIn("1 held, unreadable", self.summary(self.run_tool()[1]))
+        out = self.run_tool("--again", "unreadable", "--each", 3)[1]
+        self.assertIn("1 videos with unreadable are read again", out)
+        self.assertEqual(self.summary(out), ["2 ready, no_captions", "1 skipped, official_captions"])
+
     def test_it_can_be_stopped(self):
         real = library.look
 

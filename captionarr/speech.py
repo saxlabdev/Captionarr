@@ -32,6 +32,7 @@ RATE = 16000  # samples a second, 16 bits each
 PIECE, LOOK = 300, 60  # seconds: a piece is cut at the quietest place of its last LOOK seconds
 QUIET = 0.5  # seconds that have to be quiet together
 GAP = 0.25  # seconds the decoded sound may differ from the length of the stream
+MOVED = 0.015  # seconds. Words of a stream that starts later than this were once kept up to two thirds of it too late
 STEP = RATE // 100  # samples in a level
 FAINT = 10  # times weaker than the loudest 50 ms of the word, which is 10 dB, counts as quiet before it
 SHORTEST = 10  # levels. A quiet beginning under 100 ms is left alone
@@ -110,9 +111,10 @@ def _decode(video, seen: Observation, position: int, folder: str, channel: str, 
     """The stream from its own start. A gap becomes silence, or every time after it would be wrong."""
     video, track = os.path.abspath(video), seen.audio[position]
     path = os.path.join(folder, "sound.raw")
-    # Encoders put samples in front that a decoder skips. The first one that is left has to keep its place too.
+    # Encoders put samples in front that a decoder skips. The first one that is left has to keep its place too. The time
+    # is moved to 0 before, because FFmpeg counts first_pts in samples of the file and not in those it makes.
     chain = "pan=mono|c0=FC," if channel == "centre" else ""
-    chain += f"aresample={RATE}:async=1:first_pts={round(track.start * RATE)}"
+    chain += f"asetpts=PTS-({track.start:.6f}/TB),aresample={RATE}:async=1:first_pts=0"
     args = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-copyts", "-i", video]
     args += ["-map", f"0:a:{position}", "-af", chain]
     try:
@@ -186,12 +188,14 @@ def _asked(recognizer: Recognizer, seen: Observation, position: int, spans, trea
     channel = (treatment or Treatment()).channel_name(seen.audio[position].channels)
     cut = {"seconds": PIECE, "look": LOOK, "quiet": QUIET} if spans is None else {"spans": [list(s) for s in spans]}
     sound, settings = {"rate": RATE, "channel": channel, "gaps": "silence"}, {"pieces": cut}
+    if abs(seen.audio[position].start) >= MOVED:
+        sound["start"] = "exact"
     if treatment is not None and treatment.loudness is not None:
         target = treatment.loudness
         if isinstance(target, bool) or not isinstance(target, (int, float)) or not math.isfinite(target):
             raise StoreError("the loudness target must be a finite number")
         sound["loudness"] = {"target": float(target), "peak": PEAK_CEILING}
-    reserved = sound.keys() | {"loudness"}  # loudness gets its key only when a treatment asks for it
+    reserved = sound.keys() | {"loudness", "start"}  # these two are only there when they matter
     if reserved & asked.preprocessing.keys() or settings.keys() & asked.settings.keys():
         raise StoreError("a recogniser may not name what is done to the sound")  # one of the two would be lost
     return replace(asked, preprocessing={**asked.preprocessing, **sound}, settings={**asked.settings, **settings})
