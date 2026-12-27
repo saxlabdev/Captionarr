@@ -236,7 +236,7 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It is
-for the standard CPU image, which is not published yet: build it locally first with `docker build -t captionarr:cpu .`
+for the normal image, which is not published yet: build it locally first with `docker build -t captionarr .`
 on the Unraid host (or import the image there), then add the template in **Docker → Add Container** and apply it.
 The template mounts the same three container paths as `compose.yaml` and the tools:
 
@@ -251,13 +251,14 @@ image carries the provisioner, so no Python is needed on the Unraid host; this o
 the container itself never fetches a model, whatever its network:
 
 ```sh
-docker run --rm -v /mnt/user/appdata/captionarr/models:/models captionarr:cpu \
+docker run --rm -v /mnt/user/appdata/captionarr/models:/models captionarr \
     python3 -B tools/provision_model.py large-v3-turbo --into /models
 ```
 
 With your own speech service no model is needed at all; set `CAPTIONARR_SPEECH` and put its key in the Config folder
-instead (see below). The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is
-the folder you provisioned), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It defaults to the
+instead (see below). A computer without an NVIDIA card and with no speech service needs `CAPTIONARR_DEVICE=cpu` so the
+processor hears; otherwise the healthcheck fails and names the choices. The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is
+the folder you provisioned), `CAPTIONARR_DEVICE=` (empty by default), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It defaults to the
 `bridge` network so your [own speech service](#hear-on-another-computer) can be reached when you set
 `CAPTIONARR_SPEECH`; with no published ports nothing can reach the container from the network. If you do not use a
 speech service, set the container's Network to `none` in the GUI for the same no-network default as the compose file.

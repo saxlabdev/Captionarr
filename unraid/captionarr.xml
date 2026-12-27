@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Container version="2">
   <Name>Captionarr</Name>
-  <Repository>captionarr:cpu</Repository>
+  <Repository>captionarr</Repository>
   <Registry/>
   <Network>bridge</Network>
   <MyIP/>
@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/saxlabdev/Captionarr/issues</Support>
   <Project>https://github.com/saxlabdev/Captionarr</Project>
-  <Overview>Subtitles that match the English dub. This template runs the standard CPU image built from the Captionarr repository (no image is published yet). Models are never in the image: put a provisioned model in the Models folder before first start unless you use your own speech service. Media is mounted read-only and is never changed. The container runs with no UI of its own; the web interface is a separate container.</Overview>
+  <Overview>Subtitles that match the English dub. This template runs the normal image built from the Captionarr repository (no image is published yet). Models are never in the image: put a provisioned model in the Models folder before first start unless you use your own speech service. Media is mounted read-only and is never changed. The container runs with no UI of its own; the web interface is a separate container.</Overview>
   <Category>Tools: Productivity:</Category>
   <WebUI/>
   <TemplateURL>https://raw.githubusercontent.com/saxlabdev/Captionarr/next/unraid/captionarr.xml</TemplateURL>
@@ -19,11 +19,12 @@
   <CPUset/>
   <DonateText/>
   <DonateLink/>
-  <Requires>Build the local image first from a clone: docker build -t captionarr:cpu . (no image is published yet; publishing is a separate owner decision). Provision a model into the Models host folder before first start, unless you use your own speech service: docker run --rm -v /mnt/user/appdata/captionarr/models:/models captionarr:cpu python3 -B tools/provision_model.py large-v3-turbo --into /models (the image carries the provisioner and this is its one network step; the container itself never fetches a model). The container runs as root, so the Config folder is written as root. For an NVIDIA card, build the gpu target as captionarr:gpu, change Repository to captionarr:gpu, add --runtime=nvidia to ExtraParams and add -e NVIDIA_VISIBLE_DEVICES=all there too. For your own speech service on another computer, keep the network on bridge (not none), set CAPTIONARR_SPEECH to its address, put its key at /config/speech.key in the Config folder, and allow it on Access in the web interface (the web image is separate; the install page gives its docker run). The standard image is the CPU one; no AMD or Intel version is planned.</Requires>
+  <Requires>Build the local image first from a clone: docker build -t captionarr . (no image is published yet; publishing is a separate owner decision). Provision a model into the Models host folder before first start, unless you use your own speech service: docker run --rm -v /mnt/user/appdata/captionarr/models:/models captionarr python3 -B tools/provision_model.py large-v3-turbo --into /models (the image carries the provisioner and this is its one network step; the container itself never fetches a model). The container runs as root, so the Config folder is written as root. For an NVIDIA card, build the gpu target as captionarr:gpu, change Repository to captionarr:gpu, add --runtime=nvidia to ExtraParams and add -e NVIDIA_VISIBLE_DEVICES=all there too. For your own speech service on another computer, keep the network on bridge (not none), set CAPTIONARR_SPEECH to its address, put its key at /config/speech.key in the Config folder, and allow it on Access in the web interface (the web image is separate; the install page gives its docker run). The normal image hears only when CAPTIONARR_DEVICE=cpu (much slower), your own speech service, or an NVIDIA card is given; no AMD or Intel version is planned.</Requires>
   <Config Name="Models" Target="/models" Default="/mnt/user/appdata/captionarr/models" Mode="ro" Description="Folder with your provisioned model (read-only). Provision it before first start with the image's provisioner; skip when CAPTIONARR_SPEECH is set." Type="Path" Display="always" Required="true" Mask="false"/>
   <Config Name="Config" Target="/config" Default="/mnt/user/appdata/captionarr/config" Mode="rw" Description="State, the ledger, the speech key and the files Captionarr writes." Type="Path" Display="always" Required="true" Mask="false"/>
   <Config Name="Media" Target="/media" Default="/mnt/user/media" Mode="ro" Description="Videos and their subtitles (read-only; never changed by this container)." Type="Path" Display="always" Required="true" Mask="false"/>
   <Config Name="CAPTIONARR_MODEL" Target="CAPTIONARR_MODEL" Default="large-v3-turbo" Mode="" Description="Model folder name under /models: large-v3-turbo (the default), small or large-v3." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="CAPTIONARR_DEVICE" Target="CAPTIONARR_DEVICE" Default="" Mode="" Description="What hears here. Empty: the NVIDIA card. cpu: the processor, which is much slower. Not used with a speech service." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="CAPTIONARR_SPEECH" Target="CAPTIONARR_SPEECH" Default="" Mode="" Description="Optional address of your own speech service on another computer, e.g. http://192.168.1.20:8687. Leave empty for none. Needs bridge network and the key file." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="CAPTIONARR_SPEECH_KEY" Target="CAPTIONARR_SPEECH_KEY" Default="/config/speech.key" Mode="" Description="Path inside the container of your speech service key file (keep it inside /config)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
 </Container>

@@ -35,10 +35,10 @@ class UnraidTemplateTest(unittest.TestCase):
     def test_it_is_a_version_2_container_for_the_local_cpu_image(self):
         self.assertEqual(self.root.tag, "Container")
         self.assertEqual(self.root.get("version"), "2")
-        self.assertEqual(self.root.findtext("Repository"), "captionarr:cpu")
+        self.assertEqual(self.root.findtext("Repository"), "captionarr")
         self.assertNotIn("ghcr", self.text)
         self.assertNotIn("&hyphen;", self.text)
-        self.assertIn("docker build -t captionarr:cpu .", self.root.findtext("Requires"))
+        self.assertIn("docker build -t captionarr .", self.root.findtext("Requires"))
 
     def test_its_three_paths_are_the_three_compose_mounts_with_their_modes(self):
         mounts = {}
@@ -85,8 +85,10 @@ class UnraidTemplateTest(unittest.TestCase):
 
     def test_the_model_default_and_the_speech_variables_match_compose(self):
         variables = configs("Variable")
-        self.assertEqual(set(variables), {"CAPTIONARR_MODEL", "CAPTIONARR_SPEECH", "CAPTIONARR_SPEECH_KEY"})
+        self.assertEqual(set(variables), {"CAPTIONARR_MODEL", "CAPTIONARR_DEVICE", "CAPTIONARR_SPEECH", "CAPTIONARR_SPEECH_KEY"})
         self.assertEqual(variables["CAPTIONARR_MODEL"].get("Default"), "large-v3-turbo")
+        self.assertEqual(variables["CAPTIONARR_DEVICE"].get("Default"), "")
+        self.assertIn("CAPTIONARR_DEVICE: ${CAPTIONARR_DEVICE:-}", self.main)
         self.assertEqual(variables["CAPTIONARR_SPEECH"].get("Default"), "")
         self.assertEqual(variables["CAPTIONARR_SPEECH_KEY"].get("Default"), "/config/speech.key")
         self.assertIn("CAPTIONARR_MODEL: ${CAPTIONARR_MODEL:-large-v3-turbo}", self.main)
