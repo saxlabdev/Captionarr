@@ -30,8 +30,15 @@ python3 -m pip install -r requirements-speech.txt      # faster-whisper and ctra
 ```
 
 On an NVIDIA card, `requirements-speech.txt` names what CTranslate2 also needs — the CUDA 12 cuBLAS and cuDNN
-libraries — and that they have to be findable. A machine without a card needs nothing extra: the CPU path uses
-`int8_float32`.
+libraries — and that they have to be findable.
+
+**What hears is your choice.** A graphics card is the default, and if it is not found the work stops and says so.
+Without one:
+
+- Let [another computer of yours](#hear-on-another-computer) hear that has a card.
+- Or set `CAPTIONARR_DEVICE=cpu` to hear with the processor. It needs nothing extra and works offline, but it is much
+  slower: about 4 minutes instead of 46 seconds for an episode of 25 minutes on one computer. That is enough for a few
+  new episodes, and too slow for a large library. Its words can differ from those of a card.
 
 ## 2. A model
 
@@ -183,14 +190,15 @@ new folder.
 
 ## Run in a container
 
-The repository carries a `Dockerfile` with three targets — `cpu` (the default, and the last stage), `gpu` and
+The repository carries a `Dockerfile` with three targets — `standard` (the default, and the last stage), `gpu` and
 [`web`](#the-web-interface) — and a `compose.yaml`, which can also start the [speech service](#hear-on-another-computer). No image is published yet, so build it from a clone. No model is in any image: models live in
 the `/models` volume, and `provision_model.py` is still the only code that uses the network.
 
 ```sh
-docker build -t captionarr:cpu .
+docker build -t captionarr .
 mkdir -p models config media
 python3 -B tools/provision_model.py large-v3-turbo --into models
+echo CAPTIONARR_DEVICE=cpu >> .env      # only to hear with the processor, see step 1
 docker compose up -d
 docker compose ps
 ```
@@ -212,7 +220,7 @@ docker compose exec captionarr python3 -B tools/demonstrate_episode.py \
 
 The last command ends `done` (exit 0) or, if the recogniser hears no word in the tones, `coverage` (exit 1) —
 both prove the installation, as step 4 explains. For an NVIDIA machine, the owner has decided on two images, the
-standard (CPU) one and an NVIDIA one: `docker build -t captionarr:gpu --target gpu .` adds `nvidia-cublas-cu12`
+normal one and an NVIDIA one: `docker build -t captionarr:gpu --target gpu .` adds `nvidia-cublas-cu12`
 and `nvidia-cudnn-cu12` (CUDA 12 and cuDNN 9), and the commented lines in `compose.yaml` show how to select it.
 Publishing either image is still the owner's separate decision.
 
@@ -332,6 +340,6 @@ run `python3 -m captionarr.web --state FOLDER`.
 
 A published image, an Unraid template, releases and an upgrade path are still C41's work. The owner decided on 25
 December that `large-v3-turbo` is the default model (`small` and `large-v3` offered as a choice) and that there
-are two images, a standard (CPU) one and an NVIDIA one; publishing and releasing either is still a separate
-decision. The CPU image above was built and run on a host with Docker 29.10.2; the GPU target was built here and
+are two images, the normal one and an NVIDIA one; publishing and releasing either is still a separate
+decision. The normal image above was built and run on a host with Docker 29.10.2; the GPU target was built here and
 was run on an NVIDIA card in independent review.

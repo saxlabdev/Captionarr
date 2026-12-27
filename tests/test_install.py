@@ -28,19 +28,31 @@ class InstallTest(unittest.TestCase):
             [sys.executable, str(CHECK), *args], text=True, capture_output=True, check=False
         )
 
-    def run_with_library(self, *args):
+    def run_with_library(self, *args, cards=1, device=""):
         """Run the check as if the speech library were installed, whatever this machine has."""
         driver = (
             "import sys; sys.path.insert(0, {tools!r}); import check_install; "
-            "check_install.find_spec = lambda name: object(); "
+            "check_install.find_spec = lambda name: object(); import types; "
+            "sys.modules['ctranslate2'] = types.SimpleNamespace(get_cuda_device_count=lambda: {cards}); "
             "raise SystemExit(check_install.main({args!r}))"
-        ).format(tools=str(ROOT / "tools"), args=[str(one) for one in args])
-        return subprocess.run([sys.executable, "-c", driver], text=True, capture_output=True, check=False)
+        ).format(tools=str(ROOT / "tools"), args=[str(one) for one in args], cards=cards)
+        about = {**os.environ, "CAPTIONARR_DEVICE": device}
+        return subprocess.run([sys.executable, "-c", driver], text=True, capture_output=True, check=False, env=about)
+
+    def test_what_hears_has_to_be_there_or_chosen(self):
+        for cards, device, fine, line in (
+            (1, "", True, "a graphics card is there"), (0, "", False, "CAPTIONARR_DEVICE=cpu"),
+            (0, "cpu", True, "the processor hears, as chosen"), (1, "toaster", False, "has to be cuda or cpu"),
+        ):  # fmt: skip
+            with self.subTest(cards=cards, device=device):
+                said = self.run_with_library("--model", str(self.model), cards=cards, device=device)
+                self.assertEqual(said.returncode == 0, fine, said.stdout)
+                self.assertIn(line, said.stdout)
 
     def test_an_installation_that_is_there_is_said_to_be_there(self):
         said = self.run_with_library("--model", str(self.model), "--state", str(self.state))
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
-        self.assertEqual([line.split("  ")[0] for line in said.stdout.splitlines()], ["ok"] * 4)
+        self.assertEqual([line.split("  ")[0] for line in said.stdout.splitlines()], ["ok"] * 5)
 
     def test_the_two_programs_are_reported_when_one_cannot_be_found(self):
         answer = subprocess.run(
@@ -105,7 +117,7 @@ class InstallTest(unittest.TestCase):
     def test_nothing_asked_for_asks_nothing_of_a_model(self):
         said = self.run_check()
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
-        self.assertEqual(len(said.stdout.strip().splitlines()), 4)
+        self.assertEqual(len(said.stdout.strip().splitlines()), 5)
         self.assertIn("no model asked for", said.stdout)
 
     def test_nothing_is_written_into_the_state_folder_afterwards(self):
