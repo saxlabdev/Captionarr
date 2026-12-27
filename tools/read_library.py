@@ -151,7 +151,12 @@ def main(argv=None) -> int:
     try:
         _outside(args.state, given)
         recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
-        recognizer.request()  # a model that is not there is said now, and not after the first hour
+        try:
+            recognizer.request()  # a model that is not there is said now, and not after the first hour
+        except Refused:  # the page where a speech service is allowed needs a library
+            with Store(args.state) as store:
+                _add(store, given)
+            raise
         with Store(args.state) as store:
             _add(store, given)
             for reason in args.again:

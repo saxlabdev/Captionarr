@@ -274,6 +274,8 @@ key instead. Without a container, set `CAPTIONARR_SPEECH` and
   address. `http://` works only with private addresses.
 - **If the service cannot be reached, is busy or has another model now,** the work stops, and what was heard is kept.
   The same command goes on from there. It never hears on the computer with the videos instead.
+- **A new library** is made by `tools/read_library.py`. Its first run stops and asks for the permission. Allow the
+  service on the page Access of that library, and run the same command again.
 - **"refused"** means that the two keys differ, and **"clock"** that the clocks are more than five minutes apart.
   These do not pass by themselves.
 - **Do not open the port to the internet.** Without the key nobody can use the service, but eight connections that
