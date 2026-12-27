@@ -271,7 +271,8 @@ template runs as root for now, as the image does, so files it writes in the Conf
 
 The web interface is its own image (`docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
 it with the same settings as `compose.yaml` — only `127.0.0.1` is published, the root filesystem is read-only, and the
-same capabilities are dropped/added — and allow your own speech service on its Access page:
+same capabilities are dropped/added. [Make the library](#make-the-library) first. Then start the web
+interface as follows. With your own speech service, allow it on the page Access and run `read_library.py` again:
 
 ```sh
 docker run -d --name captionarr-web --restart unless-stopped \
@@ -290,6 +291,28 @@ proxy with HTTPS, as the [web interface section](#the-web-interface) says.
 Upgrading an existing install is still a rebuild-and-recreate step: pull the repository, rebuild the image, and
 recreate the container; the Config path (including `/config/state`) stays in place. Published image tags and a
 released upgrade path wait on the owner's publishing decision.
+
+## Make the library
+
+The web interface shows a library, so it does not start before there is one. `read_library.py` makes it, then reads the
+videos and says which would get a subtitle. It makes no subtitle and changes nothing in your folders:
+
+```sh
+docker compose exec captionarr python3 -B tools/read_library.py /config/state \
+    --model /models/large-v3-turbo --mixed /media --limit 20
+```
+
+On Unraid, run the part from `python3` on in the console of the Captionarr container. Say what your folders hold:
+
+- **`--mixed FOLDER`** may hold other films and shows too. Only what is known to be anime is read. The rest is left out, or
+  counted as `asks  is_it_anime` if that is not clear.
+- **`--anime FOLDER`** holds nothing but anime. Everything in it counts as anime, so do not use it for a mixed folder.
+
+Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
+may lie inside another, and a folder keeps its kind. The next runs need only the state folder and the model.
+
+With your [own speech service](#hear-on-another-computer), leave out `--model`. The first run then makes the library, stops and
+asks for the permission.
 
 ## Hear on another computer
 
@@ -330,18 +353,22 @@ CAPTIONARR_SPEECH=http://192.168.1.20:8687
 CAPTIONARR_NETWORK=bridge
 ```
 
-Then run `docker compose --profile web up -d` and allow "Your own speech service" on the page
-[Access](#the-web-interface). `--model` is not needed any more, and no model on this computer; the healthcheck looks for the
-key instead. Without a container, set `CAPTIONARR_SPEECH` and
-`CAPTIONARR_SPEECH_KEY`, the path of the key file.
+Then, in this order:
+
+1. `docker compose up -d`, and [make the library](#make-the-library) without `--model`. This run stops and asks for the
+   permission.
+2. Start the [web interface](#the-web-interface) with `docker compose --profile web up -d web`, and allow "Your own
+   speech service" on its page Access.
+3. Run the same `read_library.py` command again. Now it reads the videos.
+
+`--model` is not needed any more, and no model on this computer; the healthcheck looks for the key instead. Without a
+container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the key file.
 
 - **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the names.
   The key is never sent. For encryption, put a proxy with HTTPS on the computer with the card and use its `https://`
   address. `http://` works only with private addresses.
 - **If the service cannot be reached, is busy or has another model now,** the work stops, and what was heard is kept.
   The same command goes on from there. It never hears on the computer with the videos instead.
-- **A new library** is made by `tools/read_library.py`. Its first run stops and asks for the permission. Allow the
-  service on the page Access of that library, and run the same command again.
 - **"refused"** means that the two keys differ, and **"clock"** that the clocks are more than five minutes apart.
   These do not pass by themselves.
 - **Do not open the port to the internet.** Without the key nobody can use the service, but eight connections that
@@ -349,8 +376,8 @@ key instead. Without a container, set `CAPTIONARR_SPEECH` and
 
 ## The web interface
 
-It shows a library and changes nothing in it. It is a container of its own, without media, models or speech, and it
-starts only when it is asked for:
+It shows a library and changes nothing in it, so [make the library](#make-the-library) first. It is a container of its
+own, without media, models or speech, and it starts only when it is asked for:
 
 ```sh
 docker compose --profile web up -d web
