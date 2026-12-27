@@ -16,8 +16,8 @@
   <Overview>Subtitles that match the English dub. This template names the first pre-release normal image, ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1; it can be pulled once v0.1.0-pre.1 is listed under Releases, and until then build the normal image locally as captionarr and change Repository to captionarr. Models are never in the image: put a provisioned model in the Models folder before first start unless you use your own speech service. Media is mounted read-only and is never changed. The container runs with no UI of its own; the web interface is a separate container.</Overview>
   <Category>Tools: Productivity:</Category>
   <WebUI/>
-  <TemplateURL>https://raw.githubusercontent.com/saxlabdev/Captionarr/next/unraid/captionarr.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/saxlabdev/Captionarr/next/web/public/icon.svg</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/saxlabdev/Captionarr/main/unraid/captionarr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/saxlabdev/Captionarr/main/web/public/icon.svg</Icon>
   <ExtraParams>--init --restart=unless-stopped --health-cmd="python3 -B tools/check_install.py --state /config/state --model /models/\$CAPTIONARR_MODEL" --health-interval=30s --health-timeout=10s --health-retries=3 --health-start-period=5s</ExtraParams>
   <PostArgs>sleep infinity</PostArgs>
   <CPUset/>
