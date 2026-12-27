@@ -4,6 +4,7 @@ import contextlib
 import dataclasses
 import http.client
 import json
+import os
 import pathlib
 import socket
 import stat
@@ -270,12 +271,32 @@ class Addresses(unittest.TestCase):
 
 
 class Program(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.library = pathlib.Path(folder.name)
+        self.cards(1)
+
+    def cards(self, count):
+        """A stand-in for the library that knows how many graphics cards there are."""
+        (self.library / "ctranslate2.py").write_text(f"def get_cuda_device_count():\n    return {count}\n")
+        self.about = {**os.environ, "PYTHONPATH": str(self.library)}
+
+    def test_without_the_card_it_does_not_start(self):
+        self.cards(0)
+        key = self.library / "key"
+        run = [sys.executable, "-B", "-m", "captionarr.ear", str(self.library), "--key", str(key), "--port", "0"]
+        place = pathlib.Path(ear.__file__).parents[1]
+        said = subprocess.run(run, cwd=place, env=self.about, capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual((said.returncode, said.stdout, key.exists()), (1, "", False))
+        self.assertIn("did not start: no NVIDIA graphics card", said.stderr)
+
     def test_it_says_at_once_that_it_answers(self):
         with tempfile.TemporaryDirectory() as folder:
             key = pathlib.Path(folder) / "key"
             run = [sys.executable, "-B", "-m", "captionarr.ear", folder, "--key", str(key), "--port", "0"]
             place = pathlib.Path(ear.__file__).parents[1]
-            with subprocess.Popen(run, cwd=place, stdout=subprocess.PIPE, text=True) as program:
+            with subprocess.Popen(run, cwd=place, env=self.about, stdout=subprocess.PIPE, text=True) as program:
                 try:
                     said = [program.stdout.readline() for _ in range(2)]
                 finally:

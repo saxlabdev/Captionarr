@@ -48,7 +48,7 @@ The [GitHub workflow](../.github/workflows/synthetic.yml) runs the same command 
 | UI | Synthetic desktop and phone flows, keyboard, focus, contrast and reduced-motion checks |
 | Storage | Backup, restore, migration interruption and downgrade or recovery path on copies |
 | Integration | Fixture contract, denied access, timeout, duplicate event and redacted diagnostic |
-| Packaging | Clean CPU and NVIDIA installations, supported offline path and safe upgrade |
+| Packaging | Clean normal and NVIDIA installations, the processor only by choice, supported offline path and safe upgrade |
 
 Use scoped Conventional Commits and a GitHub noreply identity. Include actual commands, results, failures and skipped checks. Never report a check as passed solely because it is planned.
 

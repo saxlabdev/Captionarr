@@ -111,6 +111,11 @@ def names(store: Store) -> str:
     return "\n".join(["Private: this file names your library.", "", *lines]) + "\n"
 
 
+def slow(recognizer) -> None:
+    if getattr(recognizer, "device", None) == "cpu":
+        print("The processor hears, as chosen. A graphics card is much faster.", file=sys.stderr)
+
+
 STOPS = (Refused, StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error)
 
 
@@ -151,6 +156,7 @@ def main(argv=None) -> int:
     try:
         _outside(args.state, given)
         recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
+        slow(recognizer)
         try:
             recognizer.request()  # a model that is not there is said now, and not after the first hour
         except Refused:  # the page where a speech service is allowed needs a library

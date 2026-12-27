@@ -28,7 +28,7 @@ from captionarr import exports, library, remote  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Whisper  # noqa: E402
 from tools.demonstrate_episode import run  # noqa: E402
-from tools.read_library import STOPS, _outside, stopped  # noqa: E402
+from tools.read_library import STOPS, _outside, slow, stopped  # noqa: E402
 
 # Results that the next video would have too. Going on would only open every video for nothing.
 FOR_ALL = {
@@ -121,6 +121,7 @@ def main(argv=None) -> int:
         out = os.path.realpath(args.out)
         _outside(args.state, [], out)
         recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
+        slow(recognizer)
         recognizer.request()  # a model that is not there is said now
         with Store(args.state) as store:
             return 0 if make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True)) else 1

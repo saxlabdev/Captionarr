@@ -33,6 +33,7 @@ from captionarr import captions, embed, exports, jobs, planner, publish, recogni
 from captionarr import glossary, names, remote, second, signs, validation
 from captionarr.observe import Unusable, observe
 from captionarr.store import Store
+from tools.read_library import slow
 
 WORKER = "demonstration"
 LEASE = 900.0  # seconds. It is renewed before every piece of speech
@@ -420,7 +421,9 @@ def main():
             named, terms = None, _terms(store, a.glossary) if a.glossary else ()
             if a.names:
                 named = ears(names=json.loads(pathlib.Path(a.names).read_text("utf-8")))
-            result = run(store, sample, ears(), trace, videos=videos, signs_too=a.signs, named=named,
+            first = ears()
+            slow(first)
+            result = run(store, sample, first, trace, videos=videos, signs_too=a.signs, named=named,
                          terms=terms, others=_others(a.others),
                          hearing=lambda chosen: ears(names=chosen))  # fmt: skip
     except Exception as error:  # noqa: BLE001 - as above
