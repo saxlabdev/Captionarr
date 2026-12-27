@@ -1,8 +1,9 @@
-# Install from source and in a container
+# Install from source, the pre-release, or in a container
 
-How to get a working development installation on a Linux machine, from source or from the local container image,
-and how to tell that it works. Nothing here creates a release: no image is published, and there is no service unit
-or upgrade path yet; [the roadmap](ROADMAP.md) carries those under C41. This page is the part that exists today.
+How to get a working installation on a Linux machine, from source, from the first pre-release images, or from a
+local container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**: the normal and web images
+are at GHCR, the NVIDIA image is built locally only. There is no service unit, no stable release and no automatic
+update yet; [the roadmap](ROADMAP.md) carries those under C41.
 
 Every source command and every number below was run on 24 and 25 December 2026, on a Linux host with Python 3.13.5
 and FFmpeg 7.1.6. The container section was built and run on 25 December 2026 in a one-shot container with no
@@ -188,10 +189,39 @@ exit status.
 The folder given to the tool must be new or from an earlier run of the same episode. For another video, use a
 new folder.
 
+## The published pre-release
+
+The first pre-release is **v0.1.0-pre.1**. Its normal and web images are at:
+
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1` — the normal image
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web` — the web interface
+
+There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
+NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
+and run it with the three host paths; provision a model into the Models host path first (step 2 above), and set
+`CAPTIONARR_DEVICE=cpu` when the machine has no NVIDIA card and no speech service:
+
+```sh
+docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1
+docker run -d --name captionarr --init --restart unless-stopped --network none \
+  -e CAPTIONARR_MODEL=large-v3-turbo -e CAPTIONARR_DEVICE=cpu \
+  -v ./models:/models:ro -v ./config:/config -v ./media:/media:ro \
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1 sleep infinity
+```
+
+The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
+`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web`.
+
+The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml). It is started by hand on
+`next`, checks that the named commit is on `next` with green checks, builds and tests both images without pushing,
+and pushes the same tested image bytes only when its `push` input is true. The tag and the push are the owner's
+decision. The workflow tests the images' labels and licence, runs `check_install.py` and one made-up episode without
+a network, answers from the web image over HTTP, and keeps the list of files in each image.
+
 ## Run in a container
 
 The repository carries a `Dockerfile` with three targets — `standard` (the default, and the last stage), `gpu` and
-[`web`](#the-web-interface) — and a `compose.yaml`, which can also start the [speech service](#hear-on-another-computer). No image is published yet, so build it from a clone. No model is in any image: models live in
+[`web`](#the-web-interface) — and a `compose.yaml`, which can also start the [speech service](#hear-on-another-computer). For development, build from a clone as below; the pre-release images are the same targets. No model is in any image: models live in
 the `/models` volume, and `provision_model.py` is still the only code that uses the network.
 
 ```sh
@@ -222,7 +252,7 @@ The last command ends `done` (exit 0) or, if the recogniser hears no word in the
 both prove the installation, as step 4 explains. For an NVIDIA machine, the owner has decided on two images, the
 normal one and an NVIDIA one: `docker build -t captionarr:gpu --target gpu .` adds `nvidia-cublas-cu12`
 and `nvidia-cudnn-cu12` (CUDA 12 and cuDNN 9), and the commented lines in `compose.yaml` show how to select it.
-Publishing either image is still the owner's separate decision.
+The NVIDIA image is not published in the first pre-release; building it locally is as above.
 
 The container runs as root for now, so the host's `config` folder is written as root; a non-root user is still to
 come. The base image digest and the direct requirements are pinned; transitive packages and Debian's `ffmpeg`
@@ -235,10 +265,10 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 
 ## On Unraid
 
-The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It is
-for the normal image, which is not published yet: build it locally first with `docker build -t captionarr .`
-on the Unraid host (or import the image there), then add the template in **Docker → Add Container** and apply it.
-The template mounts the same three container paths as `compose.yaml` and the tools:
+The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
+names the fixed first pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1`; build locally only for development
+(`docker build -t captionarr .`). Add the template in **Docker → Add Container** and apply it. The template mounts the
+same three container paths as `compose.yaml` and the tools:
 
 | Template path | Container path | Mode | What to put there |
 | --- | --- | --- | --- |
@@ -251,7 +281,8 @@ image carries the provisioner, so no Python is needed on the Unraid host; this o
 the container itself never fetches a model, whatever its network:
 
 ```sh
-docker run --rm -v /mnt/user/appdata/captionarr/models:/models captionarr \
+docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
+    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1 \
     python3 -B tools/provision_model.py large-v3-turbo --into /models
 ```
 
@@ -269,7 +300,8 @@ For an NVIDIA card, build the GPU target (`docker build -t captionarr:gpu --targ
 Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to its ExtraParams. The
 template runs as root for now, as the image does, so files it writes in the Config folder belong to root.
 
-The web interface is its own image (`docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
+The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web`, or build it locally with
+`docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
 it with the same settings as `compose.yaml` — only `127.0.0.1` is published, the root filesystem is read-only, and the
 same capabilities are dropped/added. [Make the library](#make-the-library) first. Then start the web
 interface as follows. With your own speech service, allow it on the page Access and run `read_library.py` again:
@@ -282,15 +314,25 @@ docker run -d --name captionarr-web --restart unless-stopped \
   --read-only --tmpfs /tmp \
   --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
   --security-opt no-new-privileges:true \
-  captionarr:web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
 ```
 
 Leave out `-e CAPTIONARR_SPEECH=...` when you have no own speech service. Reach `127.0.0.1:8686` over an SSH tunnel or a
 proxy with HTTPS, as the [web interface section](#the-web-interface) says.
 
-Upgrading an existing install is still a rebuild-and-recreate step: pull the repository, rebuild the image, and
-recreate the container; the Config path (including `/config/state`) stays in place. Published image tags and a
-released upgrade path wait on the owner's publishing decision.
+## Upgrading and rolling back
+
+A newer Captionarr moves the database forward the first time it opens it (`store.migrate`). An older version refuses
+a newer database ("a newer Captionarr wrote this database"), so the image tag alone is not a rollback. Before
+changing a tag:
+
+1. Stop **all** Captionarr containers (the normal one and the web interface).
+2. Copy the whole Config folder (`/config`, including `state/`) somewhere safe.
+3. Pull the new tag and recreate the containers with the new tag.
+
+To go back: stop the containers, restore the copied Config folder over `/config`, then recreate the old tag. The
+first pre-release has no automatic update; a rebuild from a clone is the same stop → copy → rebuild → recreate
+sequence.
 
 ## Make the library
 
@@ -421,10 +463,21 @@ run `python3 -m captionarr.web --state FOLDER`.
 | `state/record.db` | what was done with the login and with sharing | only by the web interface, and lines are only added |
 | the media folder | the episodes being read | never; media is opened for reading |
 
+## Licence and source
+
+Captionarr is licensed under **GPL-3.0-only**; the licence is in every image at `/app/LICENSE`, and each image carries
+the labels `org.opencontainers.image.source`, `.revision`, `.version` and `.licenses`.
+
+The normal and GPU images include Debian trixie's `ffmpeg` package (7.1.6), which is under the GPL; its corresponding
+source is the Debian source package `ffmpeg`, at <https://sources.debian.org/src/ffmpeg/> (or
+`https://packages.debian.org/source/trixie/ffmpeg`). The web image has neither FFmpeg nor the speech packages. The
+local GPU target additionally installs NVIDIA's cuBLAS and cuDNN wheels, whose licences remain with NVIDIA; the GPU
+image is not published in the first pre-release pending a written licence reading.
+
 ## Not here yet
 
-A published image, releases and a released upgrade path are still C41's work. The owner decided on 25
-December that `large-v3-turbo` is the default model (`small` and `large-v3` offered as a choice) and that there
-are two images, the normal one and an NVIDIA one; publishing and releasing either is still a separate
-decision. The normal image above was built and run on a host with Docker 29.10.2; the GPU target was built here and
-was run on an NVIDIA card in independent review.
+The NVIDIA image is not published in the first pre-release; stable releases, a `latest` tag and automatic updates are
+still C41's work. The owner decided on 25 December that `large-v3-turbo` is the default model (`small` and
+`large-v3` offered as a choice) and that there are two images, the normal one and an NVIDIA one. The normal image
+above was built and run on a host with Docker 29.10.2; the GPU target was built and run on an NVIDIA card in
+independent review.

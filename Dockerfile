@@ -13,6 +13,13 @@
 
 FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS base
 
+ARG REVISION=unknown
+ARG VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/saxlabdev/Captionarr" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="GPL-3.0-only"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -24,6 +31,7 @@ RUN apt-get update \
  && mkdir -p /app /models /config /media
 
 WORKDIR /app
+COPY LICENSE /app/LICENSE
 
 FROM base AS speech
 COPY requirements-speech.txt /app/requirements-speech.txt
@@ -48,8 +56,15 @@ COPY web ./
 RUN npm run build
 
 FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS web
+ARG REVISION=unknown
+ARG VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/saxlabdev/Captionarr" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="GPL-3.0-only"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
+COPY LICENSE /app/LICENSE
 COPY requirements-web.txt ./
 RUN python3 -m pip install --no-cache-dir --disable-pip-version-check -r requirements-web.txt
 COPY captionarr ./captionarr

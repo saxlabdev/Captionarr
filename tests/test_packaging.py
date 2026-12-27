@@ -27,6 +27,16 @@ class DockerfileTest(unittest.TestCase):
         self.assertIn('VOLUME ["/models", "/config", "/media"]', self.text)
         self.assertIn("mkdir -p /app /models /config /media", self.text)
 
+    def test_the_licence_is_in_every_image_and_the_labels_name_the_commit_and_version(self):
+        self.assertIn("!LICENSE", (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines())
+        self.assertIn("COPY LICENSE /app/LICENSE", self.text)
+        labels = re.findall(r'org\.opencontainers\.image\.(\w+)="([^"]*)"', self.text)
+        self.assertGreaterEqual(len(labels), 8)  # base and web stages
+        for wanted in ("source", "revision", "version", "licenses"):
+            self.assertIn(wanted, {name for name, _ in labels})
+        self.assertIn("GPL-3.0-only", {value for name, value in labels if name == "licenses"})
+        self.assertIn("https://github.com/saxlabdev/Captionarr", {value for name, value in labels if name == "source"})
+
     def test_the_speech_requirements_are_copied_and_installed_before_the_code(self):
         self.assertIn("pip install --no-cache-dir -r requirements-speech.txt", self.text)
         self.assertLess(self.text.index("COPY requirements-speech.txt"), self.text.index("COPY . /app"))
@@ -77,7 +87,8 @@ class WebTest(unittest.TestCase):
 
     def test_the_image_has_only_the_code_and_the_pages(self):
         self.assertEqual(re.findall(r"^COPY (.+)$", self.image.split(" AS web\n")[1], flags=re.M), [
-            "requirements-web.txt ./", "captionarr ./captionarr", "--from=pages /web/dist ./web/dist",
+            "LICENSE /app/LICENSE", "requirements-web.txt ./", "captionarr ./captionarr",
+            "--from=pages /web/dist ./web/dist",
         ])  # fmt: skip
         self.assertNotIn("ffmpeg", self.image)
         self.assertNotIn("speech", self.image)
