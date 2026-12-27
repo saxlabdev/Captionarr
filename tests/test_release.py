@@ -131,19 +131,26 @@ class PreReleasePagesTest(unittest.TestCase):
         ):
             self.assertIn(wanted, self.page)
 
-    def test_the_pages_hold_before_and_after_the_release_is_listed(self):
-        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.page)
+    def test_the_pages_hold_before_and_after_the_images_are_public(self):
+        self.assertIn("once the image package is public", self.page)
         self.assertIn("until then build", self.page.lower())
         self.assertIn("default branch", self.page)
         self.assertIn("refuses every branch but `main`", self.page)
-        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.readme)
-        self.assertIn("listed under Releases", self.template)
+        self.assertIn("once the image package is public", self.readme)
+        self.assertIn("once the image package is public", self.template)
 
     def test_the_normal_image_gpl_ffmpeg_libraries_are_named(self):
         self.assertIn("PyAV", self.page)
         self.assertIn("libx264", self.page)
         self.assertIn("libx265", self.page)
-        self.assertIn("ffmpeg.org/download.html", self.page)
+        for source in ("ffmpeg.org/releases/ffmpeg-9.1.tar.xz", "x264-0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee.tar.bz2",
+                       "x265_4.3.tar.gz", "pyav-ffmpeg/tree/9.1-2"):
+            self.assertIn(source, self.page)
+
+    def test_the_named_sources_belong_to_the_pinned_pyav(self):
+        pins = (ROOT / "requirements-speech.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn("av==19.1.0", pins)
+        self.assertIn("`av` 19.1.0", self.page)
 
     def test_the_licence_and_ffmpeg_source_are_named(self):
         self.assertIn("GPL-3.0-only", self.page)

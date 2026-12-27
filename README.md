@@ -7,8 +7,8 @@ English performance, recovers uncertain lines where possible and publishes reada
 your media. The aim is to let you approve a name once, watch a season and correct an occasional line without
 reprocessing the whole show.
 
-**Status · first pre-release `v0.1.0-pre.1`.** The normal and web images are available at
-`ghcr.io/saxlabdev/captionarr` once `v0.1.0-pre.1` is listed under Releases; until then build locally. There is no
+**Status · first pre-release `v0.1.0-pre.1`.** The normal and web images can be pulled from
+`ghcr.io/saxlabdev/captionarr` once the image package is public; until then build locally. There is no
 `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md).
 
 **What it cannot do yet:** nothing works through a library by itself — `read_library.py` reads and reports, and
