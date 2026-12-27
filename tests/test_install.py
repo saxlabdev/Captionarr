@@ -1,6 +1,7 @@
 """Black-box tests for the readiness check. Every file here is imaginary."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -121,6 +122,25 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(answer.returncode, 1)
         self.assertIn("faster_whisper, ctranslate2, tokenizers is not installed", answer.stdout)
         self.assertIn("requirements-speech.txt", answer.stdout)
+
+    def test_with_a_speech_service_the_key_is_needed_and_no_model(self):
+        key = self.dir / "key"
+        ask = [sys.executable, str(CHECK), "--model", str(self.dir / "nowhere")]
+        about = {**os.environ, "CAPTIONARR_SPEECH": "http://127.0.0.1:1", "CAPTIONARR_SPEECH_KEY": str(key)}
+        for held in (None, "\n"):
+            if held is not None:
+                key.write_text(held)
+            said = subprocess.run(ask, text=True, capture_output=True, check=False, env=about)
+            self.assertEqual((said.returncode, said.stderr), (1, ""))
+            self.assertIn("missing  CAPTIONARR_SPEECH_KEY", said.stdout)
+            self.assertNotIn(str(key), said.stdout)
+        key.write_text("a made-up key\n")
+        said = subprocess.run(ask, text=True, capture_output=True, check=False, env=about)
+        self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
+        self.assertNotIn("made-up", said.stdout)
+        said = subprocess.run(ask, text=True, capture_output=True, check=False, env={**about, "CAPTIONARR_SPEECH": " "})
+        self.assertEqual(said.returncode, 1)
+        self.assertIn("no model folder", said.stdout)
 
     def test_without_a_model_no_library_is_expected(self):
         said = self.run_check()
