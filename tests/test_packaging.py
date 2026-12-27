@@ -16,11 +16,11 @@ class DockerfileTest(unittest.TestCase):
     def test_the_base_is_pinned_by_tag_and_digest(self):
         self.assertRegex(self.text, r"FROM python:3\.\d+-slim@sha256:[0-9a-f]{64} AS base")
 
-    def test_there_is_a_cpu_and_a_gpu_target_and_cpu_is_the_default(self):
+    def test_there_is_a_standard_and_a_gpu_target_and_standard_is_the_default(self):
         stages = re.findall(r"^FROM \S+ AS (\w+)$", self.text, flags=re.M)
-        self.assertIn("cpu", stages)
+        self.assertIn("standard", stages)
         self.assertIn("gpu", stages)
-        self.assertEqual(stages[-1], "cpu")
+        self.assertEqual(stages[-1], "standard")
 
     def test_a_model_is_never_copied_in_and_the_three_volumes_exist(self):
         self.assertNotIn("provision_model.py large-v3-turbo", self.text)
@@ -54,9 +54,10 @@ class ComposeTest(unittest.TestCase):
             self.assertIn(line, self.text)
         self.assertIn("--state /config/state", self.text)
 
-    def test_the_service_is_offline_built_from_cpu_and_reaps_children(self):
+    def test_the_service_is_offline_built_from_standard_and_reaps_children(self):
         self.assertIn("network_mode: none", self.text)
-        self.assertIn("target: cpu", self.text)
+        self.assertIn("target: standard\n    image: captionarr\n", self.text)
+        self.assertIn("CAPTIONARR_DEVICE: ${CAPTIONARR_DEVICE:-}", self.text)  # never the processor by itself
         self.assertIn("init: true", self.text)
 
     def test_the_healthcheck_runs_the_install_check_against_the_model_volume(self):
@@ -70,7 +71,7 @@ class ComposeTest(unittest.TestCase):
 
 class WebTest(unittest.TestCase):
     def setUp(self):
-        self.image = (ROOT / "Dockerfile").read_text(encoding="utf-8").split(" AS pages\n")[1].split("\nFROM speech AS cpu")[0]
+        self.image = (ROOT / "Dockerfile").read_text(encoding="utf-8").split(" AS pages\n")[1].split("\nFROM speech AS standard")[0]
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         self.captionarr, self.web = compose.split("\n  ear:\n")[0].split("\n  web:\n")
 
@@ -142,7 +143,7 @@ class DockerignoreTest(unittest.TestCase):
 class InstallPageTest(unittest.TestCase):
     def test_the_page_documents_the_container_path_with_the_same_paths(self):
         page = (ROOT / "docs/install.md").read_text(encoding="utf-8")
-        self.assertIn("docker build -t captionarr:cpu .", page)
+        self.assertIn("docker build -t captionarr .", page)
         self.assertIn("docker compose up -d", page)
         self.assertIn("/models", page)
         self.assertIn("/config", page)

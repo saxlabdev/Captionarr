@@ -1,6 +1,6 @@
 # Captionarr container images. One Dockerfile, three targets:
 #
-#   docker build -t captionarr:cpu .                     # CPU, the default (last stage)
+#   docker build -t captionarr .                         # the normal one, the default (last stage)
 #   docker build -t captionarr:gpu --target gpu .        # the same code with CUDA 12 cuBLAS and cuDNN 9
 #   docker build -t captionarr:web --target web .        # the web interface, without FFmpeg and speech
 #
@@ -57,7 +57,8 @@ COPY --from=pages /web/dist ./web/dist
 # Without an option it shows made-up data. compose.yaml names the library.
 CMD ["python3", "-m", "captionarr.web", "--in-container"]
 
-FROM speech AS cpu
+# Without a card of its own: another computer hears, or the processor if CAPTIONARR_DEVICE=cpu says so.
+FROM speech AS standard
 COPY . /app
 VOLUME ["/models", "/config", "/media"]
 CMD ["python3", "-B", "tools/check_install.py", "--state", "/config/state"]

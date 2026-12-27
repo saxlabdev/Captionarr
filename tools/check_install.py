@@ -1,7 +1,7 @@
 """Says whether this installation can work, and why not when it cannot.
 
 Run it after an install, and as the health of a container. It looks at the things that fail silently otherwise:
-the two programs speech and the episode suite need, a model folder the library will accept, and a state
+the two programs speech and the episode suite need, a model folder the library will accept, what hears, and a state
 folder that can be written.
 
     python3 -B tools/check_install.py --model models/small --state state
@@ -14,6 +14,7 @@ loaded: this answers "is it there", not "is it any good", and hashing three giga
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import pathlib
 import shutil
@@ -93,6 +94,26 @@ def runtime(asked: bool) -> tuple[bool, str]:
     return True, "faster-whisper, ctranslate2 and tokenizers are installed"
 
 
+def card(asked: bool) -> tuple[bool, str]:
+    """Whether what was chosen to hear with is there. Only this imports a library, because nothing else can say
+    whether it finds the card."""
+    if not asked:
+        return True, "nothing is heard here, so no graphics card is needed"
+    chosen = os.environ.get("CAPTIONARR_DEVICE", "").strip().lower() or "cuda"
+    if chosen == "cpu":
+        return True, "the processor hears, as chosen; a graphics card is much faster"
+    if chosen != "cuda":
+        return False, "CAPTIONARR_DEVICE has to be cuda or cpu"
+    try:
+        found = importlib.import_module("ctranslate2").get_cuda_device_count()
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, it cannot hear
+        found = 0
+    if not found:
+        return False, ("no NVIDIA graphics card can be used here; let another computer hear (CAPTIONARR_SPEECH) or"
+                       " choose the slow processor (CAPTIONARR_DEVICE=cpu)")  # fmt: skip
+    return True, "a graphics card is there"
+
+
 def writable(state: pathlib.Path | None) -> tuple[bool, str]:
     """Whether the state folder can be created and written, which a run needs before it needs anything else."""
     if state is None:
@@ -119,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         (not missing, "ffprobe and ffmpeg are on the path" if not missing else "missing: " + ", ".join(missing)),
         elsewhere(os.environ.get("CAPTIONARR_SPEECH_KEY", "")) if remote else model(said.model),
         runtime(said.model is not None and not remote),
+        card(said.model is not None and not remote),
         writable(said.state),
     ]
     for fine, line in checks:

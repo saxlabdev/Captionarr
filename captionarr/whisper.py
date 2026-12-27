@@ -10,7 +10,7 @@ import hashlib
 import importlib
 import os
 import pathlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 
 from .recognition import Request, Word
 from .speech import RATE, Limits, Passage
@@ -23,11 +23,30 @@ SETTINGS = {"beam_size": 7, "best_of": 7, "condition_on_previous_text": False, "
 LIMITS = ("log_prob_threshold", "compression_ratio_threshold", "no_speech_threshold")
 COMPUTE = {"cuda": "float16", "cpu": "int8_float32"}  # by their full names; "int8" would mean another one on each
 ROOM = 223  # tokens of names. The library cuts what is longer without a word
+DEVICE = "CAPTIONARR_DEVICE"  # "cuda" for the graphics card, as without it, or "cpu" for the processor
 SEED = 0  # hard passages are decoded by chance
 
 
 class Missing(Exception):
     """Something has to be installed first. The message says what, and holds no path."""
+
+
+class NoCard(Missing):
+    """Never a reason to take the processor instead: that is much slower, and nobody would be told."""
+
+    reason = "no_graphics_card"
+
+    def __init__(self):
+        super().__init__("no NVIDIA graphics card can be used here. Let another computer hear (CAPTIONARR_SPEECH), "
+                         f"or choose the processor, which is much slower ({DEVICE}=cpu)")  # fmt: skip
+
+
+def chosen(environ: Mapping[str, str] = os.environ) -> str:
+    """What was chosen to hear with on this computer."""
+    device = environ.get(DEVICE, "").strip().lower() or "cuda"
+    if device not in COMPUTE:
+        raise Missing(f"{DEVICE} has to be cuda or cpu")
+    return device
 
 
 def _library(name: str):
@@ -92,9 +111,11 @@ class Whisper:
         if self.names and prompt:
             raise ValueError("give a prompt or names, not both")
         self._runtime = _library("ctranslate2")
-        self.device = device or ("cuda" if self._runtime.get_cuda_device_count() else "cpu")
+        self.device = device or chosen()
         if self.device not in COMPUTE:
             raise ValueError("the device is cuda or cpu")
+        if self.device == "cuda" and not self._runtime.get_cuda_device_count():
+            raise NoCard
         self.compute = compute or COMPUTE[self.device]
 
     @functools.cached_property

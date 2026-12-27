@@ -202,7 +202,7 @@ def key_in(file: pathlib.Path) -> tuple[str, bool]:
 
 
 def main(argv=None) -> int:
-    from .whisper import Whisper
+    from .whisper import Missing, Whisper
 
     parser = argparse.ArgumentParser(prog="python3 -m captionarr.ear", description="Hears for another Captionarr.")
     parser.add_argument("model", type=pathlib.Path, help="the folder of the speech model")
@@ -212,9 +212,10 @@ def main(argv=None) -> int:
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     given = parser.parse_args(argv)
     try:
+        Whisper(given.model, device=given.device)  # a card that is not there is said now, and not to who asks
         key, made = key_in(given.key)
         server = Server((given.listen, given.port), lambda **how: Whisper(given.model, device=given.device, **how), key)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, Missing) as error:
         print(f"The speech service did not start: {getattr(error, 'strerror', None) or error}", file=sys.stderr)
         return 1
     print("A new key was made. Copy its file to the other computer." if made else "The key is there.", flush=True)

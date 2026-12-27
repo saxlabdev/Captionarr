@@ -129,6 +129,11 @@ class Making(unittest.TestCase):
         self.assertEqual(self.subtitles(), self.videos[:2])
         self.assertNotEqual((self.out / str(self.videos[0])[1:]).with_suffix(".eng.ass").read_bytes(), old)
 
+    def test_it_says_that_the_processor_hears(self):
+        self.assertEqual(self.run_tool("--limit", 1)[2], "")
+        self.listener.device = "cpu"
+        self.assertIn("The processor hears, as chosen", self.run_tool("--limit", 1)[2])
+
     def test_a_video_that_is_gone_is_left_out(self):
         self.videos[0].unlink()
         self.assertEqual(self.run_tool("--limit", 1)[1][0], "2 videos are ready, 0 have their subtitle, 1 are made now")

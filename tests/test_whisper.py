@@ -198,12 +198,22 @@ class Adapter(unittest.TestCase):
 
     def test_the_device_is_part_of_the_question(self):
         self.assertEqual(Whisper(self.folder).request().settings["compute"], "float16")
-        self.runtime.get_cuda_device_count = lambda: 0
-        settings = Whisper(self.folder).request().settings
-        self.assertEqual((settings["device"], settings["compute"]), ("cpu", "int8_float32"))
+        for chosen in ({}, {whisper.DEVICE: " CPU "}):
+            with mock.patch.dict("os.environ", chosen):
+                settings = Whisper(self.folder, device=None if chosen else "cpu").request().settings
+            self.assertEqual((settings["device"], settings["compute"]), ("cpu", "int8_float32"))
         self.assertEqual(Whisper(self.folder, device="cuda", compute="int8").request().settings["compute"], "int8")
         with self.assertRaises(ValueError):
             Whisper(self.folder, device="toaster")
+
+    def test_without_a_card_it_never_takes_the_processor_by_itself(self):
+        self.runtime.get_cuda_device_count = lambda: 0
+        for device, chosen in ((None, ""), (None, "cuda"), ("cuda", "cpu")):
+            with (self.subTest(device=device, chosen=chosen), mock.patch.dict("os.environ", {whisper.DEVICE: chosen}),
+                  self.assertRaisesRegex(whisper.NoCard, "CAPTIONARR_SPEECH.*CAPTIONARR_DEVICE=cpu")):  # fmt: skip
+                Whisper(self.folder, device=device)
+        with mock.patch.dict("os.environ", {whisper.DEVICE: "toaster"}), self.assertRaisesRegex(Missing, "cuda or cpu"):
+            Whisper(self.folder)
 
     def test_a_missing_file_is_named_before_anything_is_loaded(self):
         for name in ("config.json", "model.bin", "tokenizer.json"):
