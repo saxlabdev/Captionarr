@@ -2,9 +2,9 @@ name: Synthetic checks
 
 on:
   pull_request:
-    branches: [next]
+    branches: [main, next]
   push:
-    branches: [next]
+    branches: [main, next]
 
 permissions:
   contents: read
