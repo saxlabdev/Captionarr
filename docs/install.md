@@ -271,7 +271,15 @@ template runs as root for now, as the image does, so files it writes in the Conf
 
 The web interface is its own image (`docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
 it with the same settings as `compose.yaml` — only `127.0.0.1` is published, the root filesystem is read-only, and the
-same capabilities are dropped/added — and allow your own speech service on its Access page:
+same capabilities are dropped/added. It shows a library, so with your own speech service run this in the console of the
+Captionarr container first. It makes the library, stops and asks for the permission:
+
+```sh
+python3 -B tools/read_library.py /config/state --anime /media/anime --limit 20
+```
+
+Then start the web interface as follows, allow "Your own speech service" on its page Access, and run the first command
+again:
 
 ```sh
 docker run -d --name captionarr-web --restart unless-stopped \
@@ -330,18 +338,27 @@ CAPTIONARR_SPEECH=http://192.168.1.20:8687
 CAPTIONARR_NETWORK=bridge
 ```
 
-Then run `docker compose --profile web up -d` and allow "Your own speech service" on the page
-[Access](#the-web-interface). `--model` is not needed any more, and no model on this computer; the healthcheck looks for the
-key instead. Without a container, set `CAPTIONARR_SPEECH` and
-`CAPTIONARR_SPEECH_KEY`, the path of the key file.
+The page where you allow the service shows a library, so the library comes first:
+
+1. Start the container and read the library. This run makes the library, stops and asks for the permission:
+
+   ```sh
+   docker compose up -d
+   docker compose exec captionarr python3 -B tools/read_library.py /config/state --anime /media/anime --limit 20
+   ```
+
+2. Start the [web interface](#the-web-interface) with `docker compose --profile web up -d web`, and allow "Your own
+   speech service" on its page Access.
+3. Run the `read_library.py` command again. Now it reads the videos.
+
+`--model` is not needed any more, and no model on this computer; the healthcheck looks for the key instead. Without a
+container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the key file.
 
 - **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the names.
   The key is never sent. For encryption, put a proxy with HTTPS on the computer with the card and use its `https://`
   address. `http://` works only with private addresses.
 - **If the service cannot be reached, is busy or has another model now,** the work stops, and what was heard is kept.
   The same command goes on from there. It never hears on the computer with the videos instead.
-- **A new library** is made by `tools/read_library.py`. Its first run stops and asks for the permission. Allow the
-  service on the page Access of that library, and run the same command again.
 - **"refused"** means that the two keys differ, and **"clock"** that the clocks are more than five minutes apart.
   These do not pass by themselves.
 - **Do not open the port to the internet.** Without the key nobody can use the service, but eight connections that
