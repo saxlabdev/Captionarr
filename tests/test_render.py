@@ -57,6 +57,21 @@ class Layouts(unittest.TestCase):
         self.assertEqual(render.revision(), "ass-2-2bc76b373abc3ee0")  # another name makes every finished file again
         self.assertEqual(render.revision(Layout(skip_silence=False)), "ass-2-05f8b9358e42bbf7")
 
+    def test_a_stock_phrase_that_nobody_said_is_left_out(self):
+        talk = spoken("The bridge is closed.", 1.0) + spoken("Thank you.", 2.6)
+        lonely, twice = spoken("Thank you.", 20.0), spoken("Thank you. You!", 50.0)
+        words = [Word("Thank", 0.2, 0.2), Word(" you.", 0.2, 0.2), *talk, *lonely, *spoken("Run now.", 32), *twice]
+        self.assertEqual(render.invented(words, 10), {0, 1, 8, 9, 12, 13, 14})  # not the answer in a conversation
+        self.assertEqual(render.invented(words, 13), {0, 1, 12, 13, 14})
+        self.assertEqual(render.invented(words, 0), set())
+        self.assertEqual(render.invented(lonely, 5), set())  # never a whole video
+        self.assertEqual(render.invented([*talk, *spoken("Thank you, Orrin.", 40)], 5), set())
+        untimed = [*talk, Word(" Thank", None, None), Word(" you.", None, None)]
+        self.assertEqual(render.invented(untimed, 5), set())
+        made = cues(render.without(shown(words), render.invented(words, 10)))
+        self.assertEqual(text_of(made), "The bridge is closed. Thank you. Run now.".split())
+        self.assertNotEqual(render.revision(Layout(alone=5)), render.revision(Layout(alone=10)))
+
     def test_a_word_can_start_where_it_is_heard(self):
         words = [Word("a", 1.0, 2.0), Word("b", 1.5, 1.7), Word("c", 3.0, 3.1), Word("d", None, None), Word("e", 5.0, 6.0)]
         moved = render.voiced(words, [0.3, 0.5, 0.05, 0.2, None])

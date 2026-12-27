@@ -134,6 +134,25 @@ class Making(unittest.TestCase):
         self.listener.device = "cpu"
         self.assertIn("The processor hears, as chosen", self.run_tool("--limit", 1)[2])
 
+    def test_signs_in_another_folder_without_hearing_again(self):
+        text = made.styled(("Signs", 0, 4, f"Bakery {made.SECRET}"), ("OP", 20, 24, "A river"))
+        made.episode(self.videos[0], text=text, picture="purple")
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            words = [made.Word(" " + w, a, b, 0.9) for a, b, w in made.DUB]
+            library.sweep(store)
+            list(library.look_all(store, lambda *_: words))
+        self.assertNotIn("signs", self.run_tool("--limit", 1)[1][1])
+        plain = next(self.out.rglob("*.ass")).read_text("utf-8")
+        heard, other = self.listener.heard, self.top / "with signs"
+        code, said, _ = self.run_tool("--limit", 1, "--signs", out=other)
+        self.assertEqual((code, self.listener.heard), (0, heard))
+        self.assertTrue(said[1].endswith(", 2 signs and lyrics"), said[1])
+        both = next(other.rglob("*.ass")).read_text("utf-8")
+        self.assertIn("Bakery", both)
+        self.assertEqual([x for x in both.splitlines() if x.startswith("Dialogue: 0,")],
+                         [x for x in plain.splitlines() if x.startswith("Dialogue:")])  # fmt: skip
+        self.assertEqual(next(self.out.rglob("*.ass")).read_text("utf-8"), plain)
+
     def test_a_video_that_is_gone_is_left_out(self):
         self.videos[0].unlink()
         self.assertEqual(self.run_tool("--limit", 1)[1][0], "2 videos are ready, 0 have their subtitle, 1 are made now")

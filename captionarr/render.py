@@ -9,10 +9,12 @@ Display times are whole hundredths of a second, as ASS stores them, so what is c
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import itertools
 import json
 import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal
@@ -34,6 +36,12 @@ LONGEST = 700
 VISIBLE = 5  # crowded words get at least this
 READ = 20  # characters a second
 LEFT = 0.08  # seconds of a word that stay when its quiet beginning is skipped
+
+# What a recogniser writes where nobody speaks, mostly over music. People say it too, so the words alone prove nothing.
+STOCK = frozenset({
+    "you", "thank you", "thank you very much", "thank you so much", "thanks for watching", "thank you for watching",
+    "thank you so much for watching", "please subscribe",
+})  # fmt: skip
 
 
 class RenderError(Exception):
@@ -58,6 +66,7 @@ class Layout:
     single: int = 32  # up to this many characters stay on one line
     fps: float = 24000 / 1001
     skip_silence: bool = True  # a word starts where it is heard, as ``voiced`` says
+    alone: float = 0.0  # seconds. ``invented`` leaves stock phrases out by it, and 0 leaves none out
 
     def frames(self, count: int) -> int:
         return math.ceil(count * 100 / self.fps - 1e-9)
@@ -85,6 +94,8 @@ def revision(layout: Layout = Layout(), *, duration: float | None = None) -> str
         values["picture_end"] = limit
     if not layout.skip_silence:
         del values["skip_silence"]  # the name from before it existed, for the same file
+    if not layout.alone:
+        del values["alone"]  # as above
     text = json.dumps({"version": VERSION, "weights": breaks.WEIGHTS, **values}, sort_keys=True)
     return f"ass-{VERSION}-" + hashlib.sha256(text.encode()).hexdigest()[:16]
 
@@ -103,6 +114,53 @@ def voiced(words: Sequence[Word], silence: Sequence[float | None]) -> list[Word]
         out.append(word)
         following = following if heard is None else heard
     return out[::-1]
+
+
+def phrases(words: Sequence[Word]) -> list[range]:
+    """The numbers of the words, divided at each end of a sentence and each pause of a second."""
+    out, begun = [], 0
+    for n, word in enumerate(words):
+        after = words[n + 1] if n + 1 < len(words) else None
+        pause = after is None or None in (word.end, after.start) or after.start - word.end >= 1
+        if pause or word.text.rstrip(" \"'”’")[-1:] in {".", "!", "?", "…"}:
+            out.append(range(begun, n + 1))
+            begun = n + 1
+    return out
+
+
+def invented(words: Sequence[Word], alone: float) -> frozenset[int]:
+    """The numbers of the words that nobody said, as far as this can tell. The heard words stay in the store.
+
+    They are a whole phrase of ``STOCK`` that either has no length, or with nothing else said for ``alone`` seconds
+    before and after it. Another phrase of this kind does not count as something else. Never all words of a video."""
+
+    def stock(part):
+        said = " ".join(words[n].text for n in part)
+        return (" ".join(re.sub(r"[^a-z' ]", "", said.lower()).split()) in STOCK
+                and all(words[n].start is not None for n in part))  # fmt: skip
+
+    parts = phrases(words)
+    ours = [stock(part) for part in parts]
+    others = [n for part, one in zip(parts, ours, strict=True) if not one for n in part]
+    if not alone or not others:
+        return frozenset()
+    out: set[int] = set()
+    for part, one in zip(parts, ours, strict=True):
+        if not one:
+            continue
+        start, end = words[part[0]].start, max(words[n].end for n in part)
+        k = bisect.bisect(others, part[0])
+        before = words[others[k - 1]].end if k else -math.inf
+        after = words[others[k]].start if k < len(others) else math.inf
+        quiet = None not in (before, after) and start - before >= alone and after - end >= alone
+        if quiet or end - start < 0.05:
+            out.update(part)
+    return frozenset(out)
+
+
+def without(text: Iterable[Shown], gone: frozenset[int]) -> list[Shown]:
+    """What is left when these words are not shown. A reading that also stands for another word stays."""
+    return [one for one in text if not gone.issuperset(one.words)]
 
 
 def shown(

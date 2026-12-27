@@ -228,10 +228,11 @@ class Episode:
     def render(self, job, track, transcript, correction, plan, destination):
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
+        gone = render.invented(words, self.layout.alone)
         if self.layout.skip_silence:
             words = render.voiced(words, speech.silence_of(self.store, transcript))
         shown = render.shown(words, readings=repair.readings(self.store, transcript, decisions)) if words else []
-        cues = render.cues(shown, self.layout, self.duration)
+        cues = render.cues(render.without(shown, gone), self.layout, self.duration)
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))

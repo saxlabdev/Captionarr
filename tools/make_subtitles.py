@@ -10,6 +10,9 @@ A video that has its subtitle there already is not done again. ``--each 1`` make
 already counts. What was heard is kept in the state folder, so a run that was stopped goes on. The episode it was at is
 held for up to 15 minutes, in case the other run is still alive.
 
+``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
+there already stays as it is, and in a new folder nothing is heard again.
+
 What it prints holds no names, so it can be shown to others. The output folder has them.
 """
 
@@ -44,6 +47,7 @@ SHOWN = (
     ("speech", "words", ", {} words"),
     ("check", "cues", ", {} subtitles"),
     ("check", "review", ", {} places to review"),
+    ("top", "shown", ", {} signs and lyrics"),
 )
 
 
@@ -58,7 +62,7 @@ def _made(store: Store, out: str) -> set[str]:
     return {d for (d,) in rows if d.startswith(out + os.sep) and os.path.isfile(d)}
 
 
-def make(store: Store, recognizer, out: str, limit: int | None, each: int | None, say) -> bool:
+def make(store: Store, recognizer, out: str, limit: int | None, each: int | None, say, top=False) -> bool:
     """Whether it came to its end. A video that cannot be done does not stop the others."""
     library.sweep(store)
     ready = [f for f in library.files(store) if (f.state, f.reason) == ("ready", "no_captions")]
@@ -86,7 +90,8 @@ def make(store: Store, recognizer, out: str, limit: int | None, each: int | None
         started, found = time.monotonic(), {}
         place = _place(out, one.path)
         os.makedirs(place, exist_ok=True)
-        result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place)
+        result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place,
+                     signs_too=top)  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):
@@ -105,6 +110,7 @@ def main(argv=None) -> int:
     parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
     parser.add_argument("--limit", type=int, metavar="N", help="at most N videos in this run")
     parser.add_argument("--each", type=int, metavar="N", help="at most N videos of each show, with earlier runs")
+    parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
     args = parser.parse_args(argv)
     for name in ("limit", "each"):
         if getattr(args, name) is not None and getattr(args, name) < 1:
@@ -124,7 +130,8 @@ def main(argv=None) -> int:
         slow(recognizer)
         recognizer.request()  # a model that is not there is said now
         with Store(args.state) as store:
-            return 0 if make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True)) else 1
+            whole = make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True), args.signs)
+            return 0 if whole else 1
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)
         return 130
