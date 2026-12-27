@@ -2,7 +2,7 @@
 
 From Claude Code, 27 December 2026. Another Claude session wrote the rule, the test and its limits in [#263](https://github.com/saxlabdev/Captionarr/pull/263), before any episode was looked at.
 
-**Outcome: the rule passes, with a distance of 2 seconds.** It leaves out 290 phrases in 91 episodes, about three in each, and the official captions have none of them. **It stays off until the owner decides.**
+**Outcome: the rule passes, with a distance of 2 seconds.** It leaves out 290 phrases in 91 episodes, about three in each, and the official captions have none of them. **It stays off: the owner finds it too broad** for what was reported, a phrase in the first second of an episode.
 
 This is a development test on shows already used for tuning. **It has no registered protocol ID,** so it is a lead and no result under a protocol.
 
@@ -30,6 +30,17 @@ These counts were not planned and change nothing in the verdict.
 - **The count can find a phrase that was said.** Of the 55 stock phrases that the rule keeps at 2 s, the captions have 35.
 - 268 of the 290 are "Thank you" and 22 are "You". 282 stand alone, and 8 are taken for having no length.
 - For 273 of the 290, the captions show nothing at all within two seconds. For 17 they show something else.
+
+Where the 290 are:
+
+| Place | Left out | In the captions |
+| --- | ---: | ---: |
+| Before the first other words of the episode | 42, in 19 of 91 episodes | 0 |
+| of these, in the first second | 9 | 0 |
+| Between other words | 179 | 0 |
+| After the last other words | 69 | 0 |
+
+A rule for the beginning alone would take the 42. It was thought of after this count, so these episodes cannot confirm it.
 
 ## Limits
 
