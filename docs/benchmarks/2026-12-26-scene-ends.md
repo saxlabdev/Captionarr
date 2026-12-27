@@ -83,7 +83,7 @@ The count of step 1, made on the test shows **after** the verdict was known. It 
 - **Fast cards are a cost of their own.** Condition 4 fails by more than three times its limit, and no show gains without more of them.
 - Captions may have been timed to another release of the video. That can hide a habit, and it was not checked.
 - `scdet` also reports flashes and misses soft fades. How well it finds the cuts of real episodes was not checked.
-- Starts at cuts were counted in step 1 (28.5%, 5.31 times chance) and not tested.
+- Starts at cuts were counted in step 1 (28.5%, 5.31 times chance) and not tested. [Scene starts](2026-12-27-scene-starts.md) tested them later.
 - **The rule is not adjusted on these episodes.**
 
 ## How it was measured
