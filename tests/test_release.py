@@ -64,6 +64,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(wanted, self.text)
         self.assertIn("COMMIT: ${{ inputs.commit }}", self.text)
+        self.assertIn('if [ "$GITHUB_REF" != refs/heads/main ]; then echo "start this workflow on main"; exit 1; fi', self.text)
 
     def test_it_tests_the_built_images_before_they_are_pushed(self):
         for wanted in (
@@ -134,7 +135,7 @@ class PreReleasePagesTest(unittest.TestCase):
         self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.page)
         self.assertIn("until then build", self.page.lower())
         self.assertIn("default branch", self.page)
-        self.assertIn("does not count until the next", self.page)
+        self.assertIn("refuses every branch but `main`", self.page)
         self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.readme)
         self.assertIn("listed under Releases", self.template)
 
