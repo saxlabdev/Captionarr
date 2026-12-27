@@ -9,7 +9,6 @@ Display times are whole hundredths of a second, as ASS stores them, so what is c
 
 from __future__ import annotations
 
-import bisect
 import hashlib
 import itertools
 import json
@@ -66,7 +65,7 @@ class Layout:
     single: int = 32  # up to this many characters stay on one line
     fps: float = 24000 / 1001
     skip_silence: bool = True  # a word starts where it is heard, as ``voiced`` says
-    alone: float = 0.0  # seconds. ``invented`` leaves stock phrases out by it, and 0 leaves none out
+    opening: float = 2.0  # seconds. ``invented`` leaves stock phrases out by it, and 0 leaves none out
 
     def frames(self, count: int) -> int:
         return math.ceil(count * 100 / self.fps - 1e-9)
@@ -94,8 +93,8 @@ def revision(layout: Layout = Layout(), *, duration: float | None = None) -> str
         values["picture_end"] = limit
     if not layout.skip_silence:
         del values["skip_silence"]  # the name from before it existed, for the same file
-    if not layout.alone:
-        del values["alone"]  # as above
+    if not layout.opening:
+        del values["opening"]  # as above
     text = json.dumps({"version": VERSION, "weights": breaks.WEIGHTS, **values}, sort_keys=True)
     return f"ass-{VERSION}-" + hashlib.sha256(text.encode()).hexdigest()[:16]
 
@@ -128,34 +127,24 @@ def phrases(words: Sequence[Word]) -> list[range]:
     return out
 
 
-def invented(words: Sequence[Word], alone: float) -> frozenset[int]:
-    """The numbers of the words that nobody said, as far as this can tell. The heard words stay in the store.
+def invented(words: Sequence[Word], opening: float) -> frozenset[int]:
+    """The numbers of the words before the first line that nobody said, as far as this can tell. They stay in the store.
 
-    They are a whole phrase of ``STOCK`` that either has no length, or with nothing else said for ``alone`` seconds
-    before and after it. Another phrase of this kind does not count as something else. Never all words of a video."""
-
-    def stock(part):
-        said = " ".join(words[n].text for n in part)
-        return (" ".join(re.sub(r"[^a-z' ]", "", said.lower()).split()) in STOCK
-                and all(words[n].start is not None for n in part))  # fmt: skip
-
-    parts = phrases(words)
-    ours = [stock(part) for part in parts]
-    others = [n for part, one in zip(parts, ours, strict=True) if not one for n in part]
-    if not alone or not others:
-        return frozenset()
-    out: set[int] = set()
-    for part, one in zip(parts, ours, strict=True):
-        if not one:
+    Such a phrase is a whole one of ``STOCK``, and ``opening`` seconds or more pass before the first word that belongs
+    to none. Later ones stay, whoever said them. Never all words of a video."""
+    before: list[range] = []
+    for part in phrases(words):
+        said = re.sub(r"[^a-z' ]", "", " ".join(words[n].text for n in part).lower())
+        if " ".join(said.split()) in STOCK:
+            before.append(part)
             continue
-        start, end = words[part[0]].start, max(words[n].end for n in part)
-        k = bisect.bisect(others, part[0])
-        before = words[others[k - 1]].end if k else -math.inf
-        after = words[others[k]].start if k < len(others) else math.inf
-        quiet = None not in (before, after) and start - before >= alone and after - end >= alone
-        if quiet or end - start < 0.05:
-            out.update(part)
-    return frozenset(out)
+        first, out = words[part[0]].start, set()
+        for one in before:
+            end = words[one[-1]].end
+            if opening and None not in (first, end) and first - end >= opening:
+                out.update(one)
+        return frozenset(out)
+    return frozenset()
 
 
 def without(text: Iterable[Shown], gone: frozenset[int]) -> list[Shown]:

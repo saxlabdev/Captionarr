@@ -40,7 +40,7 @@ Where the 290 are:
 | Between other words | 179 | 0 |
 | After the last other words | 69 | 0 |
 
-A rule for the beginning alone would take the 42. It was thought of after this count, so these episodes cannot confirm it.
+A rule for the beginning alone would take the 42. It was thought of after this count, so these episodes cannot confirm it. The owner chose it on 27 December 2026, and it replaced the rule tested here.
 
 ## Limits
 

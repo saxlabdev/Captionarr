@@ -48,18 +48,18 @@ class Validation(Fresh):
         self.assertEqual(self.check(layout=render.Layout(skip_silence=1)).reason, "invalid_output")
 
     def test_words_that_nobody_said_may_be_left_out_and_no_others(self):
-        words, layout = recognition.words_of(self.store, self.transcript), render.Layout(alone=5)
+        words, layout = recognition.words_of(self.store, self.transcript), render.Layout(opening=5)
 
         def file(gone):
             return render.ass(render.cues(render.without(render.shown(words), frozenset(gone)), duration=20))
 
-        with mock.patch.object(render, "invented", side_effect=lambda _, alone: frozenset({0} if alone else ())):
+        with mock.patch.object(render, "invented", side_effect=lambda _, opening: frozenset({0} if opening == 5 else ())):
             self.assertEqual(self.check(data=file({0}), layout=layout).reason, "verified")
             self.assertEqual(self.check(data=file({0})).reason, "invalid_output")
             self.assertEqual(self.check(data=file({0, 1}), layout=layout).reason, "invalid_output")
             self.assertEqual(self.check(layout=layout).reason, "invalid_output")
         for wrong in (-1, float("inf"), True, None):
-            self.assertEqual(self.check(layout=render.Layout(alone=wrong)).reason, "invalid_output")
+            self.assertEqual(self.check(layout=render.Layout(opening=wrong)).reason, "invalid_output")
 
     def test_valid_bytes_for_another_stream_cannot_publish(self):
         other = self.store.record(self.root / "b.mkv", video(picture="other", sound="new")).source
