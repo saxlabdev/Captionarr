@@ -107,9 +107,17 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertIn("## On Unraid", page)
         self.assertIn("unraid/captionarr.xml", page)
         self.assertIn("/mnt/user/appdata/captionarr/models", page)
-        self.assertIn("provision_model.py large-v3-turbo --into", page)
+        commands = re.findall(r"provision_model\.py large-v3-turbo --into (\S+)", page)
+        self.assertIn(self.paths["/models"].get("Default"), commands)
         self.assertIn("CAPTIONARR_SPEECH_KEY", page)
         self.assertIn("--runtime=nvidia", page)
+
+    def test_the_provisioner_and_the_mounts_land_on_the_same_model_folder(self):
+        source = (ROOT / "tools" / "provision_model.py").read_text(encoding="utf-8")
+        self.assertRegex(source, r'--into"[^\n]*default=pathlib\.Path\("models"\)')
+        self.assertIn("${CAPTIONARR_MODELS:-./models}:/models:ro", self.main)
+        self.assertIn("--into /mnt/user/appdata/captionarr/models", self.text)
+        self.assertTrue(self.paths["/models"].get("Default").endswith("/models"))
 
 
 if __name__ == "__main__":
