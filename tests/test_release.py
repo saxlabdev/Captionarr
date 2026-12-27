@@ -22,6 +22,23 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("default: false", self.text)
         self.assertIn("type: boolean", self.text)
         self.assertIn("if: ${{ inputs.push == true }}", self.text)
+        self.assertIn("Upload the tested images (only when pushing)", self.text)
+        self.assertIn("Upload the image file lists", self.text)
+
+    def test_the_web_step_makes_a_library_first_and_keeps_logs_on_failure(self):
+        self.assertIn("tools/read_library.py /config/state", self.text)
+        self.assertIn("--mixed /media", self.text)
+        self.assertNotIn("--name release-web --rm", self.text)
+        self.assertIn("docker logs release-web", self.text)
+
+    def test_it_refuses_an_existing_tag_and_checks_web_labels_and_ids(self):
+        self.assertIn("docker manifest inspect", self.text)
+        self.assertIn("refusing to overwrite", self.text)
+        self.assertIn("image-ids.txt", self.text)
+        self.assertIn("org.opencontainers.image.revision", self.text)
+        self.assertIn("tools/check_image_files.py", self.text)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", self.text)
+        self.assertIn('echo "$GH_TOKEN" | docker login', self.text)
 
     def test_the_largest_permission_belongs_to_the_pushing_job_alone(self):
         self.assertEqual(self.text.count("packages: write"), 1)
@@ -71,6 +88,19 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertRegex(uses, r"^[^@\s]+@[0-9a-f]{40}$")
 
 
+class ImageFileListTest(unittest.TestCase):
+    def test_it_accepts_the_expected_files_and_rejects_others(self):
+        from tools import check_image_files
+
+        good_normal = ["/app/LICENSE", "/app/captionarr/web.py", "/app/tools/read_library.py",
+                       "/app/tests/test_install.py", "/app/web/src/app.js", "/app/requirements-speech.txt"]
+        self.assertEqual(check_image_files.offenders("normal", good_normal), [])
+        self.assertIn("/app/.env", check_image_files.offenders("normal", ["/app/LICENSE", "/app/.env"]))
+        self.assertIn("/app/docs/install.md", check_image_files.offenders("normal", ["/app/docs/install.md"]))
+        self.assertEqual(check_image_files.offenders("web", ["/app/LICENSE", "/app/captionarr/a.py", "/app/web/dist/x"]), [])
+        self.assertIn("/app/tools/read_library.py", check_image_files.offenders("web", ["/app/tools/read_library.py"]))
+
+
 class PreReleasePagesTest(unittest.TestCase):
     def setUp(self):
         self.page = INSTALL.read_text(encoding="utf-8")
@@ -95,9 +125,23 @@ class PreReleasePagesTest(unittest.TestCase):
             "Stop **all** Captionarr containers",
             "Copy the whole Config folder",
             "newer Captionarr wrote this database",
-            "restore the copied Config folder",
+            "move the current Config folder away",
+            "put the copied folder in its place",
         ):
             self.assertIn(wanted, self.page)
+
+    def test_the_pages_hold_before_and_after_the_release_is_listed(self):
+        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.page)
+        self.assertIn("until then build", self.page.lower())
+        self.assertIn("default branch", self.page)
+        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.readme)
+        self.assertIn("listed under Releases", self.template)
+
+    def test_the_normal_image_gpl_ffmpeg_libraries_are_named(self):
+        self.assertIn("PyAV", self.page)
+        self.assertIn("libx264", self.page)
+        self.assertIn("libx265", self.page)
+        self.assertIn("ffmpeg.org/download.html", self.page)
 
     def test_the_licence_and_ffmpeg_source_are_named(self):
         self.assertIn("GPL-3.0-only", self.page)

@@ -4,12 +4,12 @@
 
 Captionarr is a self-hosted subtitle manager for anime and English-original animation. It listens to the selected
 English performance, recovers uncertain lines where possible and publishes readable, synchronized subtitles beside
-your media. You can approve a name once, watch a season and correct an occasional line without reprocessing the whole
-show.
+your media. The aim is to let you approve a name once, watch a season and correct an occasional line without
+reprocessing the whole show.
 
-**Status · first pre-release `v0.1.0-pre.1`.** The normal and web images are published at
-`ghcr.io/saxlabdev/captionarr`; there is no `latest` tag and the NVIDIA image is not published yet. See
-[Install](docs/install.md).
+**Status · first pre-release `v0.1.0-pre.1`.** The normal and web images are available at
+`ghcr.io/saxlabdev/captionarr` once `v0.1.0-pre.1` is listed under Releases; until then build locally. There is no
+`latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md).
 
 **What it cannot do yet:** nothing works through a library by itself — `read_library.py` reads and reports, and
 subtitles are made by command (`make_subtitles.py`) for the videos that are ready; there is no editor; and it has

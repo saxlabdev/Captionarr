@@ -91,9 +91,13 @@ jobs:
             test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$image")" = "GPL-3.0-only"
             test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image")" = "https://github.com/saxlabdev/Captionarr"
             docker run --rm "$image" sh -c 'test -s /app/LICENSE'
-            docker run --rm "$image" sh -c 'find /app -type f | LC_ALL=C sort' > "files-$(echo "$image" | tr ':/' '__').txt"
-            ! grep -Eq '^/app/(\.git|\.env|compose\.yaml|docs/)' "files-$(echo "$image" | tr ':/' '__').txt"
+            files="files-$(echo "$image" | tr ':/' '__').txt"
+            docker run --rm "$image" sh -c 'find /app -type f | LC_ALL=C sort' > "$files"
+            if [ "$image" = "captionarr:$VERSION" ]; then kind=normal; else kind=web; fi
+            python3 -B tools/check_image_files.py "$kind" "$files"
           done
+          docker image inspect --format '{{.Id}}' "captionarr:$VERSION" > image-ids.txt
+          docker image inspect --format '{{.Id}}' "captionarr-web:$VERSION" >> image-ids.txt
 
       - name: Run install check and one made-up episode without a network
         env:
@@ -119,13 +123,18 @@ jobs:
           test "$code" -eq 0 -o "$code" -eq 1
           echo "$output" | grep -Eq 'done|coverage'
 
-      - name: Start the web image and ask it over HTTP
+      - name: Make a library, start the web image and ask it over HTTP
         env:
           VERSION: ${{ inputs.version }}
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/webconfig"
-          docker run -d --name release-web --rm \
+          docker run --rm --network none -e CAPTIONARR_DEVICE=cpu \
+            -v "$RUNNER_TEMP/models:/models:ro" -v "$RUNNER_TEMP/webconfig:/config" \
+            -v "$RUNNER_TEMP/episodes:/media:ro" \
+            "captionarr:$VERSION" python3 -B tools/read_library.py /config/state \
+            --mixed /media --model /models/small --limit 20
+          docker run -d --name release-web \
             --read-only --tmpfs /tmp --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
             --security-opt no-new-privileges:true -p 127.0.0.1:8686:8686 \
             -v "$RUNNER_TEMP/webconfig:/config" "captionarr-web:$VERSION" \
@@ -148,16 +157,24 @@ jobs:
           set -eu
           docker save "captionarr:$VERSION" -o "$RUNNER_TEMP/captionarr.tar"
           docker save "captionarr-web:$VERSION" -o "$RUNNER_TEMP/captionarr-web.tar"
-          cp files-*.txt "$RUNNER_TEMP/" 2>/dev/null || true
+          cp files-*.txt image-ids.txt "$RUNNER_TEMP/"
 
-      - name: Upload the tested images
+      - name: Upload the tested images (only when pushing)
+        if: ${{ inputs.push == true }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tested-images
           path: |
             ${{ runner.temp }}/captionarr.tar
             ${{ runner.temp }}/captionarr-web.tar
-            ${{ runner.temp }}/files-*.txt
+            ${{ runner.temp }}/image-ids.txt
+          retention-days: 1
+
+      - name: Upload the image file lists
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: image-files
+          path: ${{ runner.temp }}/files-*.txt
           retention-days: 1
 
   push:
@@ -184,19 +201,32 @@ jobs:
           set -eu
           docker load -i "$RUNNER_TEMP/tested-images/captionarr.tar"
           docker load -i "$RUNNER_TEMP/tested-images/captionarr-web.tar"
-          docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "captionarr:$VERSION" | grep -qx "$COMMIT"
-          docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "captionarr:$VERSION" | grep -qx "$VERSION"
+          for image in "captionarr:$VERSION" "captionarr-web:$VERSION"; do
+            docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" | grep -qx "$COMMIT"
+            docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image" | grep -qx "$VERSION"
+          done
+          actual=$(printf '%s\n%s\n' \
+            "$(docker image inspect --format '{{.Id}}' "captionarr:$VERSION")" \
+            "$(docker image inspect --format '{{.Id}}' "captionarr-web:$VERSION")")
+          test "$actual" = "$(cat "$RUNNER_TEMP/tested-images/image-ids.txt")"
 
       - name: Push to GHCR by tag
         env:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           normal="ghcr.io/$owner/captionarr:$VERSION"
           web="ghcr.io/$owner/captionarr:$VERSION-web"
+          for image in "$normal" "$web"; do
+            if docker manifest inspect "$image" >/dev/null 2>&1; then
+              echo "tag already exists, refusing to overwrite: $image"
+              exit 1
+            fi
+          done
           docker tag "captionarr:$VERSION" "$normal"
           docker tag "captionarr-web:$VERSION" "$web"
           docker push "$normal"

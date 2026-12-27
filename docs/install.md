@@ -1,9 +1,10 @@
 # Install from source, the pre-release, or in a container
 
 How to get a working installation on a Linux machine, from source, from the first pre-release images, or from a
-local container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**: the normal and web images
-are at GHCR, the NVIDIA image is built locally only. There is no service unit, no stable release and no automatic
-update yet; [the roadmap](ROADMAP.md) carries those under C41.
+local container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**: its normal and web images
+are at GHCR once `v0.1.0-pre.1` is listed under Releases; until then build them locally as below. The NVIDIA image
+is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
+carries those under C41.
 
 Every source command and every number below was run on 24 and 25 December 2026, on a Linux host with Python 3.13.5
 and FFmpeg 7.1.6. The container section was built and run on 25 December 2026 in a one-shot container with no
@@ -191,10 +192,13 @@ new folder.
 
 ## The published pre-release
 
-The first pre-release is **v0.1.0-pre.1**. Its normal and web images are at:
+The first pre-release is **v0.1.0-pre.1**. Once `v0.1.0-pre.1` is listed under
+[Releases](https://github.com/saxlabdev/Captionarr/releases), it is the normal and web images at:
 
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1` — the normal image
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web` — the web interface
+
+Until then build them locally as below; the pull and run commands here apply as soon as the release is listed.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
@@ -216,7 +220,10 @@ The release workflow is [`.github/workflows/release.yml`](../.github/workflows/r
 `next`, checks that the named commit is on `next` with green checks, builds and tests both images without pushing,
 and pushes the same tested image bytes only when its `push` input is true. The tag and the push are the owner's
 decision. The workflow tests the images' labels and licence, runs `check_install.py` and one made-up episode without
-a network, answers from the web image over HTTP, and keeps the list of files in each image.
+a network, makes a library, answers from the web image over HTTP, checks the exact files in both images, and keeps the
+file lists. GitHub shows the **Run workflow** button only for a workflow on the default branch, which is `main`; this
+file is on `next`. Before the first dispatch the owner must either make `next` the default branch or put
+`release.yml` on `main`; neither is done here.
 
 ## Run in a container
 
@@ -330,9 +337,9 @@ changing a tag:
 2. Copy the whole Config folder (`/config`, including `state/`) somewhere safe.
 3. Pull the new tag and recreate the containers with the new tag.
 
-To go back: stop the containers, restore the copied Config folder over `/config`, then recreate the old tag. The
-first pre-release has no automatic update; a rebuild from a clone is the same stop → copy → rebuild → recreate
-sequence.
+To go back: stop the containers, **move the current Config folder away** (it can hold WAL files from the newer
+database), then put the copied folder in its place, and recreate the old tag. The first pre-release has no automatic
+update; a rebuild from a clone is the same stop → copy → rebuild → recreate sequence.
 
 ## Make the library
 
@@ -470,9 +477,14 @@ the labels `org.opencontainers.image.source`, `.revision`, `.version` and `.lice
 
 The normal and GPU images include Debian trixie's `ffmpeg` package (7.1.6), which is under the GPL; its corresponding
 source is the Debian source package `ffmpeg`, at <https://sources.debian.org/src/ffmpeg/> (or
-`https://packages.debian.org/source/trixie/ffmpeg`). The web image has neither FFmpeg nor the speech packages. The
-local GPU target additionally installs NVIDIA's cuBLAS and cuDNN wheels, whose licences remain with NVIDIA; the GPU
-image is not published in the first pre-release pending a written licence reading.
+`https://packages.debian.org/source/trixie/ffmpeg`). The speech packages also include PyAV (`av` 19.1.0), which
+carries its own FFmpeg libraries under `site-packages/av.libs`, including `libx264` and `libx265` under the GPL; their
+source is the FFmpeg release source at <https://ffmpeg.org/download.html>, VideoLAN x264 at
+<https://code.videolan.org/videolan/x264> and MulticoreWare x265 at <https://www.videolan.org/developers/x265.html>.
+Its Python metadata names only BSD-3-Clause, so these bundled libraries are named separately here. The web image has
+neither FFmpeg nor the speech packages. The local GPU target additionally installs NVIDIA's cuBLAS and cuDNN wheels,
+whose licences remain with NVIDIA; the GPU image is not published in the first pre-release pending a written licence
+reading.
 
 ## Not here yet
 
