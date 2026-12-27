@@ -5,6 +5,7 @@
 !tests
 !requirements-speech.txt
 !requirements-web.txt
+!LICENSE
 !web
 web/dist
 web/node_modules
