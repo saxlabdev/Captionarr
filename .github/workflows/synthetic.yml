@@ -1,0 +1,65 @@
+name: Synthetic checks
+
+on:
+  pull_request:
+    branches: [main, next]
+  push:
+    branches: [main, next]
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    name: Documentation and synthetic tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the proposed merge or integrated revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check revision and prepare media tools
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Testing $GITHUB_SHA"
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          python3 --version
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+      - name: Verify documentation and run all synthetic tests
+        env:
+          CHECK_CI_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B tools/check_ci.py
+
+  web:
+    name: Web interface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the proposed merge or integrated revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the optional packages of the web interface
+        run: |
+          python3 -m venv "$RUNNER_TEMP/web"
+          "$RUNNER_TEMP/web/bin/pip" install --quiet --requirement requirements-web.txt
+          "$RUNNER_TEMP/web/bin/pip" freeze
+      - name: Check and build the pages
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run build
+      - name: Ask the addresses over a real connection
+        run: '"$RUNNER_TEMP/web/bin/python" -B -m unittest discover -v -s web/tests'
+      - name: Use the pages in Chromium, Firefox and WebKit
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium firefox webkit
+          PYTHON="$RUNNER_TEMP/web/bin/python" npm test

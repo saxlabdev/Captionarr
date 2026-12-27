@@ -1,0 +1,159 @@
+"""The release workflow and the first pre-release pages. No network and no Docker daemon needed."""
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+INSTALL = ROOT / "docs" / "install.md"
+TEMPLATE = ROOT / "unraid" / "captionarr.xml"
+README = ROOT / "README.md"
+
+
+class ReleaseWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.text = WORKFLOW.read_text(encoding="utf-8")
+
+    def test_it_is_started_by_hand_only_and_pushes_only_when_asked(self):
+        self.assertIn("workflow_dispatch:", self.text)
+        self.assertNotIn("\non:\n  push", self.text)
+        self.assertNotIn("tags:", self.text)
+        self.assertIn("default: false", self.text)
+        self.assertIn("type: boolean", self.text)
+        self.assertIn("if: ${{ inputs.push == true }}", self.text)
+        self.assertIn("Upload the tested images (only when pushing)", self.text)
+        self.assertIn("Upload the image file lists", self.text)
+
+    def test_the_web_step_makes_a_library_first_and_keeps_logs_on_failure(self):
+        self.assertIn("tools/read_library.py /config/state", self.text)
+        self.assertIn("--mixed /media", self.text)
+        self.assertNotIn("--name release-web --rm", self.text)
+        self.assertIn("docker logs release-web", self.text)
+
+    def test_it_refuses_an_existing_tag_and_checks_web_labels_and_ids(self):
+        self.assertIn("docker manifest inspect", self.text)
+        self.assertIn("refusing to overwrite", self.text)
+        self.assertIn("image-ids.txt", self.text)
+        self.assertIn("org.opencontainers.image.revision", self.text)
+        self.assertIn("tools/check_image_files.py", self.text)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", self.text)
+        self.assertIn('echo "$GH_TOKEN" | docker login', self.text)
+
+    def test_the_largest_permission_belongs_to_the_pushing_job_alone(self):
+        self.assertEqual(self.text.count("packages: write"), 1)
+        before, after = self.text.split("\n  push:\n", 1)
+        self.assertNotIn("packages: write", before)
+        self.assertIn("packages: write", after)
+        self.assertIn("permissions:\n      contents: read\n      packages: write", after)
+
+    def test_it_builds_and_tests_normal_and_web_without_gpu_and_without_latest(self):
+        self.assertIn('"captionarr:$VERSION"', self.text)
+        self.assertIn("--target web", self.text)
+        self.assertNotIn("--target gpu", self.text)
+        self.assertNotIn(":latest", self.text)
+        self.assertIn("v0.1.0-pre.1", INSTALL.read_text(encoding="utf-8"))
+
+    def test_it_checks_the_commit_is_on_next_with_green_checks(self):
+        for wanted in (
+            'test "$(git rev-parse HEAD)" = "$COMMIT"',
+            "git merge-base --is-ancestor HEAD origin/next",
+            "check-runs",
+            "Documentation and synthetic tests",
+            "Web interface",
+        ):
+            self.assertIn(wanted, self.text)
+        self.assertIn("COMMIT: ${{ inputs.commit }}", self.text)
+
+    def test_it_tests_the_built_images_before_they_are_pushed(self):
+        for wanted in (
+            "tools/check_install.py",
+            "tools/demonstrate_episode.py",
+            "tools/provision_model.py",
+            "/api/v1/access",
+            "find /app -type f",
+            "docker save",
+            "docker load",
+        ):
+            self.assertIn(wanted, self.text)
+        build, push = self.text.split("\n  push:\n", 1)
+        self.assertIn("--network none", build)
+        self.assertNotIn("docker push", build)
+        self.assertIn("docker push", push)
+        self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", build)
+        self.assertIn("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093", push)
+
+    def test_every_action_is_pinned_by_commit(self):
+        for uses in re.findall(r"^\s*uses: (.+)$", self.text, flags=re.M):
+            self.assertRegex(uses, r"^[^@\s]+@[0-9a-f]{40}$")
+
+
+class ImageFileListTest(unittest.TestCase):
+    def test_it_accepts_the_expected_files_and_rejects_others(self):
+        from tools import check_image_files
+
+        good_normal = ["/app/LICENSE", "/app/captionarr/web.py", "/app/tools/read_library.py",
+                       "/app/tests/test_install.py", "/app/web/src/app.js", "/app/requirements-speech.txt"]
+        self.assertEqual(check_image_files.offenders("normal", good_normal), [])
+        self.assertIn("/app/.env", check_image_files.offenders("normal", ["/app/LICENSE", "/app/.env"]))
+        self.assertIn("/app/docs/install.md", check_image_files.offenders("normal", ["/app/docs/install.md"]))
+        self.assertEqual(check_image_files.offenders("web", ["/app/LICENSE", "/app/captionarr/a.py", "/app/web/dist/x"]), [])
+        self.assertIn("/app/tools/read_library.py", check_image_files.offenders("web", ["/app/tools/read_library.py"]))
+
+
+class PreReleasePagesTest(unittest.TestCase):
+    def setUp(self):
+        self.page = INSTALL.read_text(encoding="utf-8")
+        self.readme = README.read_text(encoding="utf-8")
+        self.template = TEMPLATE.read_text(encoding="utf-8")
+
+    def test_the_page_gives_the_fixed_tags_and_excludes_the_gpu_image(self):
+        for wanted in (
+            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1",
+            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web",
+            "no `latest` tag",
+            "NVIDIA image is **not published**",
+            "no stable promise",
+        ):
+            self.assertIn(wanted, self.page)
+        self.assertIn("ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1", self.template)
+        self.assertIn("<Tag>v0.1.0-pre.1</Tag>", self.template)
+        self.assertIn("not published in the first pre-release", self.template)
+
+    def test_the_upgrade_path_says_to_stop_copy_and_restore_the_config(self):
+        for wanted in (
+            "Stop **all** Captionarr containers",
+            "Copy the whole Config folder",
+            "newer Captionarr wrote this database",
+            "move the current Config folder away",
+            "put the copied folder in its place",
+        ):
+            self.assertIn(wanted, self.page)
+
+    def test_the_pages_hold_before_and_after_the_release_is_listed(self):
+        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.page)
+        self.assertIn("until then build", self.page.lower())
+        self.assertIn("default branch", self.page)
+        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.readme)
+        self.assertIn("listed under Releases", self.template)
+
+    def test_the_normal_image_gpl_ffmpeg_libraries_are_named(self):
+        self.assertIn("PyAV", self.page)
+        self.assertIn("libx264", self.page)
+        self.assertIn("libx265", self.page)
+        self.assertIn("ffmpeg.org/download.html", self.page)
+
+    def test_the_licence_and_ffmpeg_source_are_named(self):
+        self.assertIn("GPL-3.0-only", self.page)
+        self.assertIn("sources.debian.org/src/ffmpeg/", self.page)
+        self.assertIn("org.opencontainers.image.source", self.page)
+
+    def test_the_readme_drops_planned_and_names_what_it_cannot_do(self):
+        self.assertNotIn("planned self-hosted", self.readme.lower())
+        self.assertNotIn("no installable release", self.readme.lower())
+        for wanted in ("What it cannot do yet", "no editor", "not passed the quality checks"):
+            self.assertIn(wanted, self.readme)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,147 @@
+# Captionarr from a clone: the normal image, three host paths, a healthcheck, no network.
+#
+#   docker build -t captionarr .   # or let `docker compose up -d` build it (target standard)
+#   mkdir -p models config media
+#   python3 -B tools/provision_model.py large-v3-turbo --into models   # the one network step, on the host
+#   docker compose up -d
+#
+# What hears has to be chosen: a graphics card (NVIDIA below), another computer with one (CAPTIONARR_SPEECH), or the
+# processor of this one, which is much slower (CAPTIONARR_DEVICE=cpu in .env). Until then the healthcheck fails.
+#
+# This container has no network at runtime. Nothing works through a library by itself yet, so the command
+# keeps the container alive for the healthcheck and for `docker compose exec`; run the tools through it:
+#
+#   docker compose exec captionarr python3 -B tools/check_install.py \
+#       --model /models/large-v3-turbo --state /config/state
+#   docker compose exec captionarr python3 -B tools/demonstrate_episode.py \
+#       /config/episodes/no-translation/episode.mkv /config/run --model /models/large-v3-turbo
+#
+# The web interface is a second container, which starts only when it is asked for (docs/install.md):
+#
+#   docker compose --profile web up -d web
+#
+# So is the speech service, for the computer with the graphics card if the videos are on another one:
+#
+#   docker compose --profile ear up -d ear
+
+services:
+  captionarr:
+    build:
+      context: .
+      target: standard
+    image: captionarr
+    init: true
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+    # Only to hear on another computer of yours this has to be "bridge" (docs/install.md).
+    network_mode: ${CAPTIONARR_NETWORK:-none}
+    environment:
+      CAPTIONARR_MODEL: ${CAPTIONARR_MODEL:-large-v3-turbo}
+      CAPTIONARR_DEVICE: ${CAPTIONARR_DEVICE:-}
+      CAPTIONARR_SPEECH: ${CAPTIONARR_SPEECH:-}
+      CAPTIONARR_SPEECH_KEY: /config/speech.key
+    volumes:
+      - ${CAPTIONARR_MODELS:-./models}:/models:ro
+      - ${CAPTIONARR_CONFIG:-./config}:/config
+      - ${CAPTIONARR_MEDIA:-./media}:/media:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -B tools/check_install.py --state /config/state --model /models/${CAPTIONARR_MODEL:-large-v3-turbo}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+    # NVIDIA: the owner has decided on two images, the normal one and an NVIDIA one; publishing
+    # either is still a separate decision. To try it on a machine with the NVIDIA Container Toolkit,
+    # build the gpu target and change the service to:
+    #
+    # build:
+    #   context: .
+    #   target: gpu
+    # image: captionarr:gpu
+    # gpus: all
+    # (or the Unraid Nvidia-Driver plugin with --runtime=nvidia; keep network_mode: none)
+
+  # It never gets the media or the models, only the config folder. It only reads the library, but it writes its
+  # login and its record beside it.
+  web:
+    profiles: ["web"]
+    build:
+      context: .
+      target: web
+    image: captionarr:web
+    init: true
+    command:
+      - python3
+      - -m
+      - captionarr.web
+      - --in-container
+      - --port=${CAPTIONARR_WEB_PORT:-8686}
+      - --state=${CAPTIONARR_STATE:-/config/state}
+      # - --address=https://captions.example   # behind a proxy with HTTPS, its address
+    restart: unless-stopped
+    environment:
+      CAPTIONARR_SPEECH: ${CAPTIONARR_SPEECH:-}  # so that the page Access can ask about it
+    # Keep 127.0.0.1. Without it every device in the network could reach this port. Both numbers are the same,
+    # because the interface answers only to the port that it listens on.
+    ports:
+      - "127.0.0.1:${CAPTIONARR_WEB_PORT:-8686}:${CAPTIONARR_WEB_PORT:-8686}"
+    volumes:
+      - ${CAPTIONARR_CONFIG:-./config}:/config
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    # The library may belong to another user of the host. Without CHOWN, SQLite's files beside it would belong to
+    # root, and that user could no longer write to the library while the interface runs.
+    cap_add: ["DAC_OVERRIDE", "CHOWN"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:${CAPTIONARR_WEB_PORT:-8686}/api/v1/access', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  # Hears for a Captionarr on another computer. It gets the models and the folder with the key, and no media.
+  ear:
+    profiles: ["ear"]
+    build:
+      context: .
+      target: gpu
+    image: captionarr:gpu
+    init: true
+    command:
+      - python3
+      - -m
+      - captionarr.ear
+      - /models/${CAPTIONARR_MODEL:-large-v3-turbo}
+      - --key=/config/speech.key
+      - --listen=0.0.0.0  # inside the container. Who can reach it is decided under "ports"
+    restart: unless-stopped
+    # The owner of the config folder, so that the key belongs to that user and not to root.
+    user: ${CAPTIONARR_USER:-1000:1000}
+    # Only this computer, until CAPTIONARR_EAR names its address in the home network. Never 0.0.0.0: a port that
+    # Docker publishes can be open although the firewall of the computer says otherwise.
+    ports:
+      - "${CAPTIONARR_EAR:-127.0.0.1}:8687:8687"
+    volumes:
+      - ${CAPTIONARR_MODELS:-./models}:/models:ro
+      - ${CAPTIONARR_CONFIG:-./config}:/config
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    # Only whether it answers. A question without the key is refused before anything is read.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8687, timeout=5); c.request('POST', '/ask'); assert c.getresponse().status == 403"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

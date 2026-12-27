@@ -1,0 +1,241 @@
+name: Release images
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag for the images, e.g. v0.1.0-pre.1"
+        required: true
+        type: string
+      commit:
+        description: "Exact commit on next to build (40-character SHA)"
+        required: true
+        type: string
+      push:
+        description: "Push the tested images to ghcr.io (unchecked: build and test only)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  build:
+    name: Build and test images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the version, commit and its checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          echo "Building $COMMIT"
+          case "$VERSION" in
+            v[0-9]*.[0-9]*.[0-9]* ) ;;
+            *) echo "version must start with v (for example v0.1.0-pre.1)"; exit 1 ;;
+          esac
+          git fetch --no-tags origin next
+          git merge-base --is-ancestor HEAD origin/next
+          gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" > checks.json
+          python3 - <<'PY'
+          import json, sys
+          wanted = {"Documentation and synthetic tests", "Web interface"}
+          runs = json.load(open("checks.json"))["check_runs"]
+          good = {r["name"] for r in runs if r["status"] == "completed" and r["conclusion"] == "success"}
+          missing = wanted - good
+          if missing:
+              print("missing successful checks:", ", ".join(sorted(missing)))
+              sys.exit(1)
+          print("checks green:", ", ".join(sorted(wanted)))
+          PY
+
+      - name: Prepare FFmpeg and made-up episodes
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          python3 -B -m tests.fixtures.episodes.generate "$RUNNER_TEMP/episodes"
+
+      - name: Build the normal and web images
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -eu
+          docker build --build-arg REVISION="$COMMIT" --build-arg VERSION="$VERSION" -t "captionarr:$VERSION" .
+          docker build --build-arg REVISION="$COMMIT" --build-arg VERSION="$VERSION" --target web -t "captionarr-web:$VERSION" .
+
+      - name: Check image labels, licence and file list
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -eu
+          for image in "captionarr:$VERSION" "captionarr-web:$VERSION"; do
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$COMMIT"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")" = "$VERSION"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$image")" = "GPL-3.0-only"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image")" = "https://github.com/saxlabdev/Captionarr"
+            docker run --rm "$image" sh -c 'test -s /app/LICENSE'
+            files="files-$(echo "$image" | tr ':/' '__').txt"
+            docker run --rm "$image" sh -c 'find /app -type f | LC_ALL=C sort' > "$files"
+            if [ "$image" = "captionarr:$VERSION" ]; then kind=normal; else kind=web; fi
+            python3 -B tools/check_image_files.py "$kind" "$files"
+          done
+          docker image inspect --format '{{.Id}}' "captionarr:$VERSION" > image-ids.txt
+          docker image inspect --format '{{.Id}}' "captionarr-web:$VERSION" >> image-ids.txt
+
+      - name: Run install check and one made-up episode without a network
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/config"
+          docker run --rm -e CAPTIONARR_DEVICE=cpu \
+            -v "$RUNNER_TEMP/models:/models" -v "$RUNNER_TEMP/config:/config" \
+            "captionarr:$VERSION" python3 -B tools/provision_model.py small --into /models
+          docker run --rm --network none -e CAPTIONARR_DEVICE=cpu \
+            -v "$RUNNER_TEMP/models:/models:ro" -v "$RUNNER_TEMP/config:/config" \
+            "captionarr:$VERSION" python3 -B tools/check_install.py --state /config/state --model /models/small
+          set +e
+          output=$(docker run --rm --network none -e CAPTIONARR_DEVICE=cpu \
+            -v "$RUNNER_TEMP/models:/models:ro" -v "$RUNNER_TEMP/config:/config" \
+            -v "$RUNNER_TEMP/episodes:/media:ro" \
+            "captionarr:$VERSION" python3 -B tools/demonstrate_episode.py \
+            /media/no-translation/episode.mkv /config/run --model /models/small 2>&1)
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" -eq 0 -o "$code" -eq 1
+          echo "$output" | grep -Eq 'done|coverage'
+
+      - name: Make a library, start the web image and ask it over HTTP
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/webconfig"
+          docker run --rm --network none -e CAPTIONARR_DEVICE=cpu \
+            -v "$RUNNER_TEMP/models:/models:ro" -v "$RUNNER_TEMP/webconfig:/config" \
+            -v "$RUNNER_TEMP/episodes:/media:ro" \
+            "captionarr:$VERSION" python3 -B tools/read_library.py /config/state \
+            --mixed /media --model /models/small --limit 20
+          docker run -d --name release-web \
+            --read-only --tmpfs /tmp --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
+            --security-opt no-new-privileges:true -p 127.0.0.1:8686:8686 \
+            -v "$RUNNER_TEMP/webconfig:/config" "captionarr-web:$VERSION" \
+            python3 -m captionarr.web --in-container --port=8686 --state=/config/state
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8686/api/v1/access >/dev/null 2>&1; then
+              docker rm -f release-web >/dev/null 2>&1 || true
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs release-web || true
+          docker rm -f release-web >/dev/null 2>&1 || true
+          exit 1
+
+      - name: Save the tested images and file lists
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          docker save "captionarr:$VERSION" -o "$RUNNER_TEMP/captionarr.tar"
+          docker save "captionarr-web:$VERSION" -o "$RUNNER_TEMP/captionarr-web.tar"
+          cp files-*.txt image-ids.txt "$RUNNER_TEMP/"
+
+      - name: Upload the tested images (only when pushing)
+        if: ${{ inputs.push == true }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tested-images
+          path: |
+            ${{ runner.temp }}/captionarr.tar
+            ${{ runner.temp }}/captionarr-web.tar
+            ${{ runner.temp }}/image-ids.txt
+          retention-days: 1
+
+      - name: Upload the image file lists
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: image-files
+          path: ${{ runner.temp }}/files-*.txt
+          retention-days: 1
+
+  push:
+    name: Push tested images
+    needs: build
+    if: ${{ inputs.push == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download the tested images
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tested-images
+          path: ${{ runner.temp }}/tested-images
+
+      - name: Load and verify the same bytes
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -eu
+          docker load -i "$RUNNER_TEMP/tested-images/captionarr.tar"
+          docker load -i "$RUNNER_TEMP/tested-images/captionarr-web.tar"
+          for image in "captionarr:$VERSION" "captionarr-web:$VERSION"; do
+            docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" | grep -qx "$COMMIT"
+            docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image" | grep -qx "$VERSION"
+          done
+          actual=$(printf '%s\n%s\n' \
+            "$(docker image inspect --format '{{.Id}}' "captionarr:$VERSION")" \
+            "$(docker image inspect --format '{{.Id}}' "captionarr-web:$VERSION")")
+          test "$actual" = "$(cat "$RUNNER_TEMP/tested-images/image-ids.txt")"
+
+      - name: Push to GHCR by tag
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          normal="ghcr.io/$owner/captionarr:$VERSION"
+          web="ghcr.io/$owner/captionarr:$VERSION-web"
+          for image in "$normal" "$web"; do
+            if docker manifest inspect "$image" >/dev/null 2>&1; then
+              echo "tag already exists, refusing to overwrite: $image"
+              exit 1
+            fi
+          done
+          docker tag "captionarr:$VERSION" "$normal"
+          docker tag "captionarr-web:$VERSION" "$web"
+          docker push "$normal"
+          docker push "$web"
+          {
+            echo "Pushed from commit $COMMIT"
+            echo "- $normal"
+            echo "- $web"
+            echo
+            echo "Digests:"
+            docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$normal" "$web"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,12 @@
+# What the image needs; everything else in the clone (local media, config, state, .env, docs) stays out.
+*
+!captionarr
+!tools
+!tests
+!requirements-speech.txt
+!requirements-web.txt
+!LICENSE
+!web
+web/dist
+web/node_modules
+web/test-results
