@@ -40,4 +40,4 @@ These counts were not planned and change nothing in the verdict.
 
 ## How it was run
 
-`tools/study_invented.py` of `31df38e` reads state folders, and this speech is stored as word lists. A private driver (SHA-256 `f74eed2dbee9c40adb4f0fc644b5b044357230548771ef41e50d4b120b922f0d`) gives those words to the same functions `episode`, `meets` and `verdict`. The stored times have no correction for audio that begins after the picture. That is at most a tenth of a second here, and the count allows two.
+`tools/study_invented.py` of `31df38e` reads state folders, and this speech is stored as word lists. A private driver (SHA-256 `f74eed2dbee9c40adb4f0fc644b5b044357230548771ef41e50d4b120b922f0d`) gives those words to the same functions `episode`, `meets` and `verdict`. The stored times have no correction for audio that begins after the picture. That is at most 0.14 s in the 264 episodes where it was measured, and the count allows two seconds.
