@@ -216,14 +216,14 @@ docker run -d --name captionarr --init --restart unless-stopped --network none \
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
 `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web`.
 
-The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml). It is started by hand on
-`next`, checks that the named commit is on `next` with green checks, builds and tests both images without pushing,
-and pushes the same tested image bytes only when its `push` input is true. The tag and the push are the owner's
-decision. The workflow tests the images' labels and licence, runs `check_install.py` and one made-up episode without
-a network, makes a library, answers from the web image over HTTP, checks the exact files in both images, and keeps the
-file lists. GitHub shows the **Run workflow** button only for a workflow on the default branch, which is `main`; this
-file is on `next`. Before the first dispatch the owner must either make `next` the default branch or put
-`release.yml` on `main`; neither is done here.
+The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml), on the default branch
+`main`. It is started by hand, checks that the named commit is on `next` with green checks, builds and tests both
+images without pushing, and pushes the same tested image bytes only when its `push` input is true. The tag and the
+push are the owner's decision. The workflow tests the images' labels and licence, runs `check_install.py` and one
+made-up episode without a network, makes a library, answers from the web image over HTTP, checks the exact files in
+both images, and keeps the file lists. GitHub runs the version of the file on the branch that is chosen at the start, so
+the first step refuses every branch but `main`. A change to it on `next` counts after the next promotion of `next` to
+`main`.
 
 ## Run in a container
 
@@ -273,8 +273,10 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
-names the fixed first pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1`; build locally only for development
-(`docker build -t captionarr .`). Add the template in **Docker → Add Container** and apply it. The template mounts the
+names the fixed first pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1`. **The commands with `ghcr.io` in this
+section work once that release is listed.** Until then, build from a clone (`docker build -t captionarr .` and
+`docker build -t captionarr:web --target web .`) and use `captionarr` and `captionarr:web` in the template and in the
+commands. Add the template in **Docker → Add Container** and apply it. The template mounts the
 same three container paths as `compose.yaml` and the tools:
 
 | Template path | Container path | Mode | What to put there |
@@ -343,18 +345,20 @@ update; a rebuild from a clone is the same stop → copy → rebuild → recreat
 
 ## Make the library
 
-The web interface shows a library, so it does not start before there is one. `read_library.py` makes it, then reads the
-videos and says which would get a subtitle. It makes no subtitle and changes nothing in your folders:
+The web interface shows a library, so it does not start before there is one. `read_library.py` makes it, then reads
+videos, with `--limit 20` at most 20 in each run, and says which would get a subtitle. It makes no subtitle and changes nothing in your folders:
 
 ```sh
 docker compose exec captionarr python3 -B tools/read_library.py /config/state \
     --model /models/large-v3-turbo --mixed /media --limit 20
 ```
 
-On Unraid, run the part from `python3` on in the console of the Captionarr container. Say what your folders hold:
+On Unraid, run the part from `python3` on in the console of the Captionarr container. Without a container, run it in the
+clone, with your own paths. If you provisioned another model than `large-v3-turbo`, name its folder. Say what your folders
+hold:
 
 - **`--mixed FOLDER`** may hold other films and shows too. Only what is known to be anime is read. The rest is left out, or
-  counted as `asks  is_it_anime` if that is not clear.
+  counted as `asks, is_it_anime` if that is not clear.
 - **`--anime FOLDER`** holds nothing but anime. Everything in it counts as anime, so do not use it for a mixed folder.
 
 Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none

@@ -41,6 +41,7 @@ jobs:
           COMMIT: ${{ inputs.commit }}
         run: |
           set -eu
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "start this workflow on main"; exit 1; fi
           test "$(git rev-parse HEAD)" = "$COMMIT"
           echo "Building $COMMIT"
           case "$VERSION" in
