@@ -52,9 +52,9 @@ def _folders(db) -> list[tuple[str, str]]:
     return [(os.fsdecode(path), kind) for path, kind in db.execute("SELECT path, kind FROM root")]
 
 
-def _outside(state: str, folders) -> None:
+def _outside(state: str, folders, out: str | None = None) -> None:
     """Asked before the state folder is opened, because opening makes one that is not there. If it is new, only the
-    folders that are named now can be known."""
+    folders that are named now can be known. ``out`` is asked about in place of the state folder."""
     place = os.path.realpath(state)
     path = pathlib.Path(place, "state.db")
     if path.exists():
@@ -67,8 +67,8 @@ def _outside(state: str, folders) -> None:
         raise StoreError("there is no library folder yet; name one with --anime or --mixed")
     for folder, _ in folders:
         top = os.path.realpath(folder)
-        if os.path.commonpath([top, place]) == top:
-            raise StoreError("the state folder must not lie in a library folder")
+        if os.path.commonpath([top, out or place]) == top:
+            raise StoreError(f"the {'output' if out else 'state'} folder must not lie in a library folder")
 
 
 def read(store: Store, recognizer, limit: int | None, each: int | None, say, wait=time.sleep) -> None:
@@ -109,6 +109,17 @@ def summary(store: Store) -> str:
 def names(store: Store) -> str:
     lines = sorted(f"{f.state}, {f.reason}: {f.path}" for f in library.files(store))
     return "\n".join(["Private: this file names your library.", "", *lines]) + "\n"
+
+
+STOPS = (Refused, StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error)
+
+
+def stopped(error) -> int:
+    """Says why a run cannot go on, without a path."""
+    if isinstance(error, Refused):
+        error = "the speech service has to be allowed first, on the page Access of this library"
+    print(f"Stopped: {error.strerror if isinstance(error, OSError) else error}", file=sys.stderr)
+    return 1
 
 
 def main(argv=None) -> int:
@@ -155,12 +166,8 @@ def main(argv=None) -> int:
             if place:
                 _write(place, names(store))
             return code
-    except Refused:
-        print("Stopped: the speech service has to be allowed first, on the page Access of this library", file=sys.stderr)
-        return 1
-    except (StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error) as error:
-        print(f"Stopped: {error.strerror if isinstance(error, OSError) else error}", file=sys.stderr)
-        return 1
+    except STOPS as error:
+        return stopped(error)
 
 
 if __name__ == "__main__":

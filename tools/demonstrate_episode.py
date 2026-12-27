@@ -295,8 +295,8 @@ def playback(video, subtitle, trace) -> None:
 
 
 def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, named=None,
-        terms=(), hearing=None, others=()) -> str:  # fmt: skip
-    """Makes the subtitles of one video, beside it, and answers "done" or the reason why something is not there.
+        terms=(), hearing=None, others=(), into=None) -> str:  # fmt: skip
+    """Makes the subtitles of one video, beside it or in the folder ``into``, and answers "done" or the reason why something is not there.
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
     ``signs_too`` also shows the signs and lyrics of a translated track. It is off until real episodes were measured.
@@ -320,6 +320,8 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
         trace("held", reason=error.reason)
         return error.reason
     stem = os.path.splitext(video)[0]
+    if into:
+        stem = os.path.join(os.path.abspath(into), os.path.basename(stem))
     for output in found.outputs:
         position, places = output.positions[0], {"subtitle": stem + output.suffix + ".ass"}
         if videos:
