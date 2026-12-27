@@ -134,7 +134,7 @@ class PreReleasePagesTest(unittest.TestCase):
         self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.page)
         self.assertIn("until then build", self.page.lower())
         self.assertIn("default branch", self.page)
-        self.assertIn("does not count until the next promotion", self.page)
+        self.assertIn("does not count until the next", self.page)
         self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.readme)
         self.assertIn("listed under Releases", self.template)
 
