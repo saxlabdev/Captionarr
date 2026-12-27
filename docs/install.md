@@ -225,6 +225,42 @@ are not pinned yet.
 telemetry, update check or remote call exists in the code. The container of the web interface needs a network to be
 reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
 
+## On Unraid
+
+The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It is
+for the standard CPU image, which is not published yet: build it locally first with `docker build -t captionarr:cpu .`
+on the Unraid host (or import the image there), then add the template in **Docker → Add Container** and apply it.
+The template mounts the same three container paths as `compose.yaml` and the tools:
+
+| Template path | Container path | Mode | What to put there |
+| --- | --- | --- | --- |
+| Models | `/models` | read-only | the provisioned model folder (`large-v3-turbo` by default) and its record |
+| Config | `/config` | read-write | state, speech key and everything Captionarr writes |
+| Media | `/media` | read-only | the videos and their subtitles; never changed |
+
+Provision the model into the **Models host folder** before the first start; the container has no network and never fetches a model:
+
+```sh
+python3 -B tools/provision_model.py large-v3-turbo --into /mnt/user/appdata/captionarr/models
+```
+
+The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is the folder you
+provisioned), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It defaults to the `bridge`
+network so your [own speech service](#hear-on-another-computer) can be reached when you set `CAPTIONARR_SPEECH`;
+with no published ports nothing can reach the container from the network. If you do not use a speech service, set the
+container's Network to `none` in the GUI for the same no-network default as the compose file. The healthcheck runs
+`tools/check_install.py` against `/config/state` and `/models/$CAPTIONARR_MODEL`, and `<PostArgs>` keeps the same
+`sleep infinity` command as compose.
+
+For an NVIDIA card, build the GPU target (`docker build -t captionarr:gpu --target gpu .`), change the template's
+Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to its ExtraParams. The
+template runs as root for now, as the image does, so files it writes in the Config folder belong to root. There is no
+web interface in this container; the web interface is started separately as described below.
+
+Upgrading an existing install is still a rebuild-and-recreate step: pull the repository, rebuild the image, and
+recreate the container; the Config path (including `/config/state`) stays in place. Published image tags and a
+released upgrade path wait on the owner's publishing decision.
+
 ## Hear on another computer
 
 Captionarr can run where the videos are and hear on another computer of yours that has a graphics card. Only the
@@ -328,7 +364,7 @@ run `python3 -m captionarr.web --state FOLDER`.
 
 ## Not here yet
 
-A published image, an Unraid template, releases and an upgrade path are still C41's work. The owner decided on 25
+A published image, releases and a released upgrade path are still C41's work. The owner decided on 25
 December that `large-v3-turbo` is the default model (`small` and `large-v3` offered as a choice) and that there
 are two images, a standard (CPU) one and an NVIDIA one; publishing and releasing either is still a separate
 decision. The CPU image above was built and run on a host with Docker 29.10.2; the GPU target was built here and
