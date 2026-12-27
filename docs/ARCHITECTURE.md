@@ -100,6 +100,18 @@ python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --
 - **The state folder** must not lie in a library folder. That is checked against the folders that are named and those it knows. A new state folder inside a library folder that is not named cannot be noticed.
 - The printed lines hold no names. `--names` writes them into a private file. Questions cannot be answered with this command yet.
 
+[`tools/make_subtitles.py`](../tools/make_subtitles.py) makes the subtitles of a few videos that are `ready` with `no_captions`, by the same steps as the [episode demo](#one-episode-from-import-to-playback-c26):
+
+```sh
+python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /models/large-v3-turbo --each 1 --limit 5
+```
+
+- **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
+- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder.
+- **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
+- **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
+- It starts nothing by itself and has no order of its own. Those stay with C44 and C60.
+
 ### Which sound gets subtitles
 
 [`captionarr/selection.py`](../captionarr/selection.py) answers this for a recorded source. `observe(video)` reads the titles and marks of the audio streams together with their sound, and `select(store, source, seen)` returns the outputs or one question. If what was seen is not that source, because the file was replaced, it is refused. Otherwise the title of a commentary could land on the dub.
