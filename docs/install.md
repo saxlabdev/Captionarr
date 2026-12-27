@@ -216,14 +216,14 @@ docker run -d --name captionarr --init --restart unless-stopped --network none \
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
 `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web`.
 
-The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml). It is started by hand on
-`next`, checks that the named commit is on `next` with green checks, builds and tests both images without pushing,
-and pushes the same tested image bytes only when its `push` input is true. The tag and the push are the owner's
-decision. The workflow tests the images' labels and licence, runs `check_install.py` and one made-up episode without
-a network, makes a library, answers from the web image over HTTP, checks the exact files in both images, and keeps the
-file lists. GitHub shows the **Run workflow** button only for a workflow on the default branch, which is `main`; this
-file is on `next`. Before the first dispatch the owner must either make `next` the default branch or put
-`release.yml` on `main`; neither is done here.
+The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml), on the default branch
+`main`. It is started by hand, checks that the named commit is on `next` with green checks, builds and tests both
+images without pushing, and pushes the same tested image bytes only when its `push` input is true. The tag and the
+push are the owner's decision. The workflow tests the images' labels and licence, runs `check_install.py` and one
+made-up episode without a network, makes a library, answers from the web image over HTTP, checks the exact files in
+both images, and keeps the file lists. **A change to `release.yml` made on `next` does not count until the next
+promotion of `next` to `main`**, because GitHub runs the workflow from the default branch; the same is true of this
+page.
 
 ## Run in a container
 
