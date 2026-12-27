@@ -149,7 +149,7 @@ class PreReleasePagesTest(unittest.TestCase):
 
     def test_the_named_sources_belong_to_the_pinned_pyav(self):
         pins = (ROOT / "requirements-speech.txt").read_text(encoding="utf-8").splitlines()
-        self.assertIn("av==19.1.0", pins)
+        self.assertIn('av==19.1.0; python_version >= "3.12"', pins)
         self.assertIn("`av` 19.1.0", self.page)
 
     def test_the_licence_and_ffmpeg_source_are_named(self):

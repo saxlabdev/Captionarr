@@ -28,7 +28,7 @@ publication all run without one.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install -r requirements-speech.txt      # faster-whisper and ctranslate2 (MIT), tokenizers (Apache 2.0)
+python3 -m pip install -r requirements-speech.txt      # faster-whisper and ctranslate2 (MIT), tokenizers (Apache 2.0), av (BSD)
 ```
 
 On an NVIDIA card, `requirements-speech.txt` names what CTranslate2 also needs — the CUDA 12 cuBLAS and cuDNN
@@ -483,8 +483,8 @@ the labels `org.opencontainers.image.source`, `.revision`, `.version` and `.lice
 The normal and GPU images include Debian trixie's `ffmpeg` package (7.1.6), which is under the GPL; its corresponding
 source is the Debian source package `ffmpeg`, at <https://sources.debian.org/src/ffmpeg/> (or
 `https://packages.debian.org/source/trixie/ffmpeg`). The speech packages also include PyAV (`av` 19.1.0, pinned in
-`requirements-speech.txt`), which carries its own FFmpeg libraries under `site-packages/av.libs`, including `libx264`
-and `libx265` under the GPL. They come from the build
+`requirements-speech.txt`), which carries its own libraries under `site-packages/av.libs`: FFmpeg's, which report the
+LGPL version 3 or later, and among others `libx264` and `libx265`, which are under the GPL. They come from the build
 [pyav-ffmpeg 9.1-2](https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.1-2), whose sources are:
 
 - FFmpeg 9.1: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>
@@ -495,6 +495,7 @@ and `libx265` under the GPL. They come from the build
   [`scripts/pkg.py`](https://github.com/PyAV-Org/pyav-ffmpeg/blob/9.1-2/scripts/pkg.py) and
   [`patches`](https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.1-2/patches)
 
+An installation from source with Python 3.11 gets an older `av` with other library versions, not the ones above.
 PyAV's Python metadata names only BSD-3-Clause, so these bundled libraries are named separately here. The web image has
 neither FFmpeg nor the speech packages. The local GPU target additionally installs NVIDIA's cuBLAS and cuDNN wheels,
 whose licences remain with NVIDIA; the GPU image is not published in the first pre-release pending a written licence
