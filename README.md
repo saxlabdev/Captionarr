@@ -7,9 +7,9 @@ English performance, recovers uncertain lines where possible and publishes reada
 your media. The aim is to let you approve a name once, watch a season and correct an occasional line without
 reprocessing the whole show.
 
-**Status · first pre-release `v0.1.0-pre.1`.** Its images stay private. A corrected `v0.1.0-pre.2` is being
-prepared, and until it is public you build the images yourself. There is no `latest` tag, and no NVIDIA image is
-published. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
+**Status · first pre-release `v0.1.0-pre.1`.** The normal and web images can be pulled from
+`ghcr.io/saxlabdev/captionarr` once the image package is public, which waits for a corrected `v0.1.0-pre.2`; until then
+build locally. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
 
 **What it cannot do yet:** nothing works through a library by itself — `read_library.py` reads and reports, and
 subtitles are made by command (`make_subtitles.py`) for the videos that are ready, into a folder of
