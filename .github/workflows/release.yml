@@ -28,7 +28,7 @@ jobs:
   build:
     name: Build and test images
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - name: Check out the exact commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -155,10 +155,8 @@ jobs:
           exit 1
 
       # Before anything is pushed: without complete sources there is no release. A person attaches the files.
-      - name: Collect the source code of the software in the images
-        env:
-          VERSION: ${{ inputs.version }}
-        run: python3 -B tools/collect_sources.py "$RUNNER_TEMP/sources" "captionarr:$VERSION" "captionarr-web:$VERSION"
+      - name: Collect the source code of the libraries inside PyAV
+        run: python3 -B tools/collect_sources.py "$RUNNER_TEMP/sources"
 
       - name: Upload the source code (only when pushing)
         if: ${{ inputs.push == true }}
