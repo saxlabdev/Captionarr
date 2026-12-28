@@ -1,9 +1,8 @@
 # Install from source, the pre-release, or in a container
 
-How to get a working installation on a Linux machine, from source, from the first pre-release images, or from a
-local container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**: its normal and web images
-can be pulled from GHCR once the image package is public; until then build them locally as below. The NVIDIA image
-is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
+How to get a working installation on a Linux machine, from source or in a container that you build, and how to tell
+that it works. The images of the first pre-release, **v0.1.0-pre.1**, stay private. The images are to become public
+with a corrected `v0.1.0-pre.2`; until then build them locally as below. The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
 carries those under C41.
 
 Every source command and every number below was run on 24 and 25 December 2026, on a Linux host with Python 3.13.5
@@ -198,8 +197,8 @@ The first pre-release is **v0.1.0-pre.1**, listed under
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1` — the normal image
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web` — the web interface
 
-They can be pulled once the image package is public, which is a separate step from listing the release. While
-`docker pull` is refused (`denied` or `unauthorized`), it is not; until then build them locally as below.
+They stay private and cannot be pulled: `docker pull` is refused (`denied` or `unauthorized`). The package becomes
+public with a corrected `v0.1.0-pre.2`, and the commands below then work with that tag. Until then build them locally.
 
 The pre-release images do not carry build provenance attestations. They must be added before the image
 package becomes public.
