@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import pathlib
 
-from . import exports, jobs, library, planner, publish, recognition, repair
+from . import exports, folders, jobs, library, planner, publish, recognition, repair
 from .observe import Audio, Observation, Stream
 from .recognition import Word
 from .repair import Candidate, Doubt
@@ -123,6 +123,13 @@ def _asked(store, folder) -> None:
     store.db.execute(sql, (item, library.said(dubs), os.fsencode(path)))
 
 
+def _offered(store, folder) -> None:
+    """Folders that a page can add to the library."""
+    for name in ("Anime", "Films"):
+        (folder / "more" / name).mkdir(parents=True)
+    folders.offer(store, [folder / "more"])
+
+
 def fill(folder) -> None:
     folder = pathlib.Path(folder).resolve()
     if any(folder.iterdir()):
@@ -131,3 +138,4 @@ def fill(folder) -> None:
         for n, one in enumerate(EPISODES, 1):
             _episode(store, folder, n, *one)
         _asked(store, folder)
+        _offered(store, folder)

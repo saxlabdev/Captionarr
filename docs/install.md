@@ -349,28 +349,37 @@ update; a rebuild from a clone is the same stop → copy → rebuild → recreat
 
 ## Make the library
 
-1. **Name your folders,** once. This makes the library and counts the videos. It reads none and changes nothing in your
-   folders:
+**With `v0.1.0-pre.2` or older,** there is no page for step 2, and the web interface does not start before a folder is
+named. So run the command under "Without the page" below first, and then begin with step 1.
 
-   ```sh
-   docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --mixed /media
-   ```
-
-2. **Start the [web interface](#the-web-interface).** It does not start before there is a library.
+1. **Start the [web interface](#the-web-interface).** It needs the library, which the Captionarr container makes when it
+   starts for the first time.
+2. **Name your folders** on the page Library, under "Your folders". You can choose the folder that you gave the container
+   as `/media`, or folders directly in it. Captionarr then counts the videos. It reads none and changes nothing in your
+   folders.
 3. **"Make one sample"** on the dashboard makes one subtitle and stops. Before that, the dashboard says if something is
    missing, such as the speech model or a folder that can be written to.
 4. **Look at the sample.** It lies in `config/subtitles`, under the whole path of its video.
 5. **"Go on with all"** makes the others, also for videos that you add later. The dashboard says how long that takes at
    most, and "Stop" ends it after the episode that it is at. The answer is kept: after a restart it goes on where it was.
 
-On Unraid, run the part from `python3` on in the console of the Captionarr container. Say what your folders hold:
+Say what each folder holds. This cannot be taken back on the page:
 
-- **`--mixed FOLDER`** may hold other films and shows too. Only what is known to be anime is read. The rest is left out, or
-  counted as `asks, is_it_anime` if that is not clear.
-- **`--anime FOLDER`** holds nothing but anime. Everything in it counts as anime, so do not use it for a mixed folder.
+- **"Other films or shows too"** (`--mixed FOLDER`) is for a mixed folder. Only what is known to be anime is read. The
+  rest is left out, or counted as `asks, is_it_anime` if that is not clear.
+- **"Only anime"** (`--anime FOLDER`) is for a folder with nothing but anime. Everything in it counts as anime, so do
+  not use it for a mixed one.
 
-Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
-may lie inside another, and a folder keeps its kind.
+No library folder may lie inside another, and a folder keeps its kind.
+
+**Without the page,** or for a folder that lies deeper, use this command. On Unraid, run the part from `python3` on in the
+console of the Captionarr container. Both kinds can be given more than once:
+
+```sh
+docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --anime /media/tv/anime --mixed /media/films
+```
+
+**A new folder in `/media`** is on the list once Captionarr starts again, or while it works.
 
 **Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the
 `command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`.
@@ -482,7 +491,7 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 
 ## The web interface
 
-It shows a library, and its page Questions takes your answers, so [name your folders](#make-the-library) first. Its
+It shows a library. You [name your folders](#make-the-library) on the page Library and answer on the page Questions. Its
 dashboard starts and stops the work of the other container. It is a container of its
 own, without media, models or speech, and it starts only when it is asked for:
 

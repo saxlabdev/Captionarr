@@ -1,6 +1,6 @@
 // Whether a person is signed in, and the ways in and out. captionarr/web.py decides; this only shows it.
 
-import { onSignedOut, type Door, type Questions, type Shares, type Work } from './api';
+import { onSignedOut, type Door, type Folders, type Questions, type Shares, type Work } from './api';
 import { live } from './live.svelte';
 
 const DOOR = '/api/v1/access';
@@ -74,6 +74,10 @@ class Way {
 	/** Whether the work on the library goes on. ``order`` is the one that the page shows. */
 	work = (answer: 'sample' | 'all' | 'stop', order: number) =>
 		this.#send<Work>('POST', '/api/v1/work', (now) => live.see(now), { answer, seen: order });
+
+	/** Makes an offered folder one of the library. */
+	folder = (number: number, kind: 'anime' | 'mixed', then: (now: Folders) => void) =>
+		this.#send('POST', '/api/v1/folders', then, { number, kind });
 
 	/** Null if it worked. */
 	async #send<T>(method: string, path: string, then: (said: T) => void, body?: object): Promise<No | null> {

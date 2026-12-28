@@ -162,12 +162,31 @@ export interface Work {
 	answer: 'sample' | 'all' | 'stop' | null;
 	end: 'done' | 'nothing_ready' | 'failed' | null;
 	sample: Sample | null;
+	folders: number;
 	videos: number;
 	unread: number;
 	ready: number;
 	/** At most, for all that is left. Null while it is not known how long one takes. */
 	hours: number | null;
 	made: number;
+}
+
+/** A library folder. The name is its whole path, as Captionarr sees it. */
+export interface Named {
+	name: string;
+	kind: 'anime' | 'mixed';
+	videos: number;
+}
+
+export interface Offered {
+	number: number;
+	name: string;
+}
+
+export interface Folders {
+	named: Named[];
+	offered: Offered[];
+	more: boolean;
 }
 
 export interface Choice {

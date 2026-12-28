@@ -172,7 +172,9 @@ python3 -B tools/run_library.py /config/state --answer sample
 - **Said before anything is heard:** a model that is not there, a speech service that is not allowed or away, and a folder that cannot be written to. It says each once and looks again every minute.
 - **Only one runs for each library.** It holds a lock on the file `worker` in the state folder ([`captionarr/presence.py`](../captionarr/presence.py)), which the system releases when the program ends, also after a crash. The file holds one fixed word, such as `working` or `closed`, for the dashboard.
 - **Ended in the middle of an episode,** also by `docker stop` or a crash, it goes on with it at the next start. It claims work under a name of its own, and the lock proves that no other one of it runs, so those claims need not run out first. The work of another program, such as `make_subtitles.py`, is waited for.
-- **The container runs it** as its command. Without a library it waits for one; `read_library.py --only-add` names the folders and reads nothing.
+- **The container runs it** as its command. It makes an empty library when there is none, so that the web interface can start, and waits for a library folder. `read_library.py --only-add` names one too.
+- **`--offer FOLDER`** or `CAPTIONARR_OFFER`, which is `/media` in the images, lets a page add this folder or one directly in it ([`captionarr/folders.py`](../captionarr/folders.py)). The worker notes them in the table `offered`: at the start, every minute while no folder is named, and while it works. Links, hidden folders and any that hold the state or the subtitles are left out.
+- **A new library folder** has its videos counted once, without an answer. None is opened for that apart from `.nfo` files. If the whole library is empty, it looks again every minute. One that was deleted before a video was found in it is dropped again, unless the folder around it is away too: the page cannot see whether a folder is still there.
 - **Before anyone asks for a sample** it looks for the model, or asks the speech service if that is allowed, and whether the folder for the subtitles can be written to. The dashboard shows what is missing. With `--beside` the folders are looked at only when their turn comes.
 - **How long one video takes** is measured in the same file, on average, for looking at a video and for making its subtitle. The dashboard says how long the rest takes at most, as if every video not looked at yet got a subtitle. After a new graphics card or model it is wrong at first.
 
@@ -486,15 +488,20 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | `/api/v1/events` | Every change of a job once, as server-sent events |
 | `/api/v1/themes` | The themes, their creators and licences |
 | `/api/v1/work` | What a person said about the library as a whole, how far it is, and whether `run_library.py` runs. `POST` keeps a new answer |
+| `/api/v1/folders` | The library folders, and those that can become one. `POST` adds one by its number |
 | `/api/v1/access` | `setup`, `sign_in` or `in`, and the key for changes. `POST` to `/setup` or `/session` lets a person in, `DELETE` of `/session` or `/sessions` signs out |
 | `/api/v1/openapi.json` | The description of all of these |
 
 - **From a list to the changes.** Every list names its `last_event`. A page asks for `events?after=` that number and misses nothing in between. After a lost connection the browser sends the last number it saw. A change carries the job as it is now, so a page that replaces the job by its number never shows one twice.
 - **`reset`** is sent when that number is newer than the store, as after a restored backup, or more than 1,000 behind. The page then reads the lists again.
-- **What never goes out:** a path, apart from that of a video with an unclear name, below its library folder, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
+- **What never goes out:** a path, apart from that of a video with an unclear name, below its library folder, and those of the library folders and the ones on offer, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
 - **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
+
+### Naming the library folders (C45)
+
+The web process sees no videos ([decision 0014](decisions/0014-administrator-access.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is no longer on the list, or that overlaps with a library folder by then, is refused with `changed`. The list can be older than the disk, so a folder that was deleted since is taken at first and dropped by the worker at its next turn. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
 
 ### The work on the dashboard (C44)
 

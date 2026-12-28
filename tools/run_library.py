@@ -8,7 +8,11 @@ It does nothing until there is an answer, and the newest one counts. Give it on 
 
 ``sample`` makes one subtitle and stops, ``all`` goes on with every video that is ready and with those that come later,
 and ``stop`` ends the work after the episode that it is at. ``--show N`` takes the sample from this show, with the number
-that answer_questions.py lists. The folders of the library are named with read_library.py. Until then it waits.
+that answer_questions.py lists.
+
+The folders of the library are named on the page Library of the web interface, or with read_library.py --only-add. Until
+then it waits. The page can choose from the folders after ``--offer`` and those directly in them. The videos of a new
+folder are counted, and none is read without an answer.
 
 A video gets its subtitle as soon as it was read, so the first ones come before the whole library is read. One that
 cannot be done is left until the next answer or the next start. If the speech service is away, or a folder cannot be
@@ -29,7 +33,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import jobs, library, orders, presence, recognition, remote, speech  # noqa: E402
+from captionarr import folders, jobs, library, orders, presence, recognition, remote, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed  # noqa: E402
@@ -40,6 +44,7 @@ WORKER = "library"  # only this program claims work under this name, and only on
 BLINK = 5.0  # seconds between two looks for a new answer
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
+NO_FOLDER = "Waiting for a library folder. Name one on the page Library, or with read_library.py --only-add"
 WAITS = ((Refused, "not_allowed"), (remote.Away, "service_away"), ((Missing, Changed), "model"))
 HELD = {None: "closed", "permission": "not_allowed", "another_worker": "another_run", "refused": "key", "clock": "clock"}
 BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics card, or one of its libraries is missing
@@ -49,10 +54,11 @@ class Worker:
     """``ears`` makes a recogniser, with names if it is given some. It is made when the first video needs it."""
 
     def __init__(self, store: Store, state, out: str | None, ears, say, top=False, shows=lambda word: None,
-                 timed=lambda step, seconds: None):  # fmt: skip
+                 timed=lambda step, seconds: None, offers=()):  # fmt: skip
         self.shows, self.timed = shows, timed  # for the web interface, as in captionarr/presence.py
         self.store, self.state, self.out, self.ears, self.say, self.top = store, state, out, ears, say, top
         self.maker = self.order = self.told = None
+        self.offers, self.roots, self.counted = offers, None, set()  # folders for the page, and those of the library
         self.left, self.count, self.failed = set(), 0, 0  # what did not work, as in _key
         self.tries = {}  # how often the model broke down at a video
 
@@ -68,9 +74,38 @@ class Worker:
         row = self.store.db.execute("SELECT size, changed FROM file WHERE path = ?", (os.fsencode(one.path),)).fetchone()
         return step, one.path, *(row or ())
 
+    def _roots(self) -> set[int]:
+        return {row["id"] for row in self.store.db.execute("SELECT id FROM root")}
+
+    def _folders(self, going: bool) -> None:
+        """Offers folders to the page, and counts the videos of a new one. A disk that sleeps is not woken for more."""
+        first, gone = self.roots is None, folders.drop_gone(self.store)
+        self.roots = self._roots()
+        if gone:
+            self.say("A library folder that was just named is gone, so it was dropped")
+            self.told = None
+        if first or going or gone or not self.roots:
+            folders.offer(self.store, self.offers, [p for p in (self.state, self.out) if p])
+        if self.out is not None:
+            with contextlib.suppress(NoFolder):
+                _outside(self.state, [], self.out)
+        known = {row["root"] for row in self.store.db.execute("SELECT DISTINCT root FROM file")}
+        if going or not (self.roots - known - self.counted or (self.roots and not known)):
+            return
+        swept = library.sweep(self.store)
+        if swept.videos or self.roots - self.counted:
+            self.say(f"{swept.videos} videos")
+        self.counted = self.roots
+
     def turn(self) -> bool:
         """At most one video. Whether there may be more to do at once."""
         order = orders.newest(self.store)
+        self._folders(bool(order and order.open))
+        if not self.roots:
+            self.order = order
+            self._maker()  # as below
+            self.tell(NO_FOLDER, "idle")
+            return False
         if order is None or not order.open:
             self.order = order
             self._maker()  # a model or a service that cannot be used is said before anyone asks for a sample
@@ -201,7 +236,7 @@ class Worker:
                 waited += BLINK
                 with contextlib.suppress(sqlite3.Error):  # said by the next turn, if it lasts
                     now = orders.newest(self.store)
-                    more = (now and now.id) != (self.order and self.order.id)
+                    more = (now and now.id) != (self.order and self.order.id) or self._roots() != self.roots
 
 
 def _there(folder: str) -> str:
@@ -211,25 +246,14 @@ def _there(folder: str) -> str:
     return folder
 
 
-def _folders_named(state: str, wait) -> None:
-    """Comes back when there is a library. A container starts this before a person could name one."""
-    said = False
-    while True:
-        try:
-            return _outside(state, [])
-        except NoFolder:
-            if not said:
-                print("Waiting for a library. Name its folders with read_library.py --only-add", flush=True)
-            said = True
-            wait(BLINK)
-
-
 def main(argv=None, wait=time.sleep) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("state", help="the state folder of read_library.py")
     parser.add_argument("out", nargs="?", help="the folder for the subtitles, outside every library folder")
     parser.add_argument("--beside", action="store_true", help="put each next to its video, in place of such a folder")
     parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
+    parser.add_argument("--offer", action="append", metavar="FOLDER", help="the web interface may add this folder, or"
+                        " one directly in it, to the library. Without it, CAPTIONARR_OFFER names one")  # fmt: skip
     parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
     parser.add_argument("--answer", choices=orders.ANSWERS, help="only give this answer, for the one that runs")
     parser.add_argument("--show", type=int, metavar="N", help="with --answer sample: a video of this show")
@@ -254,17 +278,21 @@ def main(argv=None, wait=time.sleep) -> int:
                 orders.give(store, args.answer, "owner", args.show)
             print("noted")
             return 0
-        _folders_named(args.state, wait)
         out = None if args.beside else os.path.realpath(args.out)
-        if out:
-            _outside(args.state, [], out)
+        with contextlib.suppress(NoFolder):  # a container starts this before a person could name one
+            _outside(args.state, [])
+            if out:
+                _outside(args.state, [], out)
+
+        offers = args.offer or [f for f in [os.environ.get("CAPTIONARR_OFFER")] if f]
 
         def ears(**how):
             return remote.chosen(args.state, lambda **here: Whisper(args.model, **here))(**how)
 
         with Store(args.state) as store, presence.Presence(args.state) as here:
             jobs.recover(store, gone=WORKER)  # of one that was ended in the middle of an episode
-            Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed).run(wait)
+            Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed,
+                   offers).run(wait)  # fmt: skip
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)
         return 130

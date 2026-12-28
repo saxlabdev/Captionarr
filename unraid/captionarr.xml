@@ -13,7 +13,7 @@
     <Tag>v0.1.0-pre.2</Tag>
     <TagDescription>Pre-release</TagDescription>
   </Branch>
-  <Overview>Subtitles that match the English dub. This template names the pre-release normal image, ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2. Models are never in the image: put a provisioned model in the Models folder before first start unless you use your own speech service. Media is mounted read-only and is never changed. The container waits until its library folders are named and a sample is asked for, on the dashboard; the web interface is a separate container.</Overview>
+  <Overview>Subtitles that match the English dub. This template names the pre-release normal image, ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2. Models are never in the image: put a provisioned model in the Models folder before first start unless you use your own speech service. Media is mounted read-only and is never changed. The container waits until its library folders are named and a sample is asked for, in the web interface, which is a separate container.</Overview>
   <Category>Tools: Productivity:</Category>
   <WebUI/>
   <TemplateURL>https://raw.githubusercontent.com/saxlabdev/Captionarr/main/unraid/captionarr.xml</TemplateURL>

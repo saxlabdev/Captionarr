@@ -49,7 +49,8 @@
 		<h2 id="work">Your library</h2>
 		<div class="panel">
 			<p class="stand" aria-live="polite" tabindex="-1" bind:this={said}>
-				{#if !now.videos}No videos are known yet. Name your library folders with read_library.py --only-add first.
+				{#if !now.folders}Captionarr does not know your videos yet. <a href="/library">Name your library folders</a> first.
+				{:else if !now.videos}No videos were found in <a href="/library">your folders</a> yet. Captionarr goes on looking.
 				{:else if now.answer === 'all'}Making subtitles for everything that is ready, also for videos that come later.
 				{:else if now.answer === 'sample' && !now.end}Making one sample.
 				{:else if now.end === 'done' && now.sample}
