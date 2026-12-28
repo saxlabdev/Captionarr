@@ -85,7 +85,8 @@ class Episode:
     """What is known about the video at one path while its outputs are made."""
 
     def __init__(self, store, video, recognizer, trace, layout, signs_too=False, named=None, terms=(), hearing=None,
-                 others=()):  # fmt: skip
+                 others=(), anyway=False):  # fmt: skip
+        self.anyway = anyway
         self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
         self.trace, self.signs_too, self.top = trace, signs_too, None
         self.terms, self.hearing, self.others = terms, hearing, others
@@ -116,7 +117,7 @@ class Episode:
             heard = recognition.words_of(self.store, self.hear(position, spans))
         found = captions.judge(heard, tracks, spans)
         self.trace("captions", verdicts=[v.result for v in found.verdicts], result=found.action, reason=found.reason)
-        if found.action != "process":
+        if found.action != "process" and not self.anyway:
             raise Held(found.reason)
         if self.signs_too:
             self.signs(found.verdicts)
@@ -297,7 +298,7 @@ def playback(video, subtitle, trace) -> None:
 
 
 def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, named=None,
-        terms=(), hearing=None, others=(), into=None) -> str:  # fmt: skip
+        terms=(), hearing=None, others=(), into=None, anyway=False) -> str:  # fmt: skip
     """Makes the subtitles of one video, beside it or in the folder ``into``, and answers "done" or the reason why something is not there.
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
@@ -307,13 +308,15 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     this episode, and ``hearing`` makes such a recogniser from the names of them that a translation has. Their known
     mishearings are left open for review.
     ``others`` are the lines of the translations of the show's other episodes.
+    ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
     ``videos`` is a folder for a second copy of the video with the subtitle inside. A failure leaves what was published
     before. Whether that still belongs to this video is in the trace and in the store, and never assumed."""
     video, result = os.path.abspath(video), "done"
     jobs.recover(store)
     publish.recover(store)
     try:
-        episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others)
+        episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others,
+                          anyway)  # fmt: skip
         found = sound.settle(store, episode.source, video, episode.seen)
         trace("select", kinds=[s.kind for s in found.streams], outputs=len(found.outputs), question=found.question)
         if found.question:

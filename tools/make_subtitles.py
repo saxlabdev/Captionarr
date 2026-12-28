@@ -2,9 +2,10 @@
 
     python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /models/large-v3-turbo --each 1 --limit 5
 
-It takes videos that have an English dub and no captions of it, and does the same with each as
-``demonstrate_episode.py``. The library folders are only read. A subtitle has the name of its video, in the same folders
-below the output folder, so it can be opened with the video in a player.
+It takes videos that have an English dub and no captions of it, and those of the shows that you chose with
+``answer_questions.py``. It does the same with each as ``demonstrate_episode.py``. The library folders are only
+read. A subtitle has the name of its video, in the same folders below the output folder, so it can be opened with the
+video in a player.
 
 A video that has its subtitle there already is not done again. ``--each 1`` makes one for every show, and what is there
 already counts. What was heard is kept in the state folder, so a run that was stopped goes on. The episode it was at is
@@ -65,7 +66,7 @@ def _made(store: Store, out: str) -> set[str]:
 def make(store: Store, recognizer, out: str, limit: int | None, each: int | None, say, top=False) -> bool:
     """Whether it came to its end. A video that cannot be done does not stop the others."""
     library.sweep(store)
-    ready = [f for f in library.files(store) if (f.state, f.reason) == ("ready", "no_captions")]
+    ready = [f for f in library.files(store) if f.state == "ready"]
     there = _made(store, out)
 
     def has(one):
@@ -91,7 +92,7 @@ def make(store: Store, recognizer, out: str, limit: int | None, each: int | None
         place = _place(out, one.path)
         os.makedirs(place, exist_ok=True)
         result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place,
-                     signs_too=top)  # fmt: skip
+                     signs_too=top, anyway=one.reason == "chosen")  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):

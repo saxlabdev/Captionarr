@@ -153,6 +153,22 @@ class Making(unittest.TestCase):
                          [x for x in plain.splitlines() if x.startswith("Dialogue:")])  # fmt: skip
         self.assertEqual(next(self.out.rglob("*.ass")).read_text("utf-8"), plain)
 
+    def test_a_show_that_was_doubtful_is_made_after_an_answer(self):
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            library.read_again(store, "official_captions")
+            (found,) = library.look_all(store, lambda *_: None)
+            self.assertEqual((found.state, found.reason), ("asks", "captions_doubtful"))
+            self.assertEqual(self.run_tool("--each", 9)[1][0].split(",")[0], "3 videos are ready")
+            library.choose(store, "on", "owner", show=found.show)
+        with mock.patch.object(tool, "run", return_value="done") as run:  # the others are still checked for captions
+            self.run_tool(out=self.top / "elsewhere")
+        chosen = [str(call.args[1]) for call in run.call_args_list if call.kwargs["anyway"]]
+        self.assertEqual((run.call_count, chosen), (4, [str(self.videos[3])]))
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, said[0]), (0, "4 videos are ready, 3 have their subtitle, 1 are made now"))
+        self.assertRegex(said[1], "^1: done, ")
+        self.assertEqual(self.subtitles(), sorted(self.videos))
+
     def test_a_video_that_is_gone_is_left_out(self):
         self.videos[0].unlink()
         self.assertEqual(self.run_tool("--limit", 1)[1][0], "2 videos are ready, 0 have their subtitle, 1 are made now")

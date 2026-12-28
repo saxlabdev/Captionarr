@@ -48,6 +48,20 @@ class File:
 
 
 @dataclass(frozen=True)
+class Question:
+    """A show with something open, or with an answer. ``yes`` is the answer that gets it subtitles and says no more than
+    it has to: "on" only if its captions are what is unclear. ``None`` means that no such answer would help."""
+
+    show: int
+    title: str = field(repr=False)
+    year: int | None
+    open: dict[str, int]  # videos by the reason why they ask now
+    official: int  # videos with captions of this dub that were read. "on" is also for these
+    yes: str | None
+    answer: str | None
+
+
+@dataclass(frozen=True)
 class Swept:
     videos: int
     away: tuple[int, ...]  # library folders that are not there now. Nothing about them was changed
@@ -335,18 +349,49 @@ def _why(row, root_kind: str, answer: str | None, now: float) -> tuple[str, str]
 
 def files(store: Store, now: float | None = None) -> tuple[File, ...]:
     """Every video of the library folders. Only looks at what is noted."""
+    with store.reading():
+        return _files(store, time.time() if now is None else now)
+
+
+def _files(store: Store, now: float) -> tuple[File, ...]:
+    shows, items = _answers(store, "show"), _answers(store, "item")
+    rows = store.db.execute(
+        "SELECT f.*, r.kind AS root_kind, coalesce(f.item, i.id) AS known FROM file f JOIN root r ON r.id = f.root"
+        " LEFT JOIN item i ON i.show = f.show AND i.season IS f.season AND i.episode = f.episode ORDER BY f.path"
+    ).fetchall()
+    return tuple(
+        File(os.fsdecode(row["path"]), row["show"], row["known"],
+             *_why(row, row["root_kind"], items.get(row["known"], shows.get(row["show"])), now))
+        for row in rows
+    )  # fmt: skip
+
+
+def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
+    """What one answer for a show can settle, by title. A video whose name is unclear has no show."""
     now = time.time() if now is None else now
     with store.reading():
-        shows, items = _answers(store, "show"), _answers(store, "item")
-        rows = store.db.execute(
-            "SELECT f.*, r.kind AS root_kind, coalesce(f.item, i.id) AS known FROM file f JOIN root r ON r.id = f.root"
-            " LEFT JOIN item i ON i.show = f.show AND i.season IS f.season AND i.episode = f.episode ORDER BY f.path"
-        ).fetchall()
-        return tuple(
-            File(os.fsdecode(row["path"]), row["show"], row["known"],
-                 *_why(row, row["root_kind"], items.get(row["known"], shows.get(row["show"])), now))
-            for row in rows
-        )  # fmt: skip
+        answers, found = _answers(store, "show"), collections.defaultdict(list)
+        asks = {f.path: f.reason for f in _files(store, now) if f.state == "asks"}
+        rows = "SELECT f.*, r.kind AS root_kind FROM file f JOIN root r ON r.id = f.root"
+        for row in store.db.execute(rows):
+            found[row["show"]].append(row)
+        shows = store.db.execute("SELECT id, title, year FROM show ORDER BY title COLLATE NOCASE, year, id").fetchall()
+    out = []
+    for show, title, year in shows:
+        of_show = found[show]
+        here = collections.Counter(asks[p] for p in (os.fsdecode(r["path"]) for r in of_show) if p in asks)
+        if not here and show not in answers:
+            continue
+        yes = None
+        if any(r["reason"] in ("captions_beside", "captions_doubtful") for r in of_show):
+            yes = "on"
+        elif answers.get(show) != "belongs" and any(
+            _why(r, r["root_kind"], None, now)[1] == "is_it_anime" for r in of_show
+        ):
+            yes = "belongs"
+        official = sum(r["reason"] == "official_captions" for r in of_show)
+        out.append(Question(show, title, year, dict(here), official, yes, answers.get(show)))
+    return tuple(out)
 
 
 # --- one video ------------------------------------------------------------------------------------------------------
