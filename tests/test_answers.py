@@ -239,6 +239,22 @@ class Sound(test_choose_sound.Case):
             answers.for_sound(self.store, number, 0, ())
         self.assertEqual(self.count("choice"), 1)
 
+    def test_a_choice_is_taken_back(self):
+        path = self.show(1, 1, *test_choose_sound.TWO)
+        self.run_all()
+        number = self.ask()[0].number
+        for seen in ((), (1,)):  # there is none to take back
+            with self.assertRaises(Refused):
+                answers.for_sound(self.store, number, None, seen)
+        answers.for_sound(self.store, number, 1, ())
+        for seen in ((), (0,)):  # from a window that shows no choice, or another one
+            with self.assertRaises(Refused):
+                answers.for_sound(self.store, number, None, seen)
+        answers.for_sound(self.store, number, None, (1,))
+        self.assertEqual((self.chosen(path), self.ask()), ([], ()))
+        self.run_all()
+        self.assertEqual([(one.number, one.chosen) for one in self.ask()], [(number, ())])
+
     def test_a_title_that_is_no_text_can_be_sent(self):
         self.show(1, 1, ("eng", "One\x1b[2J"), ("eng", "Two"))
         self.run_all()

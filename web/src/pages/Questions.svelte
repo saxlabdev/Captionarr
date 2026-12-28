@@ -63,6 +63,9 @@
 	const choose = (one: Sounds, position: number) =>
 		answer('sound', { number: one.number, position, seen: one.chosen }, `${named(one)}: sound ${position + 1} was chosen.`);
 
+	const undo = (one: Sounds) =>
+		answer('sound', { number: one.number, position: null, seen: one.chosen }, `${named(one)}: the choice was taken back. It asks again once the ${one.videos === 1 ? 'video was' : 'videos were'} read again.`);
+
 	function begin(one: Video) {
 		// The folder it lies in is a guess that the person sees and can change.
 		const known = found?.known.filter((k) => one.name.startsWith(`${named(k)}/`)) ?? [];
@@ -259,7 +262,10 @@
 						{/each}
 						{#if change === one.number}<p class="soft">A subtitle that was made for the sound before stays until you delete it.</p>{/if}
 					</div>
-					<button class="quiet more" aria-expanded={change === one.number} aria-label="Change the sound: {named(one)}, {one.example}" onclick={() => (change = change === one.number ? null : one.number)}>Change</button>
+					<div class="choices">
+						<button class="quiet more" aria-expanded={change === one.number} aria-label="Change the sound: {named(one)}, {one.example}" onclick={() => (change = change === one.number ? null : one.number)}>Change</button>
+						<button class="quiet" disabled={busy} aria-label="Take back: {named(one)}, {one.example}" onclick={() => undo(one)}>Take back</button>
+					</div>
 					{#if change === one.number}{@render streams(one)}{/if}
 				</li>
 			{/each}
