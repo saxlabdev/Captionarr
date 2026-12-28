@@ -1,6 +1,6 @@
 // Whether a person is signed in, and the ways in and out. captionarr/web.py decides; this only shows it.
 
-import { onSignedOut, type Door, type Shares } from './api';
+import { onSignedOut, type Door, type Questions, type Shares, type Work } from './api';
 import { live } from './live.svelte';
 
 const DOOR = '/api/v1/access';
@@ -14,6 +14,8 @@ export interface No {
 class Way {
 	state: 'asking' | 'silent' | Door['state'] = $state('asking');
 	madeUp = $state(false);
+	/** The question after the first setup is open. It is not kept, so a page that is loaded again does not ask it. */
+	asks = $state(false);
 	#key: string | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -44,12 +46,19 @@ class Way {
 		if (door.state === this.state) return;
 		this.state = door.state;
 		if (door.state === 'in') live.start();
-		else live.stop();
+		else {
+			this.asks = false;
+			live.stop();
+		}
 	}
 
 	#move = (method: string, what: string, body?: object) =>
 		this.#send<Door>(method, `${DOOR}/${what}`, (said) => this.#show(said), body);
-	setUp = (code: string, password: string) => this.#move('POST', 'setup', { code, password });
+	setUp = (code: string, password: string) =>
+		this.#send<Door>('POST', `${DOOR}/setup`, (said) => {
+			this.asks = true;
+			this.#show(said);
+		}, { code, password });
 	signIn = (password: string) => this.#move('POST', 'session', { password });
 	signOut = () => this.#move('DELETE', 'session');
 	signOutEverywhere = () => this.#move('DELETE', 'sessions');
@@ -57,6 +66,14 @@ class Way {
 	prove = (password: string) => this.#move('POST', 'proof', { password });
 	share = (id: string, allow: boolean, then: (now: Shares) => void) =>
 		this.#send('POST', '/api/v1/sharing', then, { id, allow });
+
+	/** What a person says about a show, an episode or a video. */
+	answer = (about: 'show' | 'episode' | 'video', body: object) =>
+		this.#send<Questions>('POST', `/api/v1/questions/${about}`, (now) => live.take(now), body);
+
+	/** Whether the work on the library goes on. ``order`` is the one that the page shows. */
+	work = (answer: 'sample' | 'all' | 'stop', order: number) =>
+		this.#send<Work>('POST', '/api/v1/work', (now) => live.see(now), { answer, seen: order });
 
 	/** Null if it worked. */
 	async #send<T>(method: string, path: string, then: (said: T) => void, body?: object): Promise<No | null> {

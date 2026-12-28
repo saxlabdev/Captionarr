@@ -64,8 +64,8 @@ def _writing(db):
     db.execute("COMMIT")
 
 
-def _connect(path) -> sqlite3.Connection:
-    db = sqlite3.connect(path, isolation_level=None, timeout=10)
+def _connect(path, uri: bool = False) -> sqlite3.Connection:
+    db = sqlite3.connect(path, isolation_level=None, timeout=10, uri=uri)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA synchronous = FULL")
@@ -125,6 +125,20 @@ class Store:
         except BaseException:
             self.db.close()
             raise
+
+    @classmethod
+    def existing(cls, folder, write: bool = False) -> Store:
+        """A library that is there, for a program that may neither make nor upgrade one, such as the web interface."""
+        self = cls.__new__(cls)
+        self.folder = pathlib.Path(folder).resolve()
+        self.db = _connect(f"{(self.folder / 'state.db').as_uri()}?mode={'rw' if write else 'ro'}", uri=True)
+        try:
+            if version(self.db) != len(MIGRATIONS):
+                raise StoreError("another version of Captionarr wrote this library")
+        except BaseException:
+            self.db.close()
+            raise
+        return self
 
     def close(self) -> None:
         self.db.close()
@@ -406,12 +420,16 @@ class Store:
     def choose(self, item: int, recording: int, by: str) -> None:
         """The dub this item gets subtitles for. It names what is heard, so it outlives a move or a new file."""
         with _writing(self.db):
-            if self._item_of(recording) != item:
-                raise StoreError("this recording belongs to another item")
-            self._add(
-                "INSERT INTO choice (item, recording, given_by, created) VALUES (?, ?, ?, ?)",
-                *(item, recording, by, time.time()),
-            )
+            self._choose(item, recording, by)
+
+    def _choose(self, item: int, recording: int, by: str) -> None:
+        """The same within a transaction of the caller."""
+        if self._item_of(recording) != item:
+            raise StoreError("this recording belongs to another item")
+        self._add(
+            "INSERT INTO choice (item, recording, given_by, created) VALUES (?, ?, ?, ?)",
+            *(item, recording, by, time.time()),
+        )
 
     def _choice(self, source: int):
         return self._one(

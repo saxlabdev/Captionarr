@@ -1,14 +1,14 @@
 """Fills an empty folder with a made-up library, through the same functions that a real one goes through.
 
 Every title, name and line here is invented. It shows each state that the web interface has to tell apart, a title that
-looks like a page, and an episode that nobody named yet.
+looks like a page, an episode that nobody named yet, and what Captionarr asks about the videos of a library.
 """
 
 from __future__ import annotations
 
 import pathlib
 
-from . import exports, jobs, planner, publish, recognition, repair
+from . import exports, jobs, library, planner, publish, recognition, repair
 from .observe import Audio, Observation, Stream
 from .recognition import Word
 from .repair import Candidate, Doubt
@@ -31,8 +31,12 @@ EPISODES = (  # title, season, episode, and what happened to it
 
 SHARES = (  # nobody is behind these names, and nothing is ever sent
     Share("Made-up Speech", "speech", "speech.example", "The sound of the dub, cut into pieces."),
-    Share("Made-up Catalogue", "names", "names.example", "A name that is in doubt, and the public number of the show."),
+    Share("Made-up Catalogue", "character names", "names.example", "A name that is in doubt, and the public number of the show."),
 )
+
+
+VIDEOS = (*(f"{SHOW}/{SHOW} - S01E0{n}.mkv" for n in range(1, 6)), f"{SHOW}/A <b>Door</b>.mkv",
+          "Paper Boats (2019)/Paper Boats (2019).mkv")  # fmt: skip
 
 
 def _seen(n: int) -> Observation:
@@ -94,6 +98,21 @@ def _episode(store, folder, n, title, season, episode, fate):
     jobs.complete(store, **claimed)
 
 
+def _asked(store, folder) -> None:
+    """A library folder with empty files. What reading them would find is noted here, because there is nothing to read."""
+    media = folder / "media"
+    for name in VIDEOS:
+        (media / name).parent.mkdir(parents=True, exist_ok=True)
+        (media / name).touch()
+    (media / SHOW / "tvshow.nfo").write_text("<tvshow><genre>Anime</genre></tvshow>", encoding="utf-8")
+    library.add(store, media, "mixed")
+    library.sweep(store, now=0)
+    for n in range(1, 6):
+        found = ("asks", "captions_doubtful") if n == 5 else ("ready", "no_captions")
+        sql = "UPDATE file SET item = ?, state = ?, reason = ? WHERE episode = ?"
+        store.db.execute(sql, (n, *found, str(n)))
+
+
 def fill(folder) -> None:
     folder = pathlib.Path(folder).resolve()
     if any(folder.iterdir()):
@@ -101,3 +120,4 @@ def fill(folder) -> None:
     with Store(folder) as store:
         for n, one in enumerate(EPISODES, 1):
             _episode(store, folder, n, *one)
+        _asked(store, folder)

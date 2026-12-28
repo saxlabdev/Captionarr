@@ -2,16 +2,26 @@
 
     python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /models/large-v3-turbo --each 1 --limit 5
 
-It takes videos that have an English dub and no captions of it, and does the same with each as
-``demonstrate_episode.py``. The library folders are only read. A subtitle has the name of its video, in the same folders
-below the output folder, so it can be opened with the video in a player.
+It takes videos that have an English dub and no captions of it, and those of the shows that you chose with
+``answer_questions.py``. It does the same with each as ``demonstrate_episode.py``. The library folders are only
+read. A subtitle has the name of its video, in the same folders below the output folder, so it can be opened with the
+video in a player.
+
+With ``--beside`` in place of the output folder, a subtitle goes next to its video, where a player looks for it. Then
+Captionarr writes into the library folders. A file that somebody else put there is never replaced, and
+``remove_subtitles.py`` takes back what was put there.
 
 A video that has its subtitle there already is not done again. ``--each 1`` makes one for every show, and what is there
 already counts. What was heard is kept in the state folder, so a run that was stopped goes on. The episode it was at is
 held for up to 15 minutes, in case the other run is still alive.
 
+If you allowed Wikidata and Anime News Network on the page Access, it looks up the names of characters for the shows of
+this run and corrects misheard ones: it hears each episode once more with the names that its translation has. That is
+the only switch. A show without names, or an episode without a translation, is made as before.
+
 ``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
-there already stays as it is, and in a new folder nothing is heard again.
+there already stays as it is, and in a new folder nothing is heard again. The same goes for the names, but for them the
+second hearing is new.
 
 What it prints holds no names, so it can be shown to others. The output folder has them.
 """
@@ -20,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import os
 import pathlib
 import sys
@@ -27,10 +38,13 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import exports, library, remote  # noqa: E402
+from captionarr import captions, exports, glossary, library, lookup, publish, remote, signs  # noqa: E402
+from captionarr.access import Access  # noqa: E402
+from captionarr.observe import Unusable  # noqa: E402
+from captionarr.sharing import WIKIDATA, Sharing  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Whisper  # noqa: E402
-from tools.demonstrate_episode import run  # noqa: E402
+from tools.demonstrate_episode import WORKER, run  # noqa: E402
 from tools.read_library import STOPS, _outside, slow, stopped  # noqa: E402
 
 # Results that the next video would have too. Going on would only open every video for nothing.
@@ -42,6 +56,8 @@ FOR_ALL = {
     "another_worker": "another run is at work, or was stopped less than 15 minutes ago",
 }
 
+CLOSED = "Stopped: the folder of a subtitle cannot be written to any more; what was heard is kept"
+
 SHOWN = (
     ("observe", "seconds", " for {} seconds of video"),
     ("speech", "words", ", {} words"),
@@ -51,54 +67,197 @@ SHOWN = (
 )
 
 
-def _place(out: str, path: str) -> str:
-    """The folder for the subtitle of this video. It has the whole path, so two libraries never share a file."""
-    return os.path.join(out, os.path.dirname(os.path.abspath(path)).lstrip(os.sep))
+NAMELESS = {  # why a show has no names, by the answer of the lookup
+    "open": "were not answered yet",
+    "no_number": "have no public number",
+    "unknown": "are not known there",
+    "two_answers": "have more than one entry there",
+    "none": "have no names there",
+}
+OTHERS = 3  # other episodes of a show whose translations tell which of its names are ordinary words too
 
 
-def _made(store: Store, out: str) -> set[str]:
-    """The subtitles that were delivered below this folder and are still there, without what follows the name."""
+def _stem(out: str | None, path: str) -> str:
+    """The place of the subtitle of this video, without its end. If ``out`` is None, it is beside the video. Below
+    ``out`` it has the whole path, so two libraries never share a file."""
+    stem = os.path.splitext(os.path.abspath(path))[0]
+    return stem if out is None else os.path.join(out, stem.lstrip(os.sep))
+
+
+def _made(store: Store) -> set[str]:
+    """The subtitles that were delivered and are still there."""
     rows = store.db.execute("SELECT DISTINCT destination FROM delivery WHERE state = 'verified'")
-    return {d for (d,) in rows if d.startswith(out + os.sep) and os.path.isfile(d)}
+    return {d for (d,) in rows if os.path.isfile(d)}
 
 
-def make(store: Store, recognizer, out: str, limit: int | None, each: int | None, say, top=False) -> bool:
-    """Whether it came to its end. A video that cannot be done does not stop the others."""
-    library.sweep(store)
-    ready = [f for f in library.files(store) if (f.state, f.reason) == ("ready", "no_captions")]
-    there = _made(store, out)
+def _taken(store: Store, stem: str) -> bool:
+    """Whether a file that is not from here has the name that the subtitle would get. One of ours that was renamed with
+    its video is not such a file."""
+    place = stem + ".eng.ass"  # the name of the first dub
+    if not os.path.lexists(place):
+        return False
+    try:
+        digest = publish.digest_file(place)
+    except OSError:
+        return True
+    return not store.db.execute("SELECT 1 FROM delivery WHERE installed_digest = ?", (digest,)).fetchone()
 
-    def has(one):
-        stem = os.path.join(_place(out, one.path), os.path.splitext(os.path.basename(one.path))[0])
-        now = store.db.execute(
+
+def _renamed(store: Store, stem: str, source: int) -> bool:
+    """Whether a subtitle that was made for this very video has its name, but was put there under another one."""
+    try:
+        digest = publish.digest_file(stem + ".eng.ass")
+    except OSError:
+        return False
+    sql = "SELECT DISTINCT destination FROM delivery WHERE state = 'verified' AND installed_digest = ?"
+    old = [exports.published(store, d) for (d,) in store.db.execute(sql, (digest,))]
+    return any(o and o.digest == digest and o.track.source == source for o in old)
+
+
+def _closed(folder: str) -> bool:
+    """A folder that is there, but takes no subtitle. One that is gone is the matter of its videos alone."""
+    return os.path.isdir(folder) and not os.access(folder, os.W_OK | os.X_OK)
+
+
+def _allowed(state) -> Sharing | None:
+    """The permissions for the names of characters, if there is one. They are the switch of the correction too."""
+    if not os.path.isfile(os.path.join(state, "access.db")):  # do not make one only to find nothing in it
+        return None
+    given = Sharing(Access(state), tuple(lookup.SHARES.values()))
+    return given if any(one.allowed for one in given.choices()) else None
+
+
+def _terms(store: Store, show: int | None) -> tuple[glossary.Term, ...]:
+    """The names of this show that a lookup found, with the personal spellings above them."""
+    if show is None:
+        return ()
+    scope = glossary.Scope(series=str(show))
+    return glossary.resolve(lookup.spellings(store, show, scope), glossary.choices(store), scope)
+
+
+def _lines(path: str) -> list[str]:
+    """What the translations inside a video say, which has no captions of its dub. A file that fails says nothing."""
+    try:
+        found = [signs.read(text) for text in captions.english(path).values()]
+    except (Unusable, OSError):
+        return []
+    return [x.text for one in found for x in (*one.lines, *one.others)]
+
+
+def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
+    failed = [service for _, service, answer in lookup.look_up(store, allowed, only=shows) if answer == "failed"]
+    named = {show for show in shows if lookup.names(store, show)}
+    why = collections.Counter(s.answer for s in lookup.states(store) if s.show in shows - named)
+    line = f"{len(named)} of {len(shows)} shows have names to correct with"
+    say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
+    if not allowed.access.permitted(WIKIDATA.id):
+        say("Wikidata is not allowed, and without it no names are looked up, also not at Anime News Network")
+    if failed:
+        say("A service for names does not answer now, so names can be missing in this run")
+
+
+class Maker:
+    """Makes the subtitles of single videos of a library. ``out`` is None for beside the video. With ``allowed``, names
+    are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
+
+    def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
+                 hearing=None, worker=WORKER):  # fmt: skip
+        self.store, self.recognizer, self.out, self.say, self.top = store, recognizer, out, say, top
+        self.allowed, self.hearing, self.said, self.worker = allowed, hearing, {}, worker
+
+    def open(self, each: int | None = None) -> list[library.File]:
+        """The videos without their subtitle, as the library was at its last sweep. ``each`` counts what is there."""
+        self.ready = [f for f in library.files(self.store) if f.state == "ready"]
+        there = _made(self.store)
+        self.done = {f.path for f in self.ready if self._has(f, there)}
+        self.taken = {
+            f.path for f in self.ready if f.path not in self.done and _taken(self.store, _stem(self.out, f.path))
+        }
+        of_show = collections.Counter(f.show for f in self.ready if f.path in self.done)
+        todo = []
+        for one in self.ready:
+            if one.path in self.done | self.taken or (each is not None and of_show[one.show] >= each):
+                continue
+            of_show[one.show] += 1
+            todo.append(one)
+        return todo
+
+    def _has(self, one, there: set[str]) -> bool:
+        stem = _stem(self.out, one.path)
+        now = self.store.db.execute(
             "SELECT source FROM sighting WHERE path = ? AND until IS NULL", (os.fsencode(one.path),)
         ).fetchone()
-        old = [exports.published(store, d) for d in there if d.startswith(stem + ".")]
-        return any(o and now and o.track.source == now["source"] for o in old)  # and not of a file it took the place of
+        if now is None:
+            return False
+        old = [exports.published(self.store, d) for d in there if d.startswith(stem + ".")]
+        if any(o and o.track.source == now["source"] for o in old):  # and not of a file it took the place of
+            return True
+        return _renamed(self.store, stem, now["source"])
 
-    done = {f.path for f in ready if has(f)}
-    of_show = collections.Counter(f.show for f in ready if f.path in done)
-    todo = []
-    for one in ready:
-        if one.path in done or (each is not None and of_show[one.show] >= each):
-            continue
-        of_show[one.show] += 1
-        todo.append(one)
-    todo = todo[:limit]
-    say(f"{len(ready)} videos are ready, {len(done)} have their subtitle, {len(todo)} are made now")
-    for n, one in enumerate(todo, 1):
+    def look_up(self, todo) -> None:
+        """Asks for the names of these videos' shows, if that is allowed and due."""
+        shows = {f.show for f in todo} - {None}
+        if self.allowed and shows:
+            _look_up(self.store, self.allowed, shows, self.say)
+
+    def _others(self, one) -> list[str]:
+        """What the translations of other episodes say. Each file is read once, because it is read to its end."""
+        beside = [
+            f.path for f in self.ready if f.show == one.show and f.path != one.path and f.reason == "no_captions"
+        ][:OTHERS]
+        out = []
+        for path in beside:
+            with contextlib.suppress(OSError):  # one that is gone says nothing
+                now = os.stat(path)
+                file = now.st_size, now.st_mtime_ns  # it can be replaced while run_library.py goes on
+                if self.said.get(path, (None,))[0] != file:
+                    self.said[path] = file, _lines(path)
+                out += self.said[path][1]
+        return out
+
+    def make(self, n: int, one: library.File) -> str | None:
+        """Gives "done", the reason why there is no subtitle, or None if its folder takes none."""
         started, found = time.monotonic(), {}
-        place = _place(out, one.path)
-        os.makedirs(place, exist_ok=True)
-        result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place,
-                     signs_too=top)  # fmt: skip
+        place = None
+        if self.out is not None:
+            place = os.path.dirname(_stem(self.out, one.path))
+            os.makedirs(place, exist_ok=True)
+        folder = place or os.path.dirname(one.path)
+        if _closed(folder):
+            self.say(CLOSED)
+            return None
+        terms = _terms(self.store, one.show) if self.allowed else ()
+        result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
+                     into=place, signs_too=self.top, anyway=one.reason == "chosen",
+                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker)  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):
                 line += words.format(found[step][key])
-        say(line)
+        if "names" in found and "repair" in found:
+            line += f", {found['names']['chosen']} names given, {found['repair']['replaced']} words corrected"
+        self.say(line)
         if result in FOR_ALL:
-            say(f"Stopped: {FOR_ALL[result]}")
+            self.say(f"Stopped: {FOR_ALL[result]}")
+        elif result != "done" and _closed(folder):
+            self.say(CLOSED)
+            return None
+        return result
+
+
+def make(maker: Maker, limit: int | None, each: int | None) -> bool:
+    """Whether it came to its end. A video that cannot be done does not stop the others."""
+    library.sweep(maker.store)
+    todo = maker.open(each)[:limit]
+    maker.say(f"{len(maker.ready)} videos are ready, {len(maker.done)} have their subtitle, {len(todo)} are made now")
+    if maker.taken:
+        maker.say(f"{len(maker.taken)} are left out, because another file has the name of the subtitle")
+    if maker.out is None and not all(os.access(os.path.dirname(f.path), os.W_OK | os.X_OK) for f in todo):
+        raise StoreError("a folder of these videos cannot be written to; nothing was heard or changed")
+    maker.look_up(todo)
+    for n, one in enumerate(todo, 1):
+        result = maker.make(n, one)
+        if result is None or result in FOR_ALL:
             return False
     return True
 
@@ -106,12 +265,15 @@ def make(store: Store, recognizer, out: str, limit: int | None, each: int | None
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("state", help="the state folder of read_library.py")
-    parser.add_argument("out", help="the folder for the subtitles, outside every library folder")
+    parser.add_argument("out", nargs="?", help="the folder for the subtitles, outside every library folder")
+    parser.add_argument("--beside", action="store_true", help="put each next to its video, in place of such a folder")
     parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
     parser.add_argument("--limit", type=int, metavar="N", help="at most N videos in this run")
     parser.add_argument("--each", type=int, metavar="N", help="at most N videos of each show, with earlier runs")
     parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
     args = parser.parse_args(argv)
+    if bool(args.out) == args.beside:
+        parser.error("name a folder for the subtitles, or --beside, and not both")
     for name in ("limit", "each"):
         if getattr(args, name) is not None and getattr(args, name) < 1:
             parser.error(f"--{name} is at least 1")
@@ -124,13 +286,17 @@ def main(argv=None) -> int:
         if not os.path.isfile(os.path.join(args.state, "state.db")):
             raise StoreError("there is no library in this state folder; read_library.py makes one")
         _outside(args.state, [])
-        out = os.path.realpath(args.out)
-        _outside(args.state, [], out)
-        recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
+        out = None if args.beside else os.path.realpath(args.out)
+        if out:
+            _outside(args.state, [], out)
+        ears = remote.chosen(args.state, lambda **how: Whisper(args.model, **how))
+        recognizer = ears()
         slow(recognizer)
         recognizer.request()  # a model that is not there is said now
         with Store(args.state) as store:
-            whole = make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True), args.signs)
+            maker = Maker(store, recognizer, out, lambda t: print(t, flush=True), args.signs, _allowed(args.state),
+                          lambda names: ears(names=names))  # fmt: skip
+            whole = make(maker, args.limit, args.each)
             return 0 if whole else 1
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)

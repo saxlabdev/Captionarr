@@ -2,6 +2,7 @@
 	import type { Job } from '../lib/api';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
+	import Work from './Work.svelte';
 	import { action, ago, episode, finished, reason, show, type Mark as Shape } from '../lib/words';
 
 	let now = $state(Date.now() / 1000);
@@ -19,9 +20,12 @@
 	const waiting = $derived(all.filter((j) => j.state === 'queued' || j.state === 'paused'));
 	const done = $derived(all.filter((j) => j.state === 'done' && j.action !== 'speech').slice(0, 6));
 	const doubtful = $derived(new Set(live.places.map((p) => p.item)).size);
+	const asked = $derived(live.questions?.open ?? 0);
 	const headline = $derived(
 		live.held.length
 			? `${live.held.length} ${live.held.length === 1 ? 'episode needs' : 'episodes need'} you`
+			: asked
+				? `${asked} ${asked === 1 ? 'question' : 'questions'} for you`
 			: working.length
 				? `Working on ${working.length} ${working.length === 1 ? 'episode' : 'episodes'}`
 				: 'Nothing needs you'
@@ -55,7 +59,12 @@
 		{:else}
 			No finished episode has words to check.
 		{/if}
+		{#if asked}
+			Captionarr has <a href="/questions">{asked} {asked === 1 ? 'question' : 'questions'} about your videos</a>.
+		{/if}
 	</p>
+
+	<Work />
 
 	{#if live.held.length}
 		<section aria-labelledby="held">

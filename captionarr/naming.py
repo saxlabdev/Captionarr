@@ -43,6 +43,12 @@ EXTRA_NAME = re.compile(
 )
 
 
+# What a person types for one episode. Unlike a name it has to be this and nothing else.
+PLACE = re.compile(
+    r"(?:s(\d{1,4}) ?)?(?:e(\d{1,4})(?:-e?(\d{1,4}))?|(ova|oad|ona|special|sp) ?(\d{1,3}))", re.IGNORECASE | re.ASCII
+)
+
+
 @dataclass(frozen=True)
 class Name:
     """``season`` is None for a film and for numbering without seasons, and 0 for specials."""
@@ -131,6 +137,31 @@ def read(parts) -> Name | None:
     if season is None and year is not None and _is_film(stem, title):
         return Name(title, year, None, "Film", ids)
     return None
+
+
+def place(text: str) -> tuple[int | None, str] | None:
+    """The season and episode of "S01E05", "S01E05-E06", "E12", "OVA 1" or "film", as :func:`read` has them."""
+    if text.strip().casefold() == "film":
+        return None, "Film"
+    found = PLACE.fullmatch(" ".join(text.split()))
+    if not found:
+        return None
+    season, first, last, kind, extra = found.groups()
+    if kind:
+        return int(season or 0), f"{kind.upper().replace('OAD', 'OVA')} {int(extra)}"
+    if last and int(last) < int(first):
+        return None
+    return None if season is None else int(season), _span([first, last or first])
+
+
+def title(text: str) -> tuple[str, int | None] | None:
+    """A title that a person types, and the year if it ends with one in brackets."""
+    text = " ".join(text.split())
+    found = re.fullmatch(rf"(.*?) ?{YEAR.pattern}", text)
+    text, year = (found[1], int(found[2])) if found else (text, None)
+    if not text.isprintable() or not any(c.isalnum() for c in text) or len(text) > 200:
+        return None
+    return text, year
 
 
 def _is_film(stem: str, title: str) -> bool:

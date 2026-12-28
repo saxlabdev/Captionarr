@@ -53,16 +53,16 @@ class Held(Exception):
 class Job:
     """A claim for one step. It fails with the step, so that the same can be asked again."""
 
-    def __init__(self, store, item, recording, action, revision):
+    def __init__(self, store, item, recording, action, revision, worker=WORKER):
         self.store = store
         self.id = jobs.enqueue(store, item=item, recording=recording, action=action, desired_revision=revision)["id"]
-        claimed = jobs.claim(store, worker=WORKER, lease=LEASE)
+        claimed = jobs.claim(store, worker=worker, lease=LEASE)
         while claimed and claimed["id"] != self.id:  # left by a run that was killed before it could claim it
-            jobs.fail(store, job_id=claimed["id"], worker=WORKER, attempt=claimed["attempt"], reason="left_over")
-            claimed = jobs.claim(store, worker=WORKER, lease=LEASE)
+            jobs.fail(store, job_id=claimed["id"], worker=worker, attempt=claimed["attempt"], reason="left_over")
+            claimed = jobs.claim(store, worker=worker, lease=LEASE)
         if not claimed:
             raise Held("another_worker")
-        self.claim = {"worker": WORKER, "attempt": claimed["attempt"]}
+        self.claim = {"worker": worker, "attempt": claimed["attempt"]}
 
     def renew(self):
         jobs.renew(self.store, job_id=self.id, lease=LEASE, **self.claim)
@@ -85,7 +85,8 @@ class Episode:
     """What is known about the video at one path while its outputs are made."""
 
     def __init__(self, store, video, recognizer, trace, layout, signs_too=False, named=None, terms=(), hearing=None,
-                 others=()):  # fmt: skip
+                 others=(), anyway=False, worker=WORKER):  # fmt: skip
+        self.anyway, self.worker = anyway, worker
         self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
         self.trace, self.signs_too, self.top = trace, signs_too, None
         self.terms, self.hearing, self.others = terms, hearing, others
@@ -97,7 +98,7 @@ class Episode:
         trace("observe", source=self.source, audio=len(self.seen.audio), seconds=round(self.duration))
 
     def job(self, position, action, revision):
-        return Job(self.store, self.item, self.store.recordings(self.source)[position], action, revision)
+        return Job(self.store, self.item, self.store.recordings(self.source)[position], action, revision, self.worker)
 
     def hear(self, position, spans=None, named=False):
         """The speech. What the store has of it is not heard again. ``named`` is the second hearing."""
@@ -116,25 +117,26 @@ class Episode:
             heard = recognition.words_of(self.store, self.hear(position, spans))
         found = captions.judge(heard, tracks, spans)
         self.trace("captions", verdicts=[v.result for v in found.verdicts], result=found.action, reason=found.reason)
-        if found.action != "process":
+        if found.action != "process" and not self.anyway:
             raise Held(found.reason)
-        if self.signs_too:
-            self.signs(found.verdicts)
-        if self.terms:
-            self.names(found.verdicts)
+        if self.signs_too or self.terms:
+            tracks = captions.translated(self.video, found.verdicts)  # once, because it reads the whole file
+            if self.signs_too:
+                self.signs(tracks)
+            if self.terms:
+                self.names(tracks)
 
-    def names(self, verdicts):
+    def names(self, tracks):
         """Chooses the names for the second hearing by the translations. Without any there is no second hearing."""
-        read = [signs.read(t, self.seen.picture.start) for t in captions.translated(self.video, verdicts).values()]
+        read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
         self.named = self.hearing([n.text for n in found.names]) if found.names else None
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
         self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
                    sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
 
-    def signs(self, verdicts):
+    def signs(self, tracks):
         """Keeps the signs and lyrics of the translated track that has the most. Without any the file is as it was."""
-        tracks = captions.translated(self.video, verdicts)
         stream, found = signs.choose(tracks, self.seen.picture.start) or (None, signs.Found((), {}))
         self.top = signs.keep(self.store, self.source, stream, found) if found.lines else None
         kinds = Counter(line.kind for line in found.lines)
@@ -297,7 +299,7 @@ def playback(video, subtitle, trace) -> None:
 
 
 def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, named=None,
-        terms=(), hearing=None, others=(), into=None) -> str:  # fmt: skip
+        terms=(), hearing=None, others=(), into=None, anyway=False, worker=WORKER) -> str:  # fmt: skip
     """Makes the subtitles of one video, beside it or in the folder ``into``, and answers "done" or the reason why something is not there.
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
@@ -307,13 +309,16 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     this episode, and ``hearing`` makes such a recogniser from the names of them that a translation has. Their known
     mishearings are left open for review.
     ``others`` are the lines of the translations of the show's other episodes.
+    ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
+    ``worker`` is the name under which the work is claimed.
     ``videos`` is a folder for a second copy of the video with the subtitle inside. A failure leaves what was published
     before. Whether that still belongs to this video is in the trace and in the store, and never assumed."""
     video, result = os.path.abspath(video), "done"
     jobs.recover(store)
     publish.recover(store)
     try:
-        episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others)
+        episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others,
+                          anyway, worker)  # fmt: skip
         found = sound.settle(store, episode.source, video, episode.seen)
         trace("select", kinds=[s.kind for s in found.streams], outputs=len(found.outputs), question=found.question)
         if found.question:

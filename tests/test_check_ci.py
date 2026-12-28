@@ -100,6 +100,40 @@ class CheckCommand(unittest.TestCase):
         )
         self.check(False, "2 run, 1 skipped")
 
+    def test_files_run_at_the_same_time(self):
+        self.put("tests/__init__.py", "")
+        for mine, other in (("a", "b"), ("b", "a")):
+            self.put(
+                f"tests/test_{mine}.py",
+                "import time, unittest\nfrom pathlib import Path\n"
+                "class Waiting(unittest.TestCase):\n    def test_one(self):\n"
+                f"        here = Path({str(self.root.parent)!r})\n"
+                f"        (here / {mine!r}).touch()\n"
+                "        end = time.monotonic() + 4\n"
+                f"        while not (here / {other!r}).exists():\n"
+                "            self.assertLess(time.monotonic(), end, 'the other file never started')\n"
+                "            time.sleep(0.01)\n",
+            )
+        self.check(True, "2 run, 0 skipped")
+
+    def test_a_process_that_ends_early_blocks(self):
+        self.suite("__import__('os')._exit(0)")
+        self.check(False, "ended without a result: tests.test_demo")
+
+    def test_fewer_tests_than_were_found_block(self):
+        self.put("tests/__init__.py", "")
+        self.put(
+            "tests/test_demo.py",
+            "import unittest\nfrom pathlib import Path\n"
+            f"seen = Path({str(self.root.parent / 'seen')!r})\n"
+            "class Example(unittest.TestCase):\n"
+            "    def test_one(self): pass\n"
+            "    if not seen.exists():\n"
+            "        def test_two(self): pass\n"
+            "seen.touch()\n",
+        )
+        self.check(False, "2 tests found, 1 run")
+
     def test_zero_discovery_and_missing_modules(self):
         self.put("tests/__init__.py", "")
         self.check(False, "no tests discovered")

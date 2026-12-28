@@ -8,13 +8,14 @@ your media. The aim is to let you approve a name once, watch a season and correc
 reprocessing the whole show.
 
 **Status · first pre-release `v0.1.0-pre.1`.** The normal and web images can be pulled from
-`ghcr.io/saxlabdev/captionarr` once the image package is public; until then build locally. There is no
-`latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md).
+`ghcr.io/saxlabdev/captionarr` once the image package is public, which waits for a corrected `v0.1.0-pre.2`; until then
+build locally. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
 
-**What it cannot do yet:** nothing works through a library by itself — `read_library.py` reads and reports, and
-subtitles are made by command (`make_subtitles.py`) for the videos that are ready; there is no editor; and it has
-not passed the quality checks needed for a release. This repository still defines the 1.0 scope, development rules
-and acceptance tests.
+**What it does now:** the container works through your library once you said so on the dashboard, after one sample.
+
+**What it cannot do yet:** you name your library folders with a command. Subtitles go into a folder of their own or, if you ask for it, beside
+the videos; there is no editor; and it has not passed the quality checks needed
+for a release. This repository also defines the 1.0 scope, development rules and acceptance tests.
 
 ## What the first working version must prove
 

@@ -1,8 +1,25 @@
 # Roadmap to Captionarr 1.0
 
-**Planning baseline · 23 December 2026.** The week ranges below are initial estimates from engineering kickoff, assuming parallel work after the shared contracts stabilize. No release date is promised. Re-estimate at each demo using completed work, review lead time, unresolved risks and test capacity. Keep the next two milestones detailed. Change priorities through the documented decision process.
+**Planning baseline · 23 December 2026.** The week ranges below are the first estimates, made before any work. M0 to M2 were closed after two days in place of nine weeks, so the ranges say nothing about when the rest is done, and nobody has made better ones. No release date is promised. Re-estimate at each demo using completed work, review lead time, unresolved risks and test capacity. Keep the next two milestones detailed. Change priorities through the documented decision process.
 
-**First actions.** Begin C00 and C01 together. Agree on scoring and generate disposable inputs. C05 can begin when the fixture matrix exists. C02 and C03 proceed in parallel after both starting tasks. Require C04 and C06 evidence before implementing persistent state.
+## Where it stands
+
+**28 December 2026.** The state of a single task is on GitHub, in the checklist of its milestone: [M3](https://github.com/saxlabdev/captionarr/issues/12), [M4](https://github.com/saxlabdev/captionarr/issues/13), [M5](https://github.com/saxlabdev/captionarr/issues/14), [M6](https://github.com/saxlabdev/captionarr/issues/15) and [M7](https://github.com/saxlabdev/captionarr/issues/16).
+
+| Milestone | State |
+| --- | --- |
+| M0, M1, M2 | Closed |
+| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names. Built and off: signs and lyrics at the top. AI repair (C38) is not begun |
+| M4 | Install, login, reading pages, library and hearing on another computer are built. The container makes one sample and then goes on by itself, once a person said so on the dashboard (C44). Missing: naming the folders on a page and most of C45 and C46 |
+| M5, M6, M7 | Not begun |
+
+**Order from here.** The foundation is ahead of what a viewer sees, so words and names come first:
+
+1. Test name correction on unused shows, before 1.0. It needs two, and [passed on used ones](benchmarks/2026-12-28-names-eleven-shows.md).
+2. Test AI repair with a free local model (C38).
+3. Then go on with C44, C45 and C60, so that a library works without commands.
+
+**Needed for the exit test of M3, and nobody has them yet:** a [word score by ear](QUALITY.md), and shows with dub captions that nobody has looked at. A [count on 24 December](https://github.com/saxlabdev/captionarr/issues/12) found none that were labelled.
 
 ## Delivery order
 
@@ -25,7 +42,7 @@ Each ID is a stable planning identifier. Search GitHub issues for it once the re
 
 The lead is a suggestion. Whoever takes a task says so in its issue.
 
-**No paid calls before their safeguards.** Provider calls stay mocked until consent (C42) and spending limits (C61) are in place, unless the owner approves a named test and budget first. This includes repair in C22 and the comparisons in C32 and C33.
+**No paid calls before their safeguards.** Provider calls stay mocked until consent (C42) and spending limits (C61) are in place, unless the owner approves a named test and budget first. This includes repair in C22 and C38 and the comparisons in C32 and C33.
 
 ### M0 · Evidence and boundaries
 
@@ -86,6 +103,13 @@ C04 compares against the predecessor's frozen `main` at `68154488`, which has th
 | C35 | Optimize display rhythm and test scene boundaries | C26 | Claude Code |
 | C36 | Show signs and lyrics as plain text at the top without covering dialogue | C33, C35 | Claude Code |
 | C37 | Keep useful sign position and basic styling | C36 | Claude Code |
+| C38 | Test AI repair of doubtful words, with a free local model first | C22, C31 | Claude Code |
+
+**C38.** The [quality targets](QUALITY.md) apply to the setup with AI repair, and Captionarr has none. The [repair step](ARCHITECTURE.md#how-a-doubtful-place-is-settled) can already ask a chooser, but only fixed rules answer it. In the [first build](benchmarks/2026-12-24-first-build.md) DubTitlerr went from 7.31% to 6.10% word error between its stored words in our layout and its finished subtitles, which had a repair model. The layout differed too, so this is a lead and no proof.
+
+- A model chooses between given candidates or keeps what was heard. It never writes text of its own, and a translation is no candidate.
+- Register the rule before the run. Report fixed and broken words, names, time and memory for each show. Off by default.
+- A paid model needs the owner's yes to a named test and budget first.
 
 ### M4 · Installation and library
 
@@ -138,7 +162,7 @@ C04 compares against the predecessor's frozen `main` at `68154488`, which has th
 | --- | --- | --- | --- |
 | C70 | Exercise supported installations and model upgrades | C36, C44, C46, C47, C61 | Hermes |
 | C71 | Test backups, quotas and publication failures end to end | C54, C55, C46, C61 | Hermes |
-| C72 | Run the registered blind and unseen comparisons | C36, C54, C65 | Claude Code |
+| C72 | Run the registered blind and unseen comparisons | C36, C38, C54, C65 | Claude Code |
 | C73 | Validate accessibility, privacy and integration boundaries | C55, C56, C62, C63, C64, C66 | Codex |
 | C74 | Rehearse a reversible pilot on copied material | C70, C71, C72, C73 | Hermes |
 | C75 | Preview selective upgrades and test rollback | C70, C71, C73 | Codex |

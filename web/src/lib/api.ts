@@ -77,6 +77,79 @@ export interface Door {
 	key: string | null;
 }
 
+export interface Known {
+	show: number;
+	title: string;
+	year: number | null;
+}
+
+export interface Show {
+	show: number;
+	title: string;
+	year: number | null;
+	open: Record<string, number>;
+	official: number;
+	yes: 'belongs' | 'on' | null;
+	answer: 'belongs' | 'on' | 'off' | null;
+	own: number;
+}
+
+export interface Video {
+	number: number;
+	name: string;
+	state: string;
+	reason: string;
+	answer: 'is' | 'off' | null;
+	title: string | null;
+	year: number | null;
+	season: number | null;
+	episode: string | null;
+}
+
+export interface Questions {
+	open: number;
+	more: boolean;
+	shows: Show[];
+	videos: Video[];
+	known: Known[];
+}
+
+export interface Episode {
+	item: number | null;
+	season: number | null;
+	episode: string;
+	reasons: string[];
+	ready: boolean;
+	official: boolean;
+	yes: 'belongs' | 'on' | null;
+	answer: 'belongs' | 'on' | 'off' | null;
+}
+
+export interface Episodes {
+	show: number;
+	episodes: Episode[];
+}
+
+export interface Sample {
+	title: string;
+	season: number | null;
+	episode: string | null;
+}
+
+export interface Work {
+	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'model' | 'another_run' | 'trouble' | null;
+	order: number;
+	answer: 'sample' | 'all' | 'stop' | null;
+	end: 'done' | 'nothing_ready' | 'failed' | null;
+	sample: Sample | null;
+	videos: number;
+	unread: number;
+	ready: number;
+	/** At most, for all that is left. Null while it is not known how long one takes. */
+	hours: number | null;
+	made: number;
+}
+
 export interface Choice {
 	id: string;
 	recipient: string;

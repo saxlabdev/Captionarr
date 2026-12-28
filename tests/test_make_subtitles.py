@@ -1,6 +1,7 @@
 """C44, a first part: the command that makes the subtitles of a few videos of a library. Everything is made up."""
 
 import contextlib
+import functools
 import io
 import os
 import pathlib
@@ -9,15 +10,16 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import library, remote
+from captionarr import access, captions, glossary, library, lookup, online, remote, sharing
 from captionarr.store import Store
 from tests import test_demonstrate_episode as made
+from tests import test_lookup as answers
 from tools import make_subtitles as tool
 
 ONE, TWO = "The Lanterns of Sable Harbor", "Vacant Meridian"
 
 
-class Making(unittest.TestCase):
+class Case(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         folder = tempfile.TemporaryDirectory()
@@ -51,7 +53,7 @@ class Making(unittest.TestCase):
     def run_tool(self, *more, out=None):
         said, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(tool, "Whisper", lambda _: self.listener), mock.patch.object(library, "SETTLED", 0.0),
+            mock.patch.object(tool, "Whisper", self.recogniser), mock.patch.object(library, "SETTLED", 0.0),
             contextlib.redirect_stdout(said), contextlib.redirect_stderr(err),
         ):  # fmt: skip
             code = tool.main([str(self.state), str(out or self.out), "--model", "made up", *map(str, more)])
@@ -59,11 +61,17 @@ class Making(unittest.TestCase):
             self.assertNotIn(private, said.getvalue() + err.getvalue())
         return code, said.getvalue().splitlines(), err.getvalue()
 
+    def recogniser(self, _, names=()):
+        self.assertEqual(names, ())
+        return self.listener
+
     def subtitles(self):
         """The videos that have one now."""
         found = sorted(p for p in self.out.rglob("*") if p.is_file())
         return [pathlib.Path("/", str(p.relative_to(self.out)).removesuffix(".eng.ass") + ".mkv") for p in found]
 
+
+class Making(Case):
     def test_one_of_each_show_and_then_the_rest(self):
         before = [(p, p.stat().st_mtime_ns) for p in sorted(self.anime.rglob("*"))]
         code, said, _ = self.run_tool("--each", 1)
@@ -153,6 +161,22 @@ class Making(unittest.TestCase):
                          [x for x in plain.splitlines() if x.startswith("Dialogue:")])  # fmt: skip
         self.assertEqual(next(self.out.rglob("*.ass")).read_text("utf-8"), plain)
 
+    def test_a_show_that_was_doubtful_is_made_after_an_answer(self):
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            library.read_again(store, "official_captions")
+            (found,) = library.look_all(store, lambda *_: None)
+            self.assertEqual((found.state, found.reason), ("asks", "captions_doubtful"))
+            self.assertEqual(self.run_tool("--each", 9)[1][0].split(",")[0], "3 videos are ready")
+            library.choose(store, "on", "owner", show=found.show)
+        with mock.patch.object(tool, "run", return_value="done") as run:  # the others are still checked for captions
+            self.run_tool(out=self.top / "elsewhere")
+        chosen = [str(call.args[1]) for call in run.call_args_list if call.kwargs["anyway"]]
+        self.assertEqual((run.call_count, chosen), (4, [str(self.videos[3])]))
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, said[0]), (0, "4 videos are ready, 3 have their subtitle, 1 are made now"))
+        self.assertRegex(said[1], "^1: done, ")
+        self.assertEqual(self.subtitles(), sorted(self.videos))
+
     def test_a_video_that_is_gone_is_left_out(self):
         self.videos[0].unlink()
         self.assertEqual(self.run_tool("--limit", 1)[1][0], "2 videos are ready, 0 have their subtitle, 1 are made now")
@@ -169,6 +193,167 @@ class Making(unittest.TestCase):
         for wrong in ("--limit", "--each"):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 tool.main(["a", "b", "--model", "c", wrong, "0"])
+
+
+class Correcting(Case):
+    """C31: the names of a show, from the lookup to the subtitle. No test leaves the computer."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        for name, picture, line in (
+            ("translated", "green", "Orrin-san, wait!"), ("translated too", "gray", "Orrin-san, wait!"),
+            ("ordinary", "purple", "We orrin all day."),
+        ):  # fmt: skip
+            text = made.styled(("Default", 5, 6, line))
+            made.episode(cls.made / f"{name}.mkv", text=text, picture=picture)
+
+    def setUp(self):
+        super().setUp()
+        self.token, self.asked, self.given, self.away, self.named = None, [], [], False, made.Named()
+        self.show = "Sable Harbor [tvdbid-100]"
+        self.put(self.show, 1, "translated")
+        self.look()
+
+    def look(self):
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            words = [made.Word(" " + w, a, b, 0.9) for a, b, w in made.DUB]
+            library.sweep(store)
+            list(library.look_all(store, lambda *_: words))
+
+    def allow(self, yes=True, shares=(sharing.WIKIDATA, sharing.ANN)):
+        with mock.patch.object(access, "COST", (2**4, 8, 1)):
+            door = access.Access(self.state)
+            self.token = self.token or door.set_up(door.invite(), "a made-up password")
+            for share in shares:
+                sharing.Sharing(door).choose(self.token, share.id, yes)
+
+    def recogniser(self, _, names=()):
+        if not names:
+            return self.listener
+        self.given.append(list(names))
+        return self.named
+
+    def answer(self, permissions, share, path, query, accept):
+        with permissions.sending(share):
+            self.asked.append(share.recipient)
+            if self.away:
+                raise online.Unanswered("made up")
+            if share == sharing.ANN:
+                return answers.ann(answers.cast("11", ("EN", "Orrin Vale"), ("EN", "Quillon")))
+            return answers.items(("Q7", "11")) if "P1985" in query["query"] else answers.table({"l": "Vess"})
+
+    def run_tool(self, *more, out=None):
+        ask = functools.partial(lookup.look_up, get=self.answer, sleep=lambda _: None)
+        with mock.patch.object(lookup, "look_up", ask), mock.patch.object(lookup, "PACE", 0.0):
+            return super().run_tool(*more, out=out)
+
+    def texts(self):
+        return [p.read_text("utf-8") for p in sorted(self.out.rglob("*.ass")) if self.show in str(p)]
+
+    def test_an_allowed_lookup_corrects_a_name(self):
+        self.allow()
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with, 2 have no public number"))
+        ends = [line.endswith(", 1 names given, 1 words corrected") for line in said]
+        self.assertEqual((sum(ends), sum("names given" in line for line in said)), (1, 1))
+        self.assertEqual((self.given, self.named.heard, self.listener.heard), ([["Orrin"]], 1, 5))
+        # The first one listens once more than there are videos, to compare the translation with the dub.
+        (text,) = self.texts()
+        self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (1, len(made.DUB) - 1))
+        self.assertNotIn("Orrin", "".join(said))
+
+    def test_a_name_that_another_episode_has_as_a_word_is_not_sent(self):
+        self.allow()
+        self.put(self.show, 2, "ordinary")
+        self.look()
+        with mock.patch.object(tool, "_lines", wraps=tool._lines) as read:
+            self.assertEqual(self.run_tool()[0], 0)
+        self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0, 0]))
+        self.assertEqual(read.call_count, 2)  # each file once, and those of shows without names never
+
+    def test_another_episode_that_cannot_be_read_changes_nothing(self):
+        self.allow()
+        self.put(self.show, 2, "ordinary")
+        self.look()
+        with mock.patch.object(captions, "english", side_effect=captions.Unusable("unreadable", "made up")):
+            self.assertEqual(self.run_tool("--limit", 4)[0], 0)
+        self.assertEqual(self.given[0], ["Orrin"])
+
+    def test_without_a_permission_nothing_is_asked_or_heard_again(self):
+        for name, there in (("no administrator", False), ("nothing allowed", True)):
+            with self.subTest(name):
+                self.out = self.top / name
+                if there:
+                    self.allow(yes=False)
+                code, said, _ = self.run_tool()
+                self.assertEqual((code, len(said), self.asked, self.given), (0, 5, [], []))
+                self.assertEqual((self.state / "access.db").exists(), there)
+                self.assertEqual([t.count("Orrin") for t in self.texts()], [0])
+
+    def test_only_the_second_service_allowed_finds_nothing_and_says_why(self):
+        self.allow(shares=(sharing.ANN,))
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, self.asked, self.given), (0, [], []))
+        self.assertIn("Wikidata is not allowed", said[2])
+
+    def test_a_permission_that_is_taken_back_ends_the_correction_too(self):
+        self.allow()
+        self.run_tool()
+        self.allow(yes=False)
+        self.put(self.show, 2, "translated too")
+        self.look()
+        asked = len(self.asked)
+        self.assertEqual(self.run_tool()[1][0], "5 videos are ready, 4 have their subtitle, 1 are made now")
+        self.assertEqual((len(self.asked), len(self.given)), (asked, 1))
+        self.assertEqual([t.count("Orrin") for t in self.texts()], [1, 0])
+
+    def test_only_the_shows_of_this_run_are_asked_for(self):
+        self.allow()
+        self.put("Another Harbor [tvdbid-200]", 1, "translated too")
+        self.look()
+        self.run_tool("--limit", 1)
+        with Store(self.state) as store:
+            rows = store.db.execute("SELECT DISTINCT show FROM asked").fetchall()
+            made_now = [f.show for f in library.files(store) if "Another" in f.path]
+        self.assertEqual([r["show"] for r in rows], made_now)
+
+    def test_every_reason_of_the_lookup_has_words(self):
+        for answer, words in tool.NAMELESS.items():
+            said, states = [], [lookup.State(1, answer), lookup.State(2, "found"), lookup.State(3, "unknown")]
+            with (
+                mock.patch.object(lookup, "look_up", return_value=[]),
+                mock.patch.object(lookup, "states", return_value=states),
+                mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
+            ):
+                tool._look_up(None, mock.MagicMock(), {1, 2}, said.append)
+            self.assertEqual(said, [f"1 of 2 shows have names to correct with, 1 {words}"])
+
+    def test_a_service_that_does_not_answer_stops_no_subtitle(self):
+        self.allow()
+        self.away = True
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, said[1]), (0, f"0 of 3 shows have names to correct with, 1 {tool.NAMELESS['open']}, 2 have no public number"))
+        self.assertIn("does not answer now", said[2])
+        self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0]))
+
+    def test_a_second_hearing_that_fails_leaves_no_subtitle_and_is_repeated(self):
+        self.allow()
+        self.named = made.Named(broken=True)
+        self.assertEqual((self.run_tool()[0], self.texts()), (0, []))
+        self.named, heard = made.Named(), self.listener.heard
+        self.assertEqual(self.run_tool()[0], 0)
+        self.assertEqual((self.listener.heard, [t.count("Orrin") for t in self.texts()]), (heard, [1]))
+
+    def test_a_personal_spelling_stands_above_the_lookup(self):
+        with Store(self.state) as store:
+            show = next(f.show for f in library.files(store) if self.show in f.path)
+            here = glossary.Scope(series=str(show))
+            glossary.choose(store, glossary.Choice("Orryn", here, name="Orrin Vale"))
+            store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', ?, 1)",
+                             (show, "Orrin Vale"))  # fmt: skip
+            found = {t.text: t.source for t in tool._terms(store, show)}
+        self.assertEqual((found, tool._terms(store, None)), ({"Orryn": "personal"}, ()))
 
 
 if __name__ == "__main__":

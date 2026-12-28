@@ -7,6 +7,9 @@ pieces of 30 seconds are heard to compare it with. Nothing in the folders change
 anywhere but to your own speech service, if CAPTIONARR_SPEECH names one. What
 was found is kept in the state folder, so the next run goes on where this one stopped, and needs no folders.
 
+``--only-add`` adds the folders and counts their videos, and reads none. run_library.py does that then, once it is told
+to. This needs no model.
+
 ``--each 1`` reads one video of every show, to see what a library holds. It says nothing certain about the others.
 
 A video is read only once, until its file changes. ``--again unreadable`` reads those with this result once more, for
@@ -37,6 +40,10 @@ from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.preview_library import _place, _write  # noqa: E402
 
 
+class NoFolder(StoreError):
+    """Nothing was named yet."""
+
+
 def _add(store: Store, folders) -> None:
     """Adds those that are new. One that is there already has to be of the same kind."""
     known = dict(_folders(store.db))
@@ -64,7 +71,7 @@ def _outside(state: str, folders, out: str | None = None) -> None:
             with contextlib.suppress(sqlite3.OperationalError):  # an older version, which knows no folders
                 folders = folders + _folders(db)
     if not folders:
-        raise StoreError("there is no library folder yet; name one with --anime or --mixed")
+        raise NoFolder("there is no library folder yet; name one with --anime or --mixed")
     for folder, _ in folders:
         top = os.path.realpath(folder)
         if os.path.commonpath([top, out or place]) == top:
@@ -119,11 +126,15 @@ def slow(recognizer) -> None:
 STOPS = (Refused, StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error)
 
 
-def stopped(error) -> int:
-    """Says why a run cannot go on, without a path."""
+def why(error) -> str:
+    """Why a run cannot go on, without a path."""
     if isinstance(error, Refused):
-        error = "the speech service has to be allowed first, on the page Access of this library"
-    print(f"Stopped: {error.strerror if isinstance(error, OSError) else error}", file=sys.stderr)
+        return "the speech service has to be allowed first, on the page Access of this library"
+    return str(error.strerror if isinstance(error, OSError) else error)
+
+
+def stopped(error) -> int:
+    print(f"Stopped: {why(error)}", file=sys.stderr)
     return 1
 
 
@@ -133,6 +144,7 @@ def main(argv=None) -> int:
     parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
     parser.add_argument("--anime", action="append", default=[], metavar="FOLDER", help="holds only anime")
     parser.add_argument("--mixed", action="append", default=[], metavar="FOLDER", help="holds other films or shows too")
+    parser.add_argument("--only-add", action="store_true", help="add these folders and read no video")
     parser.add_argument("--limit", type=int, metavar="N", help="stop after N videos")
     parser.add_argument("--each", type=int, metavar="N", help="at most N videos of each show, with earlier runs")
     parser.add_argument("--again", action="append", default=[], metavar="REASON", help="read these results again")
@@ -143,7 +155,7 @@ def main(argv=None) -> int:
     if args.each is not None and args.each < 1:
         parser.error("--each is at least 1")
     try:
-        if remote.address() is None and not args.model:
+        if remote.address() is None and not (args.model or args.only_add):
             parser.error("--model is needed without CAPTIONARR_SPEECH")
     except ValueError as error:
         parser.error(str(error))
@@ -155,6 +167,12 @@ def main(argv=None) -> int:
 
     try:
         _outside(args.state, given)
+        if args.only_add:
+            with Store(args.state) as store:
+                _add(store, given)
+                swept = library.sweep(store)
+            say(f"{swept.videos} videos, {len(swept.away)} library folders away, {swept.closed} folders cannot be read")
+            return 0
         recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
         slow(recognizer)
         try:

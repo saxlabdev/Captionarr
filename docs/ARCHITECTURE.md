@@ -71,7 +71,7 @@ Later records refer to a **recording**, never to a performance number, and ask f
 | `ready` | `no_captions`, `chosen` |
 | `waiting` | `still_copying`, `not_read`, `incomplete_video` |
 | `skipped` | `extra`, `not_anime`, `chosen`, `official_captions`, `no_audio`, `no_english_audio` |
-| `asks` | `which_episode`, `which_show`, `is_it_anime`, `other_episode`, and the questions about the sound and the captions |
+| `asks` | `which_episode`, `which_show`, `is_it_anime`, `other_episode`, `two_videos`, and the questions about the sound and the captions |
 | `held` | `unreadable`, `no_picture`, `too_slow`, and `failed`, which only `look_all` gives and nobody keeps |
 
 An answer is `belongs`, `on` (also with official captions), `off` or `open`, which takes it back. The newest one counts. One for an episode wins over that of its show.
@@ -98,20 +98,94 @@ python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --
 - **`too_slow` is tried once more in every run,** after all others, because a busy drive may have been the reason. Everything else that is held waits until the file changes.
 - **`failed`** is a video that could not be noted. Nothing is kept of it, so the next run tries again, and the others go on.
 - **The state folder** must not lie in a library folder. That is checked against the folders that are named and those it knows. A new state folder inside a library folder that is not named cannot be noticed.
-- The printed lines hold no names. `--names` writes them into a private file. Questions cannot be answered with this command yet.
+- The printed lines hold no names. `--names` writes them into a private file.
 
-[`tools/make_subtitles.py`](../tools/make_subtitles.py) makes the subtitles of a few videos that are `ready` with `no_captions`, by the same steps as the [episode demo](#one-episode-from-import-to-playback-c26):
+[`tools/answer_questions.py`](../tools/answer_questions.py) lists the questions of `library.questions`, one for each show, and takes the answers. It opens no video. **The list names the library, so it is private.**
+
+```sh
+python3 -B tools/answer_questions.py /config/state
+python3 -B tools/answer_questions.py /config/state --make 12 14 --leave 3
+```
+
+- **`--make` gives the answer that says no more than it has to:** `on` if the captions are what is unclear, and `belongs` if the question is whether it is anime. `on` holds for the whole show, so also for its episodes with official captions. The list says so where it knows of some.
+- **`--leave` is `off` and `--undo` is `open`.** All answers of a call are kept, or none.
+- **Not answered here:** which sound to use, and which episode a video with an unclear name is, for which it points to the next two tools, and the same picture under two names.
+- **`--show 12`** lists every episode of show 12 with what is known of it. The numbers for the answers are then those of its episodes, and an answer is for that episode alone. So one episode can get a subtitle although it, or the rest of the show, has official captions. One that was never read has no number yet. `--shows` gives the numbers of all shows.
+
+[`tools/name_videos.py`](../tools/name_videos.py) lists the videos that ask `which_episode` or `which_show`, and takes what a person says they are. It is a command of its own because its numbers are those of videos, not of shows. **This list is private too.**
+
+```sh
+python3 -B tools/name_videos.py /config/state
+python3 -B tools/name_videos.py /config/state --is 41 12 S01E05
+python3 -B tools/name_videos.py /config/state --new 41 "Paper Boats (2019)" film --leave 42
+```
+
+- **An answer is for exactly one file:** its path, size and time of change, by which a sweep knows a file. Another video at that path, or this one at another, gets a new number and asks again. So does a file whose date alone changed.
+- **`--is`** names a known show by its number, **`--new`** gives a title. A title with the same year that is known is that show, as with folders. `--leave` leaves the video out, `--undo` takes an answer back, and the newest counts. All answers of a call are kept, or none.
+- **The answer stands in for the name and for nothing else.** The video is read like any other, and in a mixed folder the show is still asked about.
+- **The picture is still checked.** One that is known as another episode asks `other_episode`. If two different videos are said to be one episode, and one of them only by an answer, the later one asks `two_videos` and is not noted. Two files whose names both say it are two versions, as before.
+- **A wrong answer can be corrected after the video was read.** The episode is free again, unless another file had it before.
+- **Limit:** the right answer after a wrong one can ask `other_episode` if an earlier file had one of the two episodes, or the file moved or got another date in between. Then only `--leave` helps.
+
+[`tools/choose_sound.py`](../tools/choose_sound.py) lists the videos that ask `performance_unknown`, `audio_unclear` or `chosen_dub_missing` with their audio streams, and keeps the choice. **This list is private too.**
+
+```sh
+python3 -B tools/choose_sound.py /config/state
+python3 -B tools/choose_sound.py /config/state --use 41 2
+```
+
+- **One answer is for the videos of a show whose files say the same** about every stream: language, channels, title and marks, in the same order. A video that comes later asks again. Titles are not stored, so the start of each file is read. One that is away or changed is counted and gets no answer.
+- **The choice wins over every class,** also for a stream with the tag of another language. All answers of a call are kept, or none.
+- **The video is read once more after it,** because its captions are judged by its sound. A reading that was under way does not count.
+- **`--answered`** lists the choices and, with `--use`, changes one. A subtitle that is there stays until it is deleted or the file of the video changes. `remove_subtitles.py` deletes all that are beside their videos, not a single one.
+- **A sound that the episode was chosen or worked on for before** gets the verdict `other` against the new one if nothing was known. The planner would otherwise ask for ever whether the old words hold. It costs hearing the new sound, also if both are mixes of one dub.
+- **Limit:** a choice belongs to the episode. Two files of one episode with different sounds cannot both have one, so the other asks `chosen_dub_missing`.
+
+[`tools/make_subtitles.py`](../tools/make_subtitles.py) makes the subtitles of a few videos that are `ready`, with `no_captions` or because of an answer, by the same steps as the [episode demo](#one-episode-from-import-to-playback-c26):
 
 ```sh
 python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /models/large-v3-turbo --each 1 --limit 5
 ```
 
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
+- **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard, and one that closes later stops it at that video. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
-- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder.
+- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
+- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
-- It starts nothing by itself and has no order of its own. Those stay with C44 and C60.
+- It starts nothing by itself and has no order of its own. The next command goes on by itself, and an order stays with C60.
+
+[`tools/run_library.py`](../tools/run_library.py) stays running and does both, one video at a time, as far as a person said so (C44):
+
+```sh
+python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
+python3 -B tools/run_library.py /config/state --answer sample
+```
+
+- **The answers** are in `library_order`, a history like the answers for a show, and the newest counts ([`captionarr/orders.py`](../captionarr/orders.py)). Without one no video is swept, read or heard, and no subtitle written. A migration adds the empty table, so an update starts nothing. A restored backup has the answer of its time, so give `--answer stop` before starting it on one if it should rest.
+- **`sample`** makes one subtitle, of a show with `--show`, and ends. The end is noted in `library_order_end` with the episode, so a restart makes no second one. After three failures it is given up. While videos are away or still being copied it waits.
+- **`all`** goes on, also with videos that come later. **`stop`** is obeyed before the next video, not within one.
+- **A video gets its subtitle as soon as it was read,** before the next one is read.
+- **What fails** is left until the file changes, there is a new answer, or the program starts again. If the speech model itself breaks down, as with a full graphics card, the same video is tried again after a minute with the model loaded anew, three times in all.
+- **Said before anything is heard:** a model that is not there, a speech service that is not allowed or away, and a folder that cannot be written to. It says each once and looks again every minute.
+- **Only one runs for each library.** It holds a lock on the file `worker` in the state folder ([`captionarr/presence.py`](../captionarr/presence.py)), which the system releases when the program ends, also after a crash. The file holds one fixed word, such as `working` or `closed`, for the dashboard.
+- **Ended in the middle of an episode,** also by `docker stop` or a crash, it goes on with it at the next start. It claims work under a name of its own, and the lock proves that no other one of it runs, so those claims need not run out first. The work of another program, such as `make_subtitles.py`, is waited for.
+- **The container runs it** as its command. Without a library it waits for one; `read_library.py --only-add` names the folders and reads nothing.
+- **Before anyone asks for a sample** it looks for the model, or asks the speech service if that is allowed, and whether the folder for the subtitles can be written to. The dashboard shows what is missing. With `--beside` the folders are looked at only when their turn comes.
+- **How long one video takes** is measured in the same file, on average, for looking at a video and for making its subtitle. The dashboard says how long the rest takes at most, as if every video not looked at yet got a subtitle. After a new graphics card or model it is wrong at first.
+
+[`tools/remove_subtitles.py`](../tools/remove_subtitles.py) takes back what `--beside` put into the library folders. Without `--remove` it only counts:
+
+```sh
+python3 -B tools/remove_subtitles.py /config/state
+python3 -B tools/remove_subtitles.py /config/state --remove
+```
+
+- **`publish.take_back`** deletes a subtitle only if its bytes are those of our last verified delivery there. The database is locked from that look to the deletion, so no other worker of Captionarr delivers in between. Another program could still write in that moment.
+- **What stays:** a file that was edited or replaced, a symbolic link, one that cannot be read, one whose delivery has not come to its end, and every video. Each is counted with its reason.
+- **A subtitle that was renamed together with its video** is not found and stays. It is counted as no longer where it was put.
+- The delivery and what was heard are kept, so `make_subtitles.py --beside` puts the same bytes back without hearing the video again.
 
 ### Which sound gets subtitles
 
@@ -190,7 +264,7 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 - **Every piece is heard for itself,** by a freshly loaded model with the same seed. A hard passage is decoded by chance, and that chance goes on inside a loaded model. With one model for all pieces, a run that went on differed by a few words from one that never stopped.
 - **A recogniser often starts a word in the pause before it.** While the sound of a piece is there, `speech` measures how long each word stays at least 10 dB below its loudest 50 ms, in steps of 10 ms. Under 100 ms it is 0. `speech.silence_of` reads it. The heard times are never changed, and the measuring is not part of the identity, so older speech stays usable with its silence unknown.
 - **The renderer skips that silence by default.** A word starts where it is heard, but never earlier than its heard time, past the last 80 ms of the word, or past the next heard start. A word shorter than 80 ms keeps its heard start. The heard times stay in the store, and `render.Layout(skip_silence=False)` shows them as they are. Unknown silence moves nothing. The layout is part of the revision, and `validation` makes the same file again to compare. It [passed on two unused shows](benchmarks/2026-12-25-sound-starts.md). The owner chose it as the default on 25 December 2026, after stopping the blind playback without a verdict. A file from before is rendered again from the stored words. Words from before the silence was stored need a new hearing to gain from it, and nothing starts one for that alone.
-- **Names can be given to the recogniser,** and nothing does so yet. `Whisper(names=...)` sends them as `hotwords`, which reach every window of 30 seconds. A `prompt` reaches only the first window with speech. The library cuts a list over 223 tokens without a word, so names from the first one without room on are left out here, and the request holds what was sent. Sending them for the hearing that becomes the subtitle [did not pass](benchmarks/2026-12-25-names-first.md): it corrects many names and invents others. Taking only the corrections at names from such a second hearing [passed on two shows](benchmarks/2026-12-25-name-corrections.md). `captionarr/second.py` does that, [described below](#a-second-hearing-with-names), and it is off by default.
+- **Names can be given to the recogniser,** for a second hearing only. `Whisper(names=...)` sends them as `hotwords`, which reach every window of 30 seconds. A `prompt` reaches only the first window with speech. The library cuts a list over 223 tokens without a word, so names from the first one without room on are left out here, and the request holds what was sent. Sending them for the hearing that becomes the subtitle [did not pass](benchmarks/2026-12-25-names-first.md): it corrects many names and invents others. Taking only the corrections at names from such a second hearing [passed on two shows](benchmarks/2026-12-25-name-corrections.md). `captionarr/second.py` does that, [described below](#a-second-hearing-with-names).
 - **Three limits are left to the library:** `log_prob_threshold`, `compression_ratio_threshold` and `no_speech_threshold`. What it really used is recorded with every piece. A test keeps them out of `SETTINGS`. Setting one would make it part of the request, and all stored speech would be heard again.
 
 ### How a doubtful place is settled
@@ -211,7 +285,7 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 
 ### A second hearing with names
 
-[`captionarr/second.py`](../captionarr/second.py) compares the words with those of a second hearing that was given the names of the episode. **It is off by default.** The rule comes from [a test on two shows](benchmarks/2026-12-25-name-corrections.md).
+[`captionarr/second.py`](../captionarr/second.py) compares the words with those of a second hearing that was given the names of the episode. `make_subtitles.py` does this where the lookup of names is allowed, by [decision 0016](decisions/0016-name-correction-on.md). The rule comes from [a test on two shows](benchmarks/2026-12-25-name-corrections.md), and with the names of the lookup it [passed on eleven others](benchmarks/2026-12-28-names-eleven-shows.md).
 
 | Part | Rule |
 | --- | --- |
@@ -276,7 +350,7 @@ Store structured records in SQLite and large immutable assets in an application-
 
 ### Names of a show from Wikidata and ANN
 
-[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. **Nothing calls it yet**, and name correction stays off by default.
+[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. `make_subtitles.py` calls it for the shows of its run and uses the names for a [second hearing](#a-second-hearing-with-names).
 
 - **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart. A show that has both episodes and a film is only looked for by numbers that do not make this difference, such as those of IMDb, and has `no_number` without one.
 - **Seasons:** ANN has an entry for each. The lookup follows ANN's own links between sequels, up to 12 entries, and no other relation.
@@ -392,7 +466,7 @@ The option `--names` hears the episode once more with a list of names and passes
 
 ## The web interface (C40)
 
-[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are four pages to look at, dashboard, library, review and appearance, and one to sign out. Nothing in the library can be changed yet. [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
+[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are five pages to look at, dashboard, library, questions, review and appearance, and one to sign out. All that a page can change in the library are the [answers to its questions](#answers-on-a-page-c45), and [whether the work on it goes on](#the-work-on-the-dashboard-c44). [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
 
 ```sh
 pip install -r requirements-web.txt
@@ -407,26 +481,49 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | `/api/v1/jobs` | Pieces of work, newest first. `before` continues a long list |
 | `/api/v1/library` | Every episode: `working`, `attention`, `waiting` or `idle`, whether a subtitle was verified, and how many places are open. `after` continues |
 | `/api/v1/review` | Failed work that was not asked for again, and the places that [the check](#before-offering-ass-to-the-publisher-c24) marks |
+| `/api/v1/questions` | What is asked about shows and videos, and what was answered. `/{show}` lists its episodes. `POST` to `/show`, `/episode` or `/video` keeps an answer or takes it back |
 | `/api/v1/events` | Every change of a job once, as server-sent events |
 | `/api/v1/themes` | The themes, their creators and licences |
+| `/api/v1/work` | What a person said about the library as a whole, how far it is, and whether `run_library.py` runs. `POST` keeps a new answer |
 | `/api/v1/access` | `setup`, `sign_in` or `in`, and the key for changes. `POST` to `/setup` or `/session` lets a person in, `DELETE` of `/session` or `/sessions` signs out |
 | `/api/v1/openapi.json` | The description of all of these |
 
 - **From a list to the changes.** Every list names its `last_event`. A page asks for `events?after=` that number and misses nothing in between. After a lost connection the browser sends the last number it saw. A change carries the job as it is now, so a page that replaces the job by its number never shows one twice.
 - **`reset`** is sent when that number is newer than the store, as after a restored backup, or more than 1,000 behind. The page then reads the lists again.
-- **What never goes out:** a path, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
+- **What never goes out:** a path, apart from that of a video with an unclear name, below its library folder, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
 - **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
+
+### The work on the dashboard (C44)
+
+"Make one sample", "Go on with all" and "Stop" keep an answer in `library_order`, as `run_library.py --answer` does ([`captionarr/work.py`](../captionarr/work.py)). The web process itself hears nothing and writes no subtitle.
+
+- **"Go on with all" asks once more** and says how many videos that are, as [decision 0010](decisions/0010-web-ui-threat-model.md) wants for work in bulk. There is no limit on how often one can answer: only the newest answer counts, and one program works through one video at a time.
+- **An old page can stop but not start.** An answer names the order that the page showed. If there is a newer one, only `stop` is kept, and the rest is refused with `changed`.
+- **It says what is true now:** the program does not run, it waits for something, or it works. The dashboard asks every five seconds, because this is no change in the library.
+- As with the other answers, a line goes into `record.db` first.
+
+### Answers on a page (C45)
+
+The page Questions does what [`answer_questions.py`](../tools/answer_questions.py) and [`name_videos.py`](../tools/name_videos.py) do, through the same functions of `library.py`. [`captionarr/answers.py`](../captionarr/answers.py) says what it may know and change.
+
+- **An answer names what the person saw.** "Make subtitles" goes out as `belongs` or `on`, whichever the page offered. It also says which answer was there. If the question or that answer has changed since, it is refused with `changed`, and the page reads the list again. So a yes to "is it anime?" is never one for episodes with official captions.
+- **Before it is kept,** a line goes into `record.db` with the number and the answer, and no title. Without that line nothing is changed.
+- `Store.existing` opens the library. It refuses one of another version and never makes, upgrades or copies one.
+- **An answer starts no work.** One for a show or an episode counts at once. A video with an unclear name has to be read first, which `read_library.py` does.
+- **A sound cannot be chosen there,** because that reads the video and the web process has no media. The page names `choose_sound.py`.
+- 200 of each kind are listed, those with an open question first. Reading the library tells no open page about new questions; the page asks when it opens.
 
 ## Administrator access (C42)
 
 [Decision 0014](decisions/0014-administrator-access.md) says who may open Captionarr. [`captionarr/access.py`](../captionarr/access.py) holds the setup code, the password and the sessions in `access.db`, beside `state.db` and outside every backup. The interface asks for it. What is done with it goes into `record.db` first ([`captionarr/record.py`](../captionarr/record.py)).
 
 - `invite` and `set_up` make the one administrator. `sign_in` gives the secret of a session, and `check` says whether one is still good.
+- **After `set_up`** the page asks one question, by [decision 0015](decisions/0015-name-lookup.md): may character names be looked up online? A yes allows every service with the purpose `character names`, and no other. It needs no password, because that was typed just now. The question is not kept: a page that is loaded again does not ask, and then the page Access has the same choice.
 - `prove` takes the password once more before a sensitive change, and `may_change` looks at the key that has to come along with any change.
 - **Every address needs a session** except those in `OPEN` in [`captionarr/web.py`](../captionarr/web.py): the empty page with its files, and the three ways in. A new address is closed from the start. The page itself holds nothing about the library; it asks for that after signing in.
-- **Which library.** Without an option `captionarr.web` makes one up. `--state` opens a real one read-only, and only if it has the same version. It never makes or upgrades one.
+- **Which library.** Without an option `captionarr.web` makes one up. `--state` opens a real one, and only if it has the same version. It reads it on a connection that cannot write, except for the one that keeps an answer. It never makes or upgrades one.
 - **From where.** `127.0.0.1`, or also the `https://` name in `--address`, which a proxy has to pass on as `Host`. Headers such as `X-Forwarded-For` are never believed. With `https` the cookie is called `__Host-captionarr` and is `Secure`.
 - A change needs the session, the `Origin` of the page and the key. What was typed never comes back in an answer, also not when it could not be read.
 - Opening a page, coming back to it and any change are a use of the session. Reading the lists again is none. An open page is told when its session ends, and it then forgets what it showed.
