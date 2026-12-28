@@ -32,6 +32,8 @@ WHY = {
     "captions_beside": "a subtitle file beside it matches the English dub",
     "is_it_anime": "is it anime?",
     "performance_unknown": "it is unclear which English sound to use",
+    "audio_unclear": "no sound says that it is English",
+    "chosen_dub_missing": "the sound that was chosen is not in this file",
     "other_episode": "the same picture is known as another episode",
 }
 GIVEN = {"on": "make subtitles, also with official captions", "belongs": "make subtitles", "off": "leave out"}
@@ -55,7 +57,9 @@ def listed(store: Store) -> str:
         out.append(f"{one.show:6}  {_name(one)}: {why}")
         if one.yes == "on" and one.official:
             out.append(f"        --make is also for {_videos(one.official)} of it with official captions")
-        if one.yes is None:
+        if any(reason in library.SOUND for reason in one.open):
+            out.append("        choose_sound.py lists the sounds and takes your choice")
+        elif one.yes is None:
             out.append("        only --leave helps here, for now")
     if answered := [one for one in found if one.answer]:
         out += ["", "Answered"]

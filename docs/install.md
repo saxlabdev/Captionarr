@@ -378,6 +378,13 @@ What is counted as `asks` waits for you. `answer_questions.py` lists it by show 
 docker compose exec captionarr python3 -B tools/answer_questions.py /config/state
 ```
 
+Where it is unclear which sound of a video is the English dub, `choose_sound.py` lists the sounds. Play the video that it
+names, and choose with `--use 41 2`: sound 2 for the videos of number 41. Then run `read_library.py` again:
+
+```sh
+docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
+```
+
 `make_subtitles.py` puts subtitles into a folder of their own. With `--beside` in place of that folder they go next to
 the videos, where a player looks for them. For this the container has to see the videos without `:ro`, so give it that only
 for this command and only if you want it. `remove_subtitles.py /config/state --remove` takes back every one that nobody
