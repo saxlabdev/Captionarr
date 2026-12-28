@@ -1,6 +1,6 @@
 # How Captionarr earns a release
 
-Aim to match professional timing and readability and exceed professional captions in fidelity to the actual English performance. The following are targets. Captionarr has no measured baseline yet.
+Aim to match professional timing and readability and exceed professional captions in fidelity to the actual English performance. The following are targets. No [registered comparison](benchmarks/README.md) has been run, and no word error by ear exists. The [benchmark register](benchmarks/README.md) lists what was measured against dub captions, mostly on shows used for tuning.
 
 | Primary measure | First milestone | Long-term research |
 | --- | ---: | ---: |
