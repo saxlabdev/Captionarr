@@ -186,13 +186,13 @@ class PreReleasePagesTest(unittest.TestCase):
         ):
             self.assertIn(wanted, self.page)
 
-    def test_the_pages_hold_before_and_after_the_images_are_public(self):
-        self.assertIn("once the image package is public", self.page)
-        self.assertIn("until then build", self.page.lower())
+    def test_no_page_says_that_the_images_cannot_be_pulled_yet(self):
+        for page in (self.page, self.readme, self.template):
+            self.assertNotIn("package is public", page)
+            self.assertNotIn("until then build", page.lower())
+            self.assertNotIn("captionarr:v0.1.0-pre.1", page)  # these images are gone
         self.assertIn("default branch", self.page)
         self.assertIn("refuses every branch but `main`", self.page)
-        self.assertIn("once the image package is public", self.readme)
-        self.assertIn("once the image package is public", self.template)
 
     def test_the_normal_image_gpl_ffmpeg_libraries_are_named(self):
         self.assertIn("PyAV", self.page)
