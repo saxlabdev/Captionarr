@@ -109,7 +109,8 @@ python3 -B tools/answer_questions.py /config/state --make 12 14 --leave 3
 
 - **`--make` gives the answer that says no more than it has to:** `on` if the captions are what is unclear, and `belongs` if the question is whether it is anime. `on` holds for the whole show, so also for its episodes with official captions. The list says so where it knows of some.
 - **`--leave` is `off` and `--undo` is `open`.** All answers of a call are kept, or none.
-- **Not answered here:** which sound to use, for which it points to the next tool, the same picture under two names, and a name that is unclear. A single episode has no answer of its own here either.
+- **Not answered here:** which sound to use, for which it points to the next tool, the same picture under two names, and a name that is unclear.
+- **`--show 12`** lists every episode of show 12 with what is known of it. The numbers for the answers are then those of its episodes, and an answer is for that episode alone. So one episode can get a subtitle although it, or the rest of the show, has official captions. One that was never read has no number yet. `--shows` gives the numbers of all shows.
 
 [`tools/choose_sound.py`](../tools/choose_sound.py) lists the videos that ask `performance_unknown`, `audio_unclear` or `chosen_dub_missing` with their audio streams, and keeps the choice. **This list is private too.**
 

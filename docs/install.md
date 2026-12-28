@@ -372,7 +372,8 @@ Both can be given more than once, for example `--anime /media/anime --mixed /med
 may lie inside another, and a folder keeps its kind. The next runs need only the state folder and the model.
 
 What is counted as `asks` waits for you. `answer_questions.py` lists it by show and takes your answers, for example
-`--make 12` or `--leave 12`. The list names your shows, so keep it private:
+`--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an answer is for one episode, as in
+`--show 12 --make 41`. The lists name your shows, so keep them private:
 
 ```sh
 docker compose exec captionarr python3 -B tools/answer_questions.py /config/state
