@@ -1,0 +1,105 @@
+<script lang="ts">
+	// What the work on the library does, and the answers that start and end it.
+	import { onMount, tick } from 'svelte';
+	import { door } from '../lib/door.svelte';
+	import { live } from '../lib/live.svelte';
+	import { holds, notKept, place } from '../lib/words';
+
+	const EVERY = 5000;
+	const now = $derived(live.work);
+	const going = $derived(now?.answer === 'all' || (now?.answer === 'sample' && !now.end));
+	const left = $derived(now ? now.ready - now.made : 0);
+	let busy = $state(false);
+	let no = $state('');
+	let said: HTMLElement | undefined = $state();
+
+	onMount(() => {
+		const timer = setInterval(() => live.look(), EVERY);
+		return () => clearInterval(timer);
+	});
+
+	async function answer(what: 'sample' | 'all' | 'stop') {
+		if (busy || !now) return;
+		busy = true;
+		const why = await door.work(what, now.order);
+		no = why ? notKept(why.reason) : '';
+		if (why) await live.look();
+		busy = false;
+		await tick();
+		if (!document.activeElement || document.activeElement === document.body) said?.focus();
+	}
+	const videos = (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`;
+</script>
+
+{#if now}
+	<section aria-labelledby="work">
+		<h2 id="work">Your library</h2>
+		<div class="panel">
+			<p class="stand" aria-live="polite" tabindex="-1" bind:this={said}>
+				{#if !now.videos}No videos are known yet. Name your library folders with read_library.py first.
+				{:else if now.answer === 'all'}Making subtitles for everything that is ready, also for videos that come later.
+				{:else if now.answer === 'sample' && !now.end}Making one sample.
+				{:else if now.end === 'done' && now.sample}
+					The sample is there: {now.sample.title}, {place(now.sample.season, now.sample.episode ?? '')}. Watch some of it before you go on.
+				{:else if now.end === 'failed'}No sample could be made.
+				{:else if now.end === 'nothing_ready'}No video was ready for a sample.
+				{:else if now.answer === 'stop'}You stopped the work.
+				{:else}Nothing is made until you say so. Begin with one sample.{/if}
+			</p>
+			{#if now.end === 'done'}
+				<p class="soft">The file has the name of the video and lies in your folder for subtitles, or beside the video.</p>
+			{/if}
+			{#if now.answer === 'stop' && now.worker === 'working'}<p class="soft">The episode that it is at is still finished.</p>{/if}
+			{#if holds(now, going)}<p class="holds">{holds(now, going)}</p>{/if}
+			{#if now.videos}
+				<p class="soft">
+					{videos(now.videos)}. {now.ready} get subtitles, and {now.made} of these have them.
+					{#if now.unread}{now.unread} not looked at yet.{/if}
+				</p>
+				<div class="choices">
+					{#if going}
+						<button class="quiet" disabled={busy} onclick={() => answer('stop')}>Stop</button>
+					{:else}
+						{#if left || now.unread}
+							<button class={{ quiet: now.end === 'done' }} disabled={busy} onclick={() => answer('sample')}>
+								{now.end === 'done' ? 'Make another sample' : 'Make one sample'}
+							</button>
+						{/if}
+						<button class={{ quiet: now.end !== 'done' }} disabled={busy} onclick={() => answer('all')}>Go on with all</button>
+					{/if}
+				</div>
+			{/if}
+			<p class="no" role="alert">{no}</p>
+		</div>
+	</section>
+{/if}
+
+<style>
+	section {
+		margin-top: 2rem;
+	}
+	h2 {
+		margin-bottom: 0.6rem;
+	}
+	.panel {
+		display: grid;
+		gap: 0.7rem;
+		padding: 1rem 1.1rem;
+		overflow-wrap: anywhere;
+	}
+	.stand {
+		font-weight: 600;
+	}
+	.choices {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+	}
+	.no:empty {
+		display: none;
+	}
+	.no,
+	.holds {
+		color: var(--bad);
+	}
+</style>

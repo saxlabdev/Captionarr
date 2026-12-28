@@ -169,8 +169,8 @@ python3 -B tools/run_library.py /config/state --answer sample
 - **A video gets its subtitle as soon as it was read,** before the next one is read.
 - **What fails** is left until the file changes, there is a new answer, or the program starts again. If the speech model itself breaks down, as with a full graphics card, the same video is tried again after a minute with the model loaded anew, three times in all.
 - **Said before anything is heard:** a model that is not there, a speech service that is not allowed or away, and a folder that cannot be written to. It says each once and looks again every minute.
-- **Two at the same time** do not make the same subtitle twice, because the jobs are claimed. The second one waits.
-- **Limit:** it lives in a terminal. The container does not start it yet, and no page gives the answers. Both come with the next part of C44.
+- **Only one runs for each library.** It holds a lock on the file `worker` in the state folder ([`captionarr/presence.py`](../captionarr/presence.py)), which the system releases when the program ends, also after a crash. The file holds one fixed word, such as `working` or `closed`, for the dashboard.
+- **Limit:** it lives in a terminal. The container does not start it yet. That comes with the next part of C44.
 
 [`tools/remove_subtitles.py`](../tools/remove_subtitles.py) takes back what `--beside` put into the library folders. Without `--remove` it only counts:
 
@@ -463,7 +463,7 @@ The option `--names` hears the episode once more with a list of names and passes
 
 ## The web interface (C40)
 
-[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are five pages to look at, dashboard, library, questions, review and appearance, and one to sign out. All that a page can change in the library are the [answers to its questions](#answers-on-a-page-c45). [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
+[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are five pages to look at, dashboard, library, questions, review and appearance, and one to sign out. All that a page can change in the library are the [answers to its questions](#answers-on-a-page-c45), and [whether the work on it goes on](#the-work-on-the-dashboard-c44). [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
 
 ```sh
 pip install -r requirements-web.txt
@@ -481,6 +481,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | `/api/v1/questions` | What is asked about shows and videos, and what was answered. `/{show}` lists its episodes. `POST` to `/show`, `/episode` or `/video` keeps an answer or takes it back |
 | `/api/v1/events` | Every change of a job once, as server-sent events |
 | `/api/v1/themes` | The themes, their creators and licences |
+| `/api/v1/work` | What a person said about the library as a whole, how far it is, and whether `run_library.py` runs. `POST` keeps a new answer |
 | `/api/v1/access` | `setup`, `sign_in` or `in`, and the key for changes. `POST` to `/setup` or `/session` lets a person in, `DELETE` of `/session` or `/sessions` signs out |
 | `/api/v1/openapi.json` | The description of all of these |
 
@@ -490,6 +491,14 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
 - **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
+
+### The work on the dashboard (C44)
+
+"Make one sample", "Go on with all" and "Stop" keep an answer in `library_order`, as `run_library.py --answer` does ([`captionarr/work.py`](../captionarr/work.py)). The web process itself hears and writes nothing.
+
+- **An old page can stop but not start.** An answer names the order that the page showed. If there is a newer one, only `stop` is kept, and the rest is refused with `changed`.
+- **It says what is true now:** the program does not run, it waits for something, or it works. The dashboard asks every five seconds, because this is no change in the library.
+- As with the other answers, a line goes into `record.db` first.
 
 ### Answers on a page (C45)
 

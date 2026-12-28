@@ -1,0 +1,92 @@
+"""C44: what the dashboard knows about the work on a library, and whether something works on it. All is made up."""
+
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from captionarr import demo, library, orders, presence, work
+from captionarr.private import Refused
+from captionarr.store import Store, StoreError
+
+ROOT = pathlib.Path(__file__).parents[1]
+
+
+class Work(unittest.TestCase):
+    def setUp(self):
+        self.folder = self.enterContext(tempfile.TemporaryDirectory())
+        demo.fill(self.folder)
+        self.store = self.enterContext(Store(self.folder))
+
+    def test_it_counts_and_starts_nothing(self):
+        now = work.work(self.store, None)
+        self.assertEqual((now.order, now.answer, now.end, now.sample), (0, None, None, None))
+        self.assertEqual((now.videos, now.unread, now.ready, now.made), (7, 0, 4, 2))
+        self.assertIsNone(orders.newest(self.store))
+
+    def test_the_answers_of_a_person_count(self):
+        show = next(f.show for f in library.files(self.store) if f.reason == "captions_doubtful")
+        library.choose(self.store, "on", "a test", show=show)
+        self.assertEqual(work.work(self.store, None).ready, 5)
+        library.choose(self.store, "off", "a test", show=show)
+        now = work.work(self.store, None)
+        self.assertEqual((now.ready, now.made), (0, 0))
+
+    def test_the_sample_is_named_when_it_is_there(self):
+        work.answer(self.store, "sample", 0)
+        orders.end(self.store, orders.newest(self.store), "done", 2)
+        now = work.work(self.store, "idle")
+        self.assertEqual((now.answer, now.end, now.sample), ("sample", "done", work.Sample(demo.SHOW, 1, "2")))
+
+    def test_an_old_page_can_stop_but_not_start(self):
+        work.answer(self.store, "sample", 0)
+        for answer in ("sample", "all"):
+            with self.assertRaises(Refused) as no:
+                work.answer(self.store, answer, 0)
+            self.assertEqual(no.exception.reason, "changed")
+        work.answer(self.store, "stop", 0)
+        self.assertEqual(orders.newest(self.store).answer, "stop")
+        work.answer(self.store, "all", orders.newest(self.store).id)
+        self.assertEqual(orders.newest(self.store).answer, "all")
+
+
+class Presence(unittest.TestCase):
+    def setUp(self):
+        self.folder = self.enterContext(tempfile.TemporaryDirectory())
+
+    def test_it_is_seen_while_it_is_there(self):
+        self.assertIsNone(presence.seen(self.folder))
+        with presence.Presence(self.folder) as here:
+            for word in presence.WORDS:  # longer and shorter ones after each other
+                here.says(word)
+                self.assertEqual(presence.seen(self.folder), word)
+            with self.assertRaises(ValueError):
+                here.says("a name")
+        self.assertIsNone(presence.seen(self.folder))
+
+    def test_a_second_one_does_not_start(self):
+        with presence.Presence(self.folder) as here:
+            here.says("working")
+            with self.assertRaisesRegex(StoreError, "already"):
+                presence.Presence(self.folder)
+            self.assertEqual(presence.seen(self.folder), "working")
+        presence.Presence(self.folder).__exit__()
+
+    def test_one_that_was_killed_is_gone(self):
+        code = ("import sys, time; from captionarr.presence import Presence; here = Presence(sys.argv[1]);"
+                " here.says('working'); print('there', flush=True); time.sleep(60)")  # fmt: skip
+        other = subprocess.Popen([sys.executable, "-B", "-c", code, self.folder], cwd=ROOT, stdout=subprocess.PIPE)
+        self.addCleanup(other.stdout.close)
+        self.addCleanup(other.kill)
+        other.stdout.readline()
+        self.assertEqual(presence.seen(self.folder), "working")
+        os.kill(other.pid, signal.SIGKILL)
+        other.wait()
+        self.assertIsNone(presence.seen(self.folder))
+
+
+if __name__ == "__main__":
+    unittest.main()

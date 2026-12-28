@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import os
 import pathlib
 import sys
@@ -204,10 +205,15 @@ class Maker:
         beside = [
             f.path for f in self.ready if f.show == one.show and f.path != one.path and f.reason == "no_captions"
         ][:OTHERS]
+        out = []
         for path in beside:
-            if path not in self.said:
-                self.said[path] = _lines(path)
-        return [line for path in beside for line in self.said[path]]
+            with contextlib.suppress(OSError):  # one that is gone says nothing
+                now = os.stat(path)
+                file = now.st_size, now.st_mtime_ns  # it can be replaced while run_library.py goes on
+                if self.said.get(path, (None,))[0] != file:
+                    self.said[path] = file, _lines(path)
+                out += self.said[path][1]
+        return out
 
     def make(self, n: int, one: library.File) -> str | None:
         """Gives "done", the reason why there is no subtitle, or None if its folder takes none."""

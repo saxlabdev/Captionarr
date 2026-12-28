@@ -414,7 +414,8 @@ docker compose exec captionarr python3 -B tools/run_library.py /config/state --a
 
 `--answer all` then goes on with every video that is ready and with those that you add later, and `--answer stop` ends it
 after the episode that it is at. The answer is kept: after a restart it goes on where it was. `read_library.py` has to have
-named your folders before.
+named your folders before. The dashboard of the [web interface](#the-web-interface) has buttons for the same three answers and
+says what the program waits for.
 
 **Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
 [web interface](#the-web-interface), `make_subtitles.py` looks up the names for the shows it works on, hears each episode
@@ -487,7 +488,8 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 
 ## The web interface
 
-It shows a library, and its page Questions takes your answers, so [make the library](#make-the-library) first. It starts no work. It is a container of its
+It shows a library, and its page Questions takes your answers, so [make the library](#make-the-library) first. Its
+dashboard starts and stops the work of `run_library.py`, which has to run in the other container. It is a container of its
 own, without media, models or speech, and it starts only when it is asked for:
 
 ```sh
