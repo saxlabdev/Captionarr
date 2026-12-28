@@ -8,7 +8,7 @@ It does nothing until there is an answer, and the newest one counts. Give it on 
 
 ``sample`` makes one subtitle and stops, ``all`` goes on with every video that is ready and with those that come later,
 and ``stop`` ends the work after the episode that it is at. ``--show N`` takes the sample from this show, with the number
-that answer_questions.py lists. The folders of the library are named with read_library.py.
+that answer_questions.py lists. The folders of the library are named with read_library.py. Until then it waits.
 
 A video gets its subtitle as soon as it was read, so the first ones come before the whole library is read. One that
 cannot be done is left until the next answer or the next start. If the speech service is away, or a folder cannot be
@@ -33,7 +33,7 @@ from captionarr import library, orders, presence, recognition, remote, speech  #
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed  # noqa: E402
-from tools.read_library import STOPS, Refused, _outside, slow, stopped, why  # noqa: E402
+from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped, why  # noqa: E402
 
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
 BLINK = 5.0  # seconds between two looks for a new answer
@@ -46,8 +46,9 @@ BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics car
 class Worker:
     """``ears`` makes a recogniser, with names if it is given some. It is made when the first video needs it."""
 
-    def __init__(self, store: Store, state, out: str | None, ears, say, top=False, shows=lambda word: None):
-        self.shows = shows  # one word for the web interface, as in captionarr/presence.py
+    def __init__(self, store: Store, state, out: str | None, ears, say, top=False, shows=lambda word: None,
+                 timed=lambda step, seconds: None):  # fmt: skip
+        self.shows, self.timed = shows, timed  # for the web interface, as in captionarr/presence.py
         self.store, self.state, self.out, self.ears, self.say, self.top = store, state, out, ears, say, top
         self.maker = self.order = self.told = None
         self.left, self.count, self.failed = set(), 0, 0  # what did not work, as in _key
@@ -70,6 +71,10 @@ class Worker:
         order = orders.newest(self.store)
         if order is None or not order.open:
             self.order = order
+            self._maker()  # a model or a service that cannot be used is said before anyone asks for a sample
+            if self.out is not None and _closed(_there(self.out)):
+                self.tell(CLOSED, "closed")
+                return False
             self.tell("Waiting for an answer: sample or all" if order is None or order.answer == "sample" else "Stopped", "idle")
             return False
         if self.order is None or self.order.id != order.id:
@@ -141,7 +146,7 @@ class Worker:
             heard = speech.transcribe(self.store, source, position, path, seen, maker.recognizer, spans=spans)
             return recognition.words_of(self.store, heard)
 
-        key = self._key("read", one)
+        key, started = self._key("read", one), time.monotonic()
         try:
             found = library.look(self.store, one.path, hear, again=one.reason == "too_slow")
         except StoreError:
@@ -152,12 +157,14 @@ class Worker:
             return self._broken(key)
         if found.reason in UNREAD:
             self.left.add(key)
+        else:
+            self.timed("read", time.monotonic() - started)
         self.say(f"read: {found.state}, {found.reason}")
         self.told = None
         return True
 
     def _make(self, maker: Maker, one: library.File) -> bool:
-        key = self._key("make", one)
+        key, started = self._key("make", one), time.monotonic()
         maker.look_up([one])
         self.count += 1
         result = maker.make(self.count, one)
@@ -170,7 +177,9 @@ class Worker:
             return False
         if result != "done":
             self._fail(key)
-        elif self.order.answer == "sample":
+            return True
+        self.timed("make", time.monotonic() - started)
+        if self.order.answer == "sample":
             item = self.store.db.execute("SELECT item FROM file WHERE path = ?", (os.fsencode(one.path),)).fetchone()[0]
             orders.end(self.store, self.order, "done", item)
             self.say("The sample is there")
@@ -190,6 +199,26 @@ class Worker:
                 with contextlib.suppress(sqlite3.Error):  # said by the next turn, if it lasts
                     now = orders.newest(self.store)
                     more = (now and now.id) != (self.order and self.order.id)
+
+
+def _there(folder: str) -> str:
+    """The folder, or the one above it that it would be made in."""
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    return folder
+
+
+def _folders_named(state: str, wait) -> None:
+    """Comes back when there is a library. A container starts this before a person could name one."""
+    said = False
+    while True:
+        try:
+            return _outside(state, [])
+        except NoFolder:
+            if not said:
+                print("Waiting for a library. Name its folders with read_library.py --only-add", flush=True)
+            said = True
+            wait(BLINK)
 
 
 def main(argv=None, wait=time.sleep) -> int:
@@ -215,14 +244,14 @@ def main(argv=None, wait=time.sleep) -> int:
     except ValueError as error:
         parser.error(str(error))
     try:
-        if not os.path.isfile(os.path.join(args.state, "state.db")):
-            raise StoreError("there is no library in this state folder; read_library.py makes one")
         if args.answer:
+            if not os.path.isfile(os.path.join(args.state, "state.db")):
+                raise StoreError("there is no library in this state folder; read_library.py makes one")
             with Store(args.state) as store:
                 orders.give(store, args.answer, "owner", args.show)
             print("noted")
             return 0
-        _outside(args.state, [])
+        _folders_named(args.state, wait)
         out = None if args.beside else os.path.realpath(args.out)
         if out:
             _outside(args.state, [], out)
@@ -231,7 +260,7 @@ def main(argv=None, wait=time.sleep) -> int:
             return remote.chosen(args.state, lambda **here: Whisper(args.model, **here))(**how)
 
         with Store(args.state) as store, presence.Presence(args.state) as here:
-            Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says).run(wait)
+            Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed).run(wait)
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)
         return 130

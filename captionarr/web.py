@@ -378,7 +378,7 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     @app.get("/api/v1/work")
     def working() -> work.Work:
         with answers.opened(folder) as store:
-            return work.work(store, "idle" if made_up else presence.seen(folder))
+            return work.work(store, "idle" if made_up else presence.seen(folder), presence.took(folder))
 
     @app.post("/api/v1/work")
     def for_library(given: ForLibrary, request: Request) -> work.Work:
