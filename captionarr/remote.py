@@ -62,6 +62,8 @@ class Broken(StoreError):
 class NoKey(Broken):
     """The setting for the key names no file with one, so the service cannot be asked."""
 
+    reason = "refused"  # for a person it is the same as a wrong one
+
 
 def share(address: str) -> Share:
     return Share(

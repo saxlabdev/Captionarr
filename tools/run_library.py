@@ -40,7 +40,7 @@ WORKER = "library"  # only this program claims work under this name, and only on
 BLINK = 5.0  # seconds between two looks for a new answer
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
-WAITS = ((Refused, "not_allowed"), (remote.NoKey, "key"), (remote.Away, "service_away"), ((Missing, Changed), "model"))
+WAITS = ((Refused, "not_allowed"), (remote.Away, "service_away"), ((Missing, Changed), "model"))
 HELD = {None: "closed", "permission": "not_allowed", "another_worker": "another_run", "refused": "key", "clock": "clock"}
 BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics card, or one of its libraries is missing
 

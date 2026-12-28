@@ -60,6 +60,9 @@ test('it says when nothing runs, and when something holds it up', async ({ page 
 	await page.unroute('**/api/v1/work');
 	await pretend(page, { worker: 'closed', answer: 'all' });
 	await expect(panel(page)).toContainText('cannot be written to', { timeout: 15_000 }); // it asks again by itself
+	await page.unroute('**/api/v1/work');
+	await pretend(page, { worker: 'a word of a newer version', answer: 'all' });
+	await expect(panel(page)).toContainText('It waits: the log of the Captionarr container says why', { timeout: 15_000 });
 });
 
 test('before a sample it says what is missing, and after one how long the rest takes', async ({ page }) => {

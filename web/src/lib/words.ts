@@ -132,11 +132,13 @@ const HOLDS: Record<string, string> = {
 	another_run: 'another run is at work, or was stopped less than 15 minutes ago.',
 	trouble: 'the log of the Captionarr container says why.'
 };
+const QUIET = ['idle', 'working', 'nothing'];
 /** Why nothing goes on although it was asked for, or could not if it were. */
 export function holds(work: Work, going: boolean): string {
 	if (work.worker === null) return `The program that makes subtitles does not run. ${going ? 'It goes on' : 'Your answer counts'} once the Captionarr container runs, or run_library.py without one.`;
-	const why = HOLDS[work.worker];
-	return why ? `${going ? 'It waits' : 'Not ready yet'}: ${why}` : '';
+	if (QUIET.includes(work.worker)) return '';
+	const why = HOLDS[work.worker] ?? HOLDS.trouble; // a newer version may have more words
+	return `${going ? 'It waits' : 'Not ready yet'}: ${why}`;
 }
 
 /** Roughly how long all that is left takes. Longer times are said less exactly. */

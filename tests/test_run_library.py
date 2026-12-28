@@ -228,9 +228,12 @@ class Running(Case):
             with self.subTest(word=word, error=type(error)), mock.patch.object(self.worker, "turn", side_effect=error), self.assertRaises(Enough):
                 self.worker.run(mock.Mock(side_effect=Enough))
             self.assertEqual(self.words[-1], word)
-        with mock.patch.object(tool.Maker, "make", return_value="refused"):
-            self.turns()
-        self.assertEqual(self.words[-1], "key")
+        real, self.listener.hear = self.listener.hear, mock.Mock(side_effect=remote.NoKey("made up"))  # it goes in the middle of the work
+        self.turns()
+        self.assertEqual((self.words[-1], self.worker.left), ("key", set()))
+        self.listener.hear = real
+        self.turns()
+        self.assertEqual(len(self.subtitles()), 3)
 
     def broken(self, minutes):
         """Runs with a model that breaks down for so long, and a while after that."""
