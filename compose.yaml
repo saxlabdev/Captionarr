@@ -8,8 +8,8 @@
 # What hears has to be chosen: a graphics card (NVIDIA below), another computer with one (CAPTIONARR_SPEECH), or the
 # processor of this one, which is much slower (CAPTIONARR_DEVICE=cpu in .env). Until then the healthcheck fails.
 #
-# This container has no network at runtime. The container does not start run_library.py yet, so the command
-# keeps the container alive for the healthcheck and for `docker compose exec`; run the tools through it:
+# This container has no network at runtime. It runs run_library.py, which makes nothing until you say so
+# (docs/install.md). The other tools run through it:
 #
 #   docker compose exec captionarr python3 -B tools/check_install.py \
 #       --model /models/large-v3-turbo --state /config/state
@@ -31,7 +31,8 @@ services:
       target: standard
     image: captionarr
     init: true
-    command: ["sleep", "infinity"]
+    # It waits until you have named your folders and asked for a sample, on the dashboard or with --answer.
+    command: ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model", "/models/${CAPTIONARR_MODEL:-large-v3-turbo}"]
     restart: unless-stopped
     # Only to hear on another computer of yours this has to be "bridge" (docs/install.md).
     network_mode: ${CAPTIONARR_NETWORK:-none}

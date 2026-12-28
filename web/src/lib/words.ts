@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Episode, Item, Job } from './api';
+import type { Episode, Item, Job, Work } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -103,6 +103,29 @@ const NOT_KEPT: Record<string, string> = {
 	files: FILES
 };
 export const notKept = (why: string) => NOT_KEPT[why] ?? 'That did not work. Nothing was kept.';
+
+const HOLDS: Record<string, string> = {
+	videos_away: 'videos are away or still being copied.',
+	closed: 'the folder for the subtitles cannot be written to.',
+	not_allowed: 'the speech service has to be allowed first, on the page Access.',
+	service_away: 'the speech service does not answer or is busy.',
+	model: 'the speech model is missing or does not run here.',
+	another_run: 'another run is at work, or was stopped less than 15 minutes ago.',
+	trouble: 'the log of the Captionarr container says why.'
+};
+/** Why nothing goes on although it was asked for, or could not if it were. */
+export function holds(work: Work, going: boolean): string {
+	if (work.worker === null) return `The program that makes subtitles does not run. ${going ? 'It goes on' : 'Your answer counts'} once the Captionarr container runs, or run_library.py without one.`;
+	const why = HOLDS[work.worker];
+	return why ? `${going ? 'It waits' : 'Not ready yet'}: ${why}` : '';
+}
+
+/** Roughly how long all that is left takes. Longer times are said less exactly. */
+export function lasts(hours: number): string {
+	const some = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+	if (hours < 1) return some(Math.max(1, Math.round(hours * 60)), 'minute');
+	return hours < 48 ? some(Math.round(hours), 'hour') : some(Math.round(hours / 24), 'day');
+}
 
 const LINES: Record<string, string> = {
 	set_up: 'Set up',

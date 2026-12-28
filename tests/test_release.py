@@ -165,16 +165,16 @@ class PreReleasePagesTest(unittest.TestCase):
 
     def test_the_page_gives_the_fixed_tags_and_excludes_the_gpu_image(self):
         for wanted in (
-            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1",
-            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web",
+            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2",
+            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web",
             "no `latest` tag",
             "NVIDIA image is **not published**",
             "no stable promise",
         ):
             self.assertIn(wanted, self.page)
-        self.assertIn("ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1", self.template)
-        self.assertIn("<Tag>v0.1.0-pre.1</Tag>", self.template)
-        self.assertIn("not published in the first pre-release", self.template)
+        self.assertIn("ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2", self.template)
+        self.assertIn("<Tag>v0.1.0-pre.2</Tag>", self.template)
+        self.assertIn("not published yet", self.template)
 
     def test_the_upgrade_path_says_to_stop_copy_and_restore_the_config(self):
         for wanted in (

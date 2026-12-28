@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import os
 import pathlib
 import sys
@@ -43,7 +44,7 @@ from captionarr.observe import Unusable  # noqa: E402
 from captionarr.sharing import WIKIDATA, Sharing  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Whisper  # noqa: E402
-from tools.demonstrate_episode import run  # noqa: E402
+from tools.demonstrate_episode import WORKER, run  # noqa: E402
 from tools.read_library import STOPS, _outside, slow, stopped  # noqa: E402
 
 # Results that the next video would have too. Going on would only open every video for nothing.
@@ -160,9 +161,9 @@ class Maker:
     are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
 
     def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
-                 hearing=None):  # fmt: skip
+                 hearing=None, worker=WORKER):  # fmt: skip
         self.store, self.recognizer, self.out, self.say, self.top = store, recognizer, out, say, top
-        self.allowed, self.hearing, self.said = allowed, hearing, {}
+        self.allowed, self.hearing, self.said, self.worker = allowed, hearing, {}, worker
 
     def open(self, each: int | None = None) -> list[library.File]:
         """The videos without their subtitle, as the library was at its last sweep. ``each`` counts what is there."""
@@ -204,10 +205,15 @@ class Maker:
         beside = [
             f.path for f in self.ready if f.show == one.show and f.path != one.path and f.reason == "no_captions"
         ][:OTHERS]
+        out = []
         for path in beside:
-            if path not in self.said:
-                self.said[path] = _lines(path)
-        return [line for path in beside for line in self.said[path]]
+            with contextlib.suppress(OSError):  # one that is gone says nothing
+                now = os.stat(path)
+                file = now.st_size, now.st_mtime_ns  # it can be replaced while run_library.py goes on
+                if self.said.get(path, (None,))[0] != file:
+                    self.said[path] = file, _lines(path)
+                out += self.said[path][1]
+        return out
 
     def make(self, n: int, one: library.File) -> str | None:
         """Gives "done", the reason why there is no subtitle, or None if its folder takes none."""
@@ -223,7 +229,7 @@ class Maker:
         terms = _terms(self.store, one.show) if self.allowed else ()
         result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
                      into=place, signs_too=self.top, anyway=one.reason == "chosen",
-                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else ())  # fmt: skip
+                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker)  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):

@@ -1,7 +1,7 @@
 """The web interface, its login and its addresses: ``python3 -m captionarr.web``. Needs requirements-web.txt.
 
 Without an option it serves a library that it makes up itself. ``--state FOLDER`` shows a real one. All that it
-changes in it are the answers to the questions about it.
+changes in it are the answers to the questions about it, and whether the work on it goes on.
 It can be opened at http://127.0.0.1 and nowhere else, or also at the ``https://`` address of a proxy that ``--address``
 names. See decisions 0010, 0013 and 0014.
 """
@@ -30,7 +30,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import answers, demo, record, remote, sharing, themes, views
+from . import answers, demo, presence, record, remote, sharing, themes, views, work
 from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -144,6 +144,14 @@ class ForVideo:
     show: int | None = None
     title: str | None = field(default=None, repr=False)
     episode: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True)
+class ForLibrary:
+    """``seen`` is the number of the order that the page showed."""
+
+    answer: Literal["sample", "all", "stop"]
+    seen: int
 
 
 class Guard:
@@ -370,6 +378,18 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         more = {"show": given.show, "title": given.title, "episode": given.episode}
         about = f"video {given.number}: {given.answer}"
         return kept(request, about, answers.for_video, given.number, given.answer, given.seen, **more)
+
+    @app.get("/api/v1/work")
+    def working() -> work.Work:
+        with answers.opened(folder) as store:
+            return work.work(store, "idle" if made_up else presence.seen(folder), presence.took(folder))
+
+    @app.post("/api/v1/work")
+    def for_library(given: ForLibrary, request: Request) -> work.Work:
+        about = f"library: {given.answer}"
+        with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
+            work.answer(store, given.answer, given.seen)
+        return working()
 
     @app.get("/api/v1/events", response_class=EventSourceResponse)
     async def events(

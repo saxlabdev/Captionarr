@@ -2,6 +2,7 @@
 	import type { Job } from '../lib/api';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
+	import Work from './Work.svelte';
 	import { action, ago, episode, finished, reason, show, type Mark as Shape } from '../lib/words';
 
 	let now = $state(Date.now() / 1000);
@@ -62,6 +63,8 @@
 			Captionarr has <a href="/questions">{asked} {asked === 1 ? 'question' : 'questions'} about your videos</a>.
 		{/if}
 	</p>
+
+	<Work />
 
 	{#if live.held.length}
 		<section aria-labelledby="held">

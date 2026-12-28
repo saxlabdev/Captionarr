@@ -130,6 +130,26 @@ export interface Episodes {
 	episodes: Episode[];
 }
 
+export interface Sample {
+	title: string;
+	season: number | null;
+	episode: string | null;
+}
+
+export interface Work {
+	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'model' | 'another_run' | 'trouble' | null;
+	order: number;
+	answer: 'sample' | 'all' | 'stop' | null;
+	end: 'done' | 'nothing_ready' | 'failed' | null;
+	sample: Sample | null;
+	videos: number;
+	unread: number;
+	ready: number;
+	/** At most, for all that is left. Null while it is not known how long one takes. */
+	hours: number | null;
+	made: number;
+}
+
 export interface Choice {
 	id: string;
 	recipient: string;
