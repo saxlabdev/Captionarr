@@ -176,6 +176,22 @@ class Choosing(Case):
         self.run_tool("--use", self.groups()[0].number, 2)
         self.assertEqual(sorted(self.run_all().values()), [("asks", "chosen_dub_missing"), ("ready", "no_captions")])
 
+    def test_a_choice_that_comes_while_the_video_is_read_counts(self):
+        path = self.show(1, 1, *TWO)
+        self.run_all()
+        number = self.groups()[0].number
+        self.run_tool("--use", number, 1)
+        real = library.captions.inside
+
+        def meanwhile(*given):
+            self.run_tool("--answered", "--use", number, 2)
+            return real(*given)
+
+        with mock.patch.object(library.captions, "inside", meanwhile):
+            self.assertEqual(list(self.run_all().values()), [("waiting", "not_read")])
+        self.assertEqual(list(self.run_all().values()), [("ready", "no_captions")])
+        self.assertEqual(self.chosen(path), ["Studio B"])
+
     def test_a_later_file_without_that_sound_asks_again(self):
         path = self.show(1, 1, *TWO)
         self.run_all()
