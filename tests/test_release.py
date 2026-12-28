@@ -90,12 +90,23 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertRegex(uses, r"^[^@\s]+@[0-9a-f]{40}$")
 
     def test_the_push_job_uses_the_fail_closed_tag_guard(self):
-        self.assertIn('bash tools/check_release_tags.sh "$normal" "$web"', self.text)
+        _, push = self.text.split("\n  push:\n", 1)
+        guard = 'bash tools/check_release_tags.sh "$normal" "$web"'
+        checkout = "uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
+        self.assertIn(guard, push)
+        self.assertIn(checkout, push)
+        self.assertLess(push.index(checkout), push.index(guard))
+        between = push[push.index(checkout):push.index(guard)]
+        self.assertIn("ref: ${{ inputs.commit }}", between)
+        self.assertIn("persist-credentials: false", between)
 
     def test_the_workflow_says_provenance_is_left_out_for_now(self):
         self.assertIn("Build provenance attestations are not generated", self.text)
         self.assertIn("before the image package becomes public", self.text)
-        self.assertIn("build provenance attestations", INSTALL.read_text(encoding="utf-8"))
+        self.assertNotIn("or before the first stable release", self.text)
+        install = INSTALL.read_text(encoding="utf-8")
+        self.assertIn("build provenance attestations", install)
+        self.assertNotIn("or before the first stable release", install)
 
 
 class ImageFileListTest(unittest.TestCase):
