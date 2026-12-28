@@ -81,7 +81,11 @@ test.describe('signing in', () => {
 		expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('made-up');
 	});
 
-	test('wrong passwords have to wait, and then it goes on', async ({ page }) => {
+	test('wrong passwords have to wait, and then it goes on', async ({ page, library }) => {
+		// The wait is one second. Both clocks stand still, so a slow machine misses neither the wait nor the message.
+		await library.tell('hold');
+		await page.clock.install({ time: 0 });
+		await page.clock.pauseAt(1000);
 		await page.goto('/');
 		const button = page.getByRole('button', { name: 'Sign in' });
 		for (let n = 0; n < 5; n++) {
@@ -93,8 +97,13 @@ test.describe('signing in', () => {
 		await password(page).fill(GOOD);
 		await button.click();
 		await expect(page.getByRole('alert')).toHaveText('Too many tries. The next one is possible in 1 second.');
+		await page.clock.runFor(999);
 		await expect(button).toBeDisabled();
+		await library.tell('second');
+		await page.clock.runFor(1);
 		await expect(button).toBeEnabled();
+		await expect(page.getByRole('alert')).toBeEmpty();
+		await page.clock.resume();
 		await button.click();
 		await connected(page);
 	});
@@ -114,7 +123,7 @@ test.describe('signing in', () => {
 		await expect(page.getByRole('alert')).toContainText('does not answer');
 		await expect(password(page)).toHaveCount(0);
 		await page.unroute('**/api/v1/**');
-		await expect(heading(page, 'Sign in')).toBeVisible({ timeout: 10_000 });
+		await expect(heading(page, 'Sign in')).toBeVisible();
 	});
 });
 
@@ -154,7 +163,7 @@ test.describe('signing out', () => {
 	test('while the connection is lost is noticed afterwards', async ({ page, library }) => {
 		await open(page, '/');
 		await library.tell('stop', 'leave', 'start');
-		await expect(heading(page, 'Sign in')).toBeVisible({ timeout: 20_000 });
+		await expect(heading(page, 'Sign in')).toBeVisible();
 	});
 });
 

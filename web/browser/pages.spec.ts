@@ -34,7 +34,7 @@ test.describe('changes', () => {
 		await library.tell('stop');
 		await expect(page.getByRole('status')).toContainText('Connection lost');
 		await library.tell('finish', 'finish', 'add', 'finish', 'start');
-		await expect(page.getByRole('status')).toHaveText('Up to date', { timeout: 20_000 });
+		await expect(page.getByRole('status')).toHaveText('Up to date');
 		await expect(rows(page, 'done')).toHaveCount(done + 2);
 		await expect(rows(page, 'waiting')).toHaveCount(waiting - 1);
 		await page.reload();
@@ -47,7 +47,7 @@ test.describe('changes', () => {
 		await library.tell('add');
 		await expect(rows(page, 'waiting')).toHaveCount(waiting + 1);
 		await library.tell('restore');
-		await expect(rows(page, 'waiting')).toHaveCount(waiting, { timeout: 20_000 });
+		await expect(rows(page, 'waiting')).toHaveCount(waiting);
 		await expect(page.getByRole('status')).toHaveText('Up to date');
 		await library.tell('add');
 		await expect(rows(page, 'waiting')).toHaveCount(waiting + 1);
@@ -58,7 +58,7 @@ test.describe('changes', () => {
 		await page.goto('/');
 		await expect(page.getByText('Captionarr does not answer')).toBeVisible();
 		await page.unroute('**/api/v1/**');
-		await expect(page.getByRole('status')).toHaveText('Up to date', { timeout: 10_000 });
+		await expect(page.getByRole('status')).toHaveText('Up to date');
 	});
 });
 

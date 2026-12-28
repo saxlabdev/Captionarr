@@ -65,6 +65,15 @@ class Library:
         """The password was typed long ago."""
         self.server.config.app.state.access.clock = lambda: time.time() + access.PROVED + 1
 
+    def hold(self):
+        """Stops the clock of the door, so that no try comes too late on a slow machine."""
+        self.now = time.time()
+        self.server.config.app.state.access.clock = lambda: self.now
+
+    def second(self):
+        """Moves the stopped clock on by one second."""
+        self.now += 1
+
     def restore(self):
         """Puts the library of the beginning back, as from a backup. The administrator stays."""
         self.stop()
@@ -80,6 +89,7 @@ with tempfile.TemporaryDirectory(prefix="captionarr-browser-") as root:
     print(library.port, library.secret, flush=True)
     for line in sys.stdin:
         {"start": library.start, "stop": library.stop, "add": library.add, "finish": library.finish,
-         "leave": library.leave, "later": library.later, "restore": library.restore}[line.strip()]()  # fmt: skip
+         "leave": library.leave, "later": library.later, "hold": library.hold, "second": library.second,
+         "restore": library.restore}[line.strip()]()  # fmt: skip
         print("done", flush=True)
     library.stop()
