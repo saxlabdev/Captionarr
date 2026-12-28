@@ -7,7 +7,7 @@ python3 -m tests.fixtures.episodes.generate EMPTY_FOLDER   # build them to look 
 python3 -m unittest -v tests.test_episode_fixtures         # build, measure and check them
 ```
 
-You need Python 3.11 or newer and FFmpeg. Nothing is installed or downloaded.
+You need Python 3.12 or newer and FFmpeg. Nothing is installed or downloaded.
 
 ## The cases
 

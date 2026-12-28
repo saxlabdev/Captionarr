@@ -8,7 +8,7 @@ Every substantial ticket should have an outcome, starting context, dependencies,
 
 ## Run the pull request checks
 
-Use Python 3.11 or newer with FFmpeg and FFprobe on the path. From the repository root run the following command.
+Use Python 3.12 or newer with FFmpeg and FFprobe on the path. From the repository root run the following command.
 
 ```sh
 python3 -B tools/check_ci.py

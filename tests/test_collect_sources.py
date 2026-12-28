@@ -89,7 +89,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_it_belongs_to_the_pinned_av_and_the_page_names_its_build(self):
         pins = (ROOT / "requirements-speech.txt").read_text(encoding="utf-8")
-        self.assertIn(f"\nav=={self.manifest['av']};", pins)
+        self.assertIn(f"\nav=={self.manifest['av']}\n", pins)
         page = (ROOT / "docs" / "install.md").read_text(encoding="utf-8")
         self.assertIn(self.manifest["build"], page)
         urls = {one["url"] for one in self.manifest["sources"]}
