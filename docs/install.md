@@ -202,8 +202,8 @@ Images can be pulled once the image package is public. That is a separate step f
 corrected `v0.1.0-pre.2`; use that tag in the commands below when it is listed. While `docker pull` is refused (`denied`
 or `unauthorized`), the package is not public; until then build them locally as below.
 
-The pre-release images do not carry build provenance attestations. They must be added before the image
-package becomes public.
+Images from `v0.1.0-pre.2` onward carry build provenance attestations for each image digest, made by the
+release workflow. The earlier `v0.1.0-pre.1` images do not.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image

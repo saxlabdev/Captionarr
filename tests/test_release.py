@@ -46,7 +46,13 @@ class ReleaseWorkflowTest(unittest.TestCase):
         before, after = self.text.split("\n  push:\n", 1)
         self.assertNotIn("packages: write", before)
         self.assertIn("packages: write", after)
-        self.assertIn("permissions:\n      contents: read\n      packages: write", after)
+        self.assertIn(
+            "permissions:\n      contents: read\n      packages: write\n      id-token: write\n      attestations: write",
+            after,
+        )
+        for permission in ("id-token: write", "attestations: write"):
+            self.assertEqual(self.text.count(permission), 1)
+            self.assertNotIn(permission, before)
 
     def test_it_builds_and_tests_normal_and_web_without_gpu_and_without_latest(self):
         self.assertIn('"captionarr:$VERSION"', self.text)
@@ -108,13 +114,27 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("name: sources", build)
         self.assertIn("needs: build", push)
 
-    def test_the_workflow_says_provenance_is_left_out_for_now(self):
-        self.assertIn("Build provenance attestations are not generated", self.text)
-        self.assertIn("before the image package becomes public", self.text)
-        self.assertNotIn("or before the first stable release", self.text)
+    def test_the_workflow_and_page_name_the_provenance_attestations(self):
+        self.assertNotIn("Build provenance attestations are not generated", self.text)
+        self.assertIn("build provenance attestations", self.text)
         install = INSTALL.read_text(encoding="utf-8")
         self.assertIn("build provenance attestations", install)
-        self.assertNotIn("or before the first stable release", install)
+        self.assertNotIn("do not carry build provenance attestations", install)
+        self.assertIn("v0.1.0-pre.2", install)
+
+    def test_it_attests_the_pushed_image_digests(self):
+        _, push = self.text.split("\n  push:\n", 1)
+        self.assertIn("- name: Push to GHCR by tag\n        id: push", push)
+        action = "uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8"
+        self.assertEqual(push.count(action), 2)
+        self.assertIn("subject-name: ${{ steps.push.outputs.normal_name }}", push)
+        self.assertIn("subject-digest: ${{ steps.push.outputs.normal_digest }}", push)
+        self.assertIn("subject-name: ${{ steps.push.outputs.web_name }}", push)
+        self.assertIn("subject-digest: ${{ steps.push.outputs.web_digest }}", push)
+        self.assertEqual(push.count("push-to-registry: true"), 2)
+        self.assertIn('echo "normal_digest=$normal_digest" >> "$GITHUB_OUTPUT"', push)
+        self.assertIn('echo "web_digest=$web_digest" >> "$GITHUB_OUTPUT"', push)
+        self.assertLess(push.index('docker push "$normal"'), push.index(action))
 
 
 class ImageFileListTest(unittest.TestCase):
