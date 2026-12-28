@@ -7,6 +7,7 @@
     look_all looks at every video that waits, one after another
     choose   what a person answers, for a show or for one episode
     sounds   the audio streams of the videos where a person has to say which one, and choose_sounds takes the answers
+    unnamed  the videos whose name says no episode, or two shows, and name takes what a person says about them
     files    every video with its state and the reason, worked out from what is noted
 
 Nothing is ever changed in a media folder, and nothing here starts work. A name never decides that a show of a mixed
@@ -35,6 +36,7 @@ ANSWERS = ("belongs", "on", "off", "open")
 OFFICIAL = ("official_captions", "captions_beside", "captions_doubtful")
 SOUND = ("performance_unknown", "audio_unclear", "chosen_dub_missing")  # settled by choosing a sound
 SKIPPED_FOLDERS = ("@eadir", "#recycle", "$recycle.bin", "lost+found", "system volume information")
+UNCLEAR = ("which_episode", "which_show")  # settled by saying which episode this one video is
 WAITS_FOR = ("incomplete_video",)  # may still become whole
 
 
@@ -75,6 +77,7 @@ class Episode:
     now: tuple[tuple[str, str], ...]  # state and reason of each of its files
     yes: str | None
     answer: str | None
+    official: bool  # one of its files has official captions, also where another reason comes first
 
 
 @dataclass(frozen=True)
@@ -90,6 +93,21 @@ class Sounds:
     streams: tuple[Audio, ...]
     chosen: tuple[int, ...]  # positions of the sound that was chosen
     videos: tuple[tuple[int, str], ...] = field(repr=False)  # where each was seen, as a number, and its path
+
+
+@dataclass(frozen=True)
+class Unnamed:
+    """A video with an unclear name, or one that a person named. ``number`` is for exactly this file: one that takes its
+    place gets a new one."""
+
+    number: int
+    name: str = field(repr=False)  # its path below the library folder
+    now: tuple[str, str]  # state and reason
+    answer: str | None  # "is" or "off"
+    title: str | None = field(repr=False)  # and the rest is what it "is"
+    year: int | None
+    season: int | None
+    episode: str | None
 
 
 @dataclass(frozen=True)
@@ -231,8 +249,9 @@ def sweep(store: Store, now: float | None = None, told=naming.told) -> Swept:
             store.gone(os.fsdecode(path))
         if lost:  # a file that disagreed with one of them is read once more
             with _writing(store.db):
-                sql = "UPDATE file SET item = NULL, state = NULL, reason = NULL WHERE reason = 'other_episode'"
-                store.db.execute(sql)
+                _again(store, "other_episode")
+        with _writing(store.db):
+            _settled(store)
         total += len(found)
         closed += len(failed)
     return Swept(total, tuple(away), closed)
@@ -310,18 +329,25 @@ def _show(store: Store, found: _Found, now: float) -> int | None:
 
 
 def _note(store: Store, one: _Found, now: float, shows: dict) -> None:
-    show = None
-    if not one.extra and one.name:
+    show, given = None, _given(store, one.path, one.size, one.changed)
+    if not given and not one.extra and one.name:
         key = (one.name.show, one.name.year, one.name.ids, one.told.ids)
         if key not in shows:
             shows[key] = _show(store, one, now)
         show = shows[key]
     season, episode = (one.name.season, one.name.episode) if show else (None, None)
+    if given:
+        show, season, episode = given["show"], given["season"], given["episode"]
     row = store.db.execute("SELECT * FROM file WHERE path = ?", (one.path,)).fetchone()
     same = row and (row["size"], row["changed"]) == (one.size, one.changed)
     # What was read stays only as long as the video, its name and the subtitles beside it do.
     kept = same and (row["beside"], row["show"], row["season"], row["episode"]) == (one.beside, show, season, episode)
     unclear = "extra" if one.extra else "which_episode" if one.name is None else "which_show" if show is None else None
+    if given:
+        unclear = "off" if given["answer"] == "off" else None
+    elif unclear in UNCLEAR:
+        sql = "INSERT OR IGNORE INTO unnamed (path, size, changed, unclear) VALUES (?, ?, ?, ?)"
+        store.db.execute(sql, (one.path, one.size, one.changed, unclear))
     store.db.execute(
         "INSERT OR REPLACE INTO file (path, root, size, changed, beside, since, unclear, show, season, episode, kind,"
         " item, state, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -382,7 +408,8 @@ def episodes(store: Store, show: int, now: float | None = None) -> tuple[Episode
                 if then[0] == "ready" or then != _why(row, row["root_kind"], of_show, now):
                     yes = "belongs"
         states = tuple((one.state, one.reason) for _, one in found)
-        out.append(Episode(item, season, episode, states, yes, answers.get(item)))
+        official = any(row["reason"] == "official_captions" for row, _ in found)
+        out.append(Episode(item, season, episode, states, yes, answers.get(item), official))
     return tuple(sorted(out, key=_order))
 
 
@@ -469,11 +496,137 @@ def choose_sounds(store: Store, answers: list[tuple[Sounds, int]], by: str) -> N
                 store.db.execute(sql, (os.fsencode(path),))
 
 
+def _given(store: Store, path: bytes, size: int, changed: int):
+    """What a person said about exactly this file, if it was not taken back. Size and time are what a sweep knows a file
+    by, so another video at the same path asks again, and so does this one at another path."""
+    row = store.db.execute(
+        "SELECT n.* FROM named n JOIN unnamed u ON u.id = n.unnamed WHERE u.path = ? AND u.size = ? AND u.changed = ?"
+        " ORDER BY n.id DESC LIMIT 1",
+        (path, size, changed),
+    ).fetchone()
+    return row if row and row["answer"] != "open" else None
+
+
+def _unnamed(store: Store) -> dict[int, tuple]:
+    """Each video that can be named, and what was said about it, by number."""
+    sql = (
+        "SELECT u.*, f.unclear AS now, f.season, f.episode, w.title, w.year, r.path AS top FROM unnamed u"
+        " JOIN file f ON (f.path, f.size, f.changed) = (u.path, u.size, u.changed) JOIN root r ON r.id = f.root"
+        " LEFT JOIN show w ON w.id = f.show ORDER BY u.path"
+    )
+    rows = [(row, _given(store, row["path"], row["size"], row["changed"])) for row in store.db.execute(sql).fetchall()]
+    return {row["id"]: (row, given) for row, given in rows if given or row["now"] in UNCLEAR}
+
+
+def unnamed(store: Store, now: float | None = None) -> tuple[Unnamed, ...]:
+    """The videos that ask which episode or show they are, and those that a person answered this for."""
+    with store.reading():
+        states = {f.path: (f.state, f.reason) for f in _files(store, time.time() if now is None else now)}
+        return tuple(
+            Unnamed(
+                *(number, os.path.relpath(path := os.fsdecode(row["path"]), os.fsdecode(row["top"])), states[path]),
+                *(given and given["answer"], row["title"], row["year"], row["season"], row["episode"]),
+            )
+            for number, (row, given) in _unnamed(store).items()
+        )
+
+
+def name(store: Store, answers: dict[int, tuple | str], by: str) -> None:
+    """Keeps for each number that it is ``(show, season, episode)``, "off" to leave it out, or "open" to take the answer
+    back. All of them or none. ``show`` is a number, or a title and year for one that may be new."""
+    with _writing(store.db):
+        known = _unnamed(store)
+        shows = {n for (n,) in store.db.execute("SELECT DISTINCT show FROM file WHERE show IS NOT NULL")}
+        for number, what in answers.items():
+            if number not in known:
+                raise StoreError(f"{number} is not in the list")
+            row, given = known[number]
+            if what == "open" and not given:
+                raise StoreError(f"{number} has no answer")
+            answer, show, season, episode = (what, None, None, None) if isinstance(what, str) else ("is", *what)
+            if isinstance(show, tuple):
+                show = _titled(store, *show)
+            elif show is not None and show not in shows:
+                raise StoreError(f"there is no show {show}")
+            store.db.execute(
+                "INSERT INTO named (unnamed, answer, show, season, episode, given_by, created)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (number, answer, show, season, episode, by, time.time()),
+            )
+            if given and given["answer"] == "is":
+                _let_go(store, row["path"])
+            store.db.execute(
+                "UPDATE file SET unclear = ?, show = ?, season = ?, episode = ?, item = NULL, state = NULL,"
+                " reason = NULL WHERE path = ?",
+                ({"is": None, "off": "off", "open": row["unclear"]}[answer], show, season, episode, row["path"]),
+            )
+        _again(store, "other_episode")
+        _settled(store)
+
+
+def _titled(store: Store, title: str, year: int | None) -> int:
+    """The show with this name and year, as for a folder without numbers, or a new one."""
+    rows = store.db.execute("SELECT id, title FROM show WHERE year IS ?", (year,)).fetchall()
+    known = [row["id"] for row in rows if row["title"].casefold() == title.casefold()]
+    if len(known) > 1:
+        raise StoreError("two shows have this name; give the number of one")
+    sql = "INSERT INTO show (title, year, created) VALUES (?, ?, ?)"
+    return known[0] if known else store.db.execute(sql, (title, year, time.time())).lastrowid
+
+
+def _let_go(store: Store, path: bytes) -> None:
+    """An answer that is no longer given leaves the episode free, if nothing but such answers ever filed a video there.
+    Otherwise the right video would join the wrong one. The item keeps its picture and gets its next name with it."""
+    row = store.db.execute(
+        "SELECT c.item FROM sighting s JOIN source o ON o.id = s.source JOIN cut c ON c.id = o.cut"
+        " WHERE s.path = ? AND s.until IS NULL",
+        (path,),
+    ).fetchone()
+    if row is None or store.places(row["item"]) != [os.fsdecode(path)]:
+        return
+    answered = {place for (place,) in store.db.execute("SELECT path FROM unnamed")}
+    if {os.fsencode(p) for p in store.places(row["item"], past=True)} <= answered:
+        store.db.execute("UPDATE item SET show = NULL, season = NULL, episode = NULL WHERE id = ?", (row["item"],))
+
+
+def _twice(store: Store, row, picture: str | None = None) -> bool:
+    """Whether another video is said to be this episode too, and one of them only by an answer. Two names that say the
+    same are two versions of it, but an answer may be a slip. The one that asks already does not hold up the other.
+
+    With ``picture``, which is known as this episode, only one that was read and has another picture counts."""
+    others = store.db.execute(
+        "SELECT path, size, changed, item FROM file WHERE show = ? AND season IS ? AND episode = ? AND path <> ?"
+        " AND reason IS NOT 'two_videos'",
+        (row["show"], row["season"], row["episode"], row["path"]),
+    ).fetchall()
+    if picture:
+        sql = (
+            "SELECT 1 FROM sighting s JOIN source o ON o.id = s.source JOIN cut c ON c.id = o.cut"
+            " WHERE s.path = ? AND s.until IS NULL AND c.fingerprint <> ?"
+        )
+        others = [o for o in others if o["item"] and store.db.execute(sql, (o["path"], picture)).fetchone()]
+    return bool(others) and any(_given(store, o["path"], o["size"], o["changed"]) for o in (row, *others))
+
+
+def _settled(store: Store) -> None:
+    """What asked because of a second video is read again once there is none."""
+    for row in store.db.execute("SELECT * FROM file WHERE reason = 'two_videos'").fetchall():
+        if not _twice(store, row):
+            sql = "UPDATE file SET item = NULL, state = NULL, reason = NULL WHERE path = ?"
+            store.db.execute(sql, (row["path"],))
+
+
+def _again(store: Store, reason: str) -> None:
+    store.db.execute("UPDATE file SET item = NULL, state = NULL, reason = NULL WHERE reason = ?", (reason,))
+
+
 # --- why ------------------------------------------------------------------------------------------------------------
 
 
 def _why(row, root_kind: str, answer: str | None, now: float) -> tuple[str, str]:
     """The state of a file and the reason, from what is noted. The first thing that decides wins."""
+    if row["unclear"] == "off":
+        return "skipped", "chosen"
     if row["unclear"]:
         return ("skipped", "extra") if row["unclear"] == "extra" else ("asks", row["unclear"])
     if answer == "off":
@@ -648,8 +801,12 @@ def _identify(store: Store, path: str, row, seen) -> tuple[int | None, str | Non
             if wanted is None:
                 sql = "INSERT INTO item (show, season, episode, work, created) VALUES (?, ?, ?, ?, ?)"
                 return db.execute(sql, (*named, title, time.time())).lastrowid, None, None
+            if _twice(store, row):
+                return None, "asks", "two_videos"
             return wanted["id"], None, None
         if wanted and wanted["id"] == cut["item"]:
+            if _twice(store, row, seen.picture.fingerprint):
+                return None, "asks", "two_videos"
             return cut["item"], None, None
         elsewhere = [p for p in map(os.fsencode, store.places(cut["item"])) if p != os.fsencode(path)]
         old = db.execute("SELECT show FROM item WHERE id = ?", (cut["item"],)).fetchone()["show"]

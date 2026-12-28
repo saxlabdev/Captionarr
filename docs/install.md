@@ -379,6 +379,15 @@ What is counted as `asks` waits for you. `answer_questions.py` lists it by show 
 docker compose exec captionarr python3 -B tools/answer_questions.py /config/state
 ```
 
+A video whose name does not say which episode it is, or whose name or numbers fit more than one show, is listed
+by `name_videos.py`. You need not rename it. With `--is 41 12 S01E05` video 41 is that episode of show 12, whose number
+`answer_questions.py --shows` lists. With `--new 41 "Paper Boats (2019)" film` it is a film or show that is not known yet,
+`--leave 41` leaves it out, and `--undo 41` takes the answer back. Then run `read_library.py` again:
+
+```sh
+docker compose exec captionarr python3 -B tools/name_videos.py /config/state
+```
+
 Where it is unclear which sound of a video is the English dub, `choose_sound.py` lists the sounds. Play the video that it
 names, and choose with `--use 41 2`: sound 2 for the videos of number 41. Then run `read_library.py` again:
 
