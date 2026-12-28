@@ -27,8 +27,7 @@ jobs:
           if ! command -v ffmpeg || ! command -v ffprobe; then
             get() { sudo timeout "$1" sh -c 'apt-get update && apt-get install --no-install-recommends --download-only -y ffmpeg'; }
             # The nearest server sometimes sends 70 kB a second, so it would take a quarter of an hour. Then the next is asked.
-            cat /etc/apt/apt-mirrors.txt
-            if ! get 1; then
+            if ! get 90; then
               sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
               get 480
             fi
