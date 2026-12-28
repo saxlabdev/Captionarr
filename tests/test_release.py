@@ -120,10 +120,10 @@ class ReleaseWorkflowTest(unittest.TestCase):
         install = INSTALL.read_text(encoding="utf-8")
         self.assertIn("build provenance attestations", install)
         self.assertNotIn("do not carry build provenance attestations", install)
-        self.assertIn("v0.1.0-pre.2", install)
+        self.assertIn("v0.1.0-pre.3", install)
         self.assertIn("org.opencontainers.image.revision", install)
         self.assertIn(
-            "gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 --repo saxlabdev/Captionarr",
+            "gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 --repo saxlabdev/Captionarr",
             install,
         )
 
@@ -165,15 +165,15 @@ class PreReleasePagesTest(unittest.TestCase):
 
     def test_the_page_gives_the_fixed_tags_and_excludes_the_gpu_image(self):
         for wanted in (
-            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2",
-            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web",
+            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3",
+            "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web",
             "no `latest` tag",
             "NVIDIA image is **not published**",
             "no stable promise",
         ):
             self.assertIn(wanted, self.page)
-        self.assertIn("ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2", self.template)
-        self.assertIn("<Tag>v0.1.0-pre.2</Tag>", self.template)
+        self.assertIn("ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3", self.template)
+        self.assertIn("<Tag>v0.1.0-pre.3</Tag>", self.template)
         self.assertIn("not published yet", self.template)
 
     def test_the_upgrade_path_says_to_stop_copy_and_restore_the_config(self):
