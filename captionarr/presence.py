@@ -28,6 +28,7 @@ WORDS = (
     "not_allowed",  # the speech service was not allowed
     "service_away",
     "model",  # there is no model that fits, or it does not run here
+    "another_run",  # another program has work that is not finished
     "trouble",  # what the program itself says
 )
 

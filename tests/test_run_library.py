@@ -6,7 +6,7 @@ import os
 import sqlite3
 from unittest import mock
 
-from captionarr import library, orders, remote, store as st
+from captionarr import jobs, library, orders, remote, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -76,6 +76,23 @@ class Running(Case):
         with mock.patch.object(tool, "_closed", lambda folder: folder == str(self.top)):  # it would be made in there
             self.turns(self.start())
         self.assertEqual((self.words, self.out.exists()), (["closed"], False))
+
+    def test_an_episode_that_was_cut_off_goes_on_at_the_next_start(self):
+        self.give("sample")
+
+        def killed(*_):  # nothing is given back
+            raise SystemExit
+
+        with mock.patch.object(self.listener, "hear", killed), self.assertRaises(SystemExit):
+            self.turns()
+        states = lambda: [tuple(r) for r in self.store.db.execute("SELECT state, worker FROM job")]  # noqa: E731
+        self.assertEqual(states(), [("claimed", tool.WORKER)])
+        jobs.recover(self.store, gone="demonstration")
+        self.assertEqual(states(), [("claimed", tool.WORKER)])  # that of another program is left alone
+        with mock.patch.object(tool, "Whisper", self.recogniser), mock.patch.object(library, "SETTLED", 0.0), \
+                contextlib.redirect_stdout(io.StringIO()) as said:  # fmt: skip
+            tool.main([str(self.state), str(self.out), "--model", "made up"], wait=mock.Mock(side_effect=KeyboardInterrupt))
+        self.assertIn("The sample is there", said.getvalue())
 
     def test_it_measures_what_a_video_takes(self):
         times = []

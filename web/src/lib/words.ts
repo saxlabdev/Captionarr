@@ -110,6 +110,7 @@ const HOLDS: Record<string, string> = {
 	not_allowed: 'the speech service has to be allowed first, on the page Access.',
 	service_away: 'the speech service does not answer or is busy.',
 	model: 'the speech model is missing or does not run here.',
+	another_run: 'another run is at work, or was stopped less than 15 minutes ago.',
 	trouble: 'the log of the Captionarr container says why.'
 };
 /** Why nothing goes on although it was asked for, or could not if it were. */

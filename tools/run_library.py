@@ -29,13 +29,14 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import library, orders, presence, recognition, remote, speech  # noqa: E402
+from captionarr import jobs, library, orders, presence, recognition, remote, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed  # noqa: E402
 from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped, why  # noqa: E402
 
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
+WORKER = "library"  # only this program claims work under this name, and only one of it runs
 BLINK = 5.0  # seconds between two looks for a new answer
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
@@ -106,10 +107,10 @@ class Worker:
             return self._make(maker, one) if step == "make" else self._read(maker, one)
         if closed:
             self.tell(f"{closed} videos wait, because their folder cannot be written to", "closed")
-        elif order.answer == "all":
-            self.tell("Nothing to do. New videos are found by themselves", "nothing")
         elif away or swept.away or any(f.reason == "still_copying" for f in noted):
             self.tell("Waiting for videos that are away or still being copied", "videos_away")
+        elif order.answer == "all":
+            self.tell("Nothing to do. New videos are found by themselves", "nothing")
         else:
             orders.end(self.store, order, "failed" if self.failed else "nothing_ready")
             self.say("No sample could be made" if self.failed else "No video is ready for a sample")
@@ -138,7 +139,7 @@ class Worker:
             slow(recognizer)
             recognizer.request()  # a model that is not there is said before anything is read
             self.maker = Maker(self.store, recognizer, self.out, self.say, self.top,
-                               hearing=lambda names: self.ears(names=names))  # fmt: skip
+                               hearing=lambda names: self.ears(names=names), worker=WORKER)  # fmt: skip
         return self.maker
 
     def _read(self, maker: Maker, one: library.File) -> bool:
@@ -173,7 +174,7 @@ class Worker:
         self.told = None
         if result is None or result in FOR_ALL:
             self.maker = None  # the speech service may have another model when it is back
-            self.shows({None: "closed", "permission": "not_allowed", "another_worker": "trouble"}.get(result, "service_away"))
+            self.shows({None: "closed", "permission": "not_allowed", "another_worker": "another_run"}.get(result, "service_away"))
             return False
         if result != "done":
             self._fail(key)
@@ -260,6 +261,7 @@ def main(argv=None, wait=time.sleep) -> int:
             return remote.chosen(args.state, lambda **here: Whisper(args.model, **here))(**how)
 
         with Store(args.state) as store, presence.Presence(args.state) as here:
+            jobs.recover(store, gone=WORKER)  # of one that was ended in the middle of an episode
             Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed).run(wait)
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)

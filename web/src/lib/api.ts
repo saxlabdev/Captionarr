@@ -137,7 +137,7 @@ export interface Sample {
 }
 
 export interface Work {
-	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'model' | 'trouble' | null;
+	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'model' | 'another_run' | 'trouble' | null;
 	order: number;
 	answer: 'sample' | 'all' | 'stop' | null;
 	end: 'done' | 'nothing_ready' | 'failed' | null;
