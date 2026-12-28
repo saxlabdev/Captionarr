@@ -61,11 +61,13 @@ class Question:
     official: int  # videos with captions of this dub that were read. "on" is also for these
     yes: str | None
     answer: str | None
+    own: int = 0  # of the open ones, those whose episode has an answer of its own, which wins over that of the show
 
 
 @dataclass(frozen=True)
 class Episode:
-    """One episode of a show, or a film. ``yes`` and ``answer`` are as in :class:`Question`, but for it alone."""
+    """One episode of a show, or a film. ``answer`` is for it alone, and so is ``yes``: the answer that gets it a
+    subtitle, or takes away what stands in the way. ``None`` means that no answer would."""
 
     item: int | None  # None until one of its files was read
     season: int | None
@@ -374,8 +376,11 @@ def episodes(store: Store, show: int, now: float | None = None) -> tuple[Episode
         yes = None
         if any(row["reason"] in OFFICIAL for row, _ in found):
             yes = "on"
-        elif any(_why(r, r["root_kind"], of_show, now) != _why(r, r["root_kind"], "belongs", now) for r, _ in found):
-            yes = "belongs"
+        else:
+            for row, _ in found:
+                then = _why(row, row["root_kind"], "belongs", now)
+                if then[0] == "ready" or then != _why(row, row["root_kind"], of_show, now):
+                    yes = "belongs"
         states = tuple((one.state, one.reason) for _, one in found)
         out.append(Episode(item, season, episode, states, yes, answers.get(item)))
     return tuple(sorted(out, key=_order))
@@ -508,7 +513,8 @@ def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
     now = time.time() if now is None else now
     with store.reading():
         answers, found = _answers(store, "show"), collections.defaultdict(list)
-        asks = {f.path: f.reason for f in _files(store, now) if f.state == "asks"}
+        open_ = {f.path: f for f in _files(store, now) if f.state == "asks"}
+        items = _answers(store, "item")
         rows = "SELECT f.*, r.kind AS root_kind FROM file f JOIN root r ON r.id = f.root"
         for row in store.db.execute(rows):
             found[row["show"]].append(row)
@@ -516,7 +522,8 @@ def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
     out = []
     for show, title, year in shows:
         of_show = found[show]
-        here = collections.Counter(asks[p] for p in (os.fsdecode(r["path"]) for r in of_show) if p in asks)
+        asks = [open_[p] for p in (os.fsdecode(r["path"]) for r in of_show) if p in open_]
+        here = collections.Counter(f.reason for f in asks)
         if not here and show not in answers:
             continue
         yes = None
@@ -527,7 +534,8 @@ def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
         ):
             yes = "belongs"
         official = sum(r["reason"] == "official_captions" for r in of_show)
-        out.append(Question(show, title, year, dict(here), official, yes, answers.get(show)))
+        own = sum(f.item in items for f in asks)
+        out.append(Question(show, title, year, dict(here), official, yes, answers.get(show), own))
     return tuple(out)
 
 
