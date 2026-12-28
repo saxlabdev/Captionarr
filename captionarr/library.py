@@ -6,6 +6,7 @@
     look     reads one video to its end: which episode it is, which dub, and whether it has official captions
     look_all looks at every video that waits, one after another
     choose   what a person answers, for a show or for one episode
+    sounds   the audio streams of the videos where a person has to say which one, and choose_sounds takes the answers
     files    every video with its state and the reason, worked out from what is noted
 
 Nothing is ever changed in a media folder, and nothing here starts work. A name never decides that a show of a mixed
@@ -24,7 +25,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 
 from . import captions, naming, sound
-from .observe import Unusable, observe
+from .observe import Audio, Unusable, labels, observe, state
 from .store import Store, StoreError, _writing
 
 SETTLED = 60.0  # seconds for which a file has to look the same. The clock of a network drive is not asked
@@ -32,6 +33,7 @@ KINDS = ("anime", "mixed")
 # "belongs": it is wanted here. "on": also if it has official captions. "off": leave it out. "open" takes it back.
 ANSWERS = ("belongs", "on", "off", "open")
 OFFICIAL = ("official_captions", "captions_beside", "captions_doubtful")
+SOUND = ("performance_unknown", "audio_unclear", "chosen_dub_missing")  # settled by choosing a sound
 SKIPPED_FOLDERS = ("@eadir", "#recycle", "$recycle.bin", "lost+found", "system volume information")
 WAITS_FOR = ("incomplete_video",)  # may still become whole
 
@@ -59,6 +61,21 @@ class Question:
     official: int  # videos with captions of this dub that were read. "on" is also for these
     yes: str | None
     answer: str | None
+
+
+@dataclass(frozen=True)
+class Sounds:
+    """Videos of one show whose files say the same about their audio streams, so one answer is for all of them.
+
+    ``number`` stays the same as long as its oldest video does. A file that takes the place of another gets a new one."""
+
+    number: int
+    title: str = field(repr=False)
+    year: int | None
+    reasons: tuple[str, ...]
+    streams: tuple[Audio, ...]
+    chosen: tuple[int, ...]  # positions of the sound that was chosen
+    videos: tuple[tuple[int, str], ...] = field(repr=False)  # where each was seen, as a number, and its path
 
 
 @dataclass(frozen=True)
@@ -325,6 +342,83 @@ def _answers(store: Store, of: str) -> dict[int, str]:
     rows = store.db.execute(f"SELECT {of}, answer FROM wanted WHERE {of} IS NOT NULL ORDER BY id")
     newest = {number: answer for number, answer in rows}
     return {number: answer for number, answer in newest.items() if answer != "open"}
+
+
+def sounds(store: Store, answered: bool = False, now: float | None = None) -> tuple[tuple[Sounds, ...], int]:
+    """The videos that wait for a choice of sound or, with ``answered``, those that have one. And how many of them could
+    not be looked at, because they are away or changed. Titles are not stored, so the start of every file is read."""
+    now = time.time() if now is None else now
+    with store.reading():
+        sql = (
+            "SELECT f.*, s.id AS seen, s.source, w.title, w.year FROM file f JOIN show w ON w.id = f.show"
+            " JOIN sighting s ON s.path = f.path AND s.until IS NULL WHERE f.item IS NOT NULL"
+        )
+        rows, todo = {os.fsdecode(row["path"]): row for row in store.db.execute(sql)}, []
+        for one in _files(store, now):
+            if one.path not in rows:
+                continue
+            row, asks = rows[one.path], one.state == "asks" and one.reason in SOUND
+            chosen = tuple(store.chosen(row["source"]))
+            if (chosen and not asks) if answered else asks:
+                todo.append((one, row, chosen, len(store.recordings(row["source"]))))
+    alike, away = collections.defaultdict(list), 0
+    for one, row, chosen, count in todo:
+        try:
+            before = state(one.path)
+            streams = labels(one.path)
+            same = state(one.path) == before and before[2:] == (row["size"], row["changed"])
+        except (OSError, Unusable):
+            same = False
+        if not same or len(streams) != count:
+            away += 1
+            continue
+        alike[row["show"], streams, chosen].append((row, one))
+    found = [
+        Sounds(
+            *(min(row["seen"] for row, _ in videos), videos[0][0]["title"], videos[0][0]["year"]),
+            *(tuple(sorted({one.reason for _, one in videos})), streams, chosen),
+            tuple((row["seen"], one.path) for row, one in videos),
+        )
+        for (_, streams, chosen), videos in alike.items()
+    ]
+    return tuple(sorted(found, key=lambda s: (s.title.casefold(), s.number))), away
+
+
+def choose_sounds(store: Store, answers: list[tuple[Sounds, int]], by: str) -> None:
+    """Keeps the sound at this position for every video of each group, or nothing at all. The videos are read once more
+    after it, because whether one has captions already depends on its sound.
+
+    A sound that the episode was chosen or worked on for before counts as another dub, unless it is known to be the same.
+    Otherwise it would ask for ever whether the words of the old subtitle hold for the new sound. So it is heard again."""
+    kept = []
+    with _writing(store.db):
+        for group, position in answers:
+            for seen, path in group.videos:
+                row = store.db.execute(
+                    "SELECT s.source, f.item FROM file f JOIN sighting s ON s.path = f.path AND s.until IS NULL"
+                    " WHERE s.id = ? AND f.path = ? AND f.item IS NOT NULL",
+                    (seen, os.fsencode(path)),
+                ).fetchone()
+                if row is None:
+                    raise StoreError("a video changed in the meantime, so list them again")
+                heard = store.recordings(row["source"])
+                if not 0 <= position < len(heard):
+                    raise StoreError("there is no such sound")
+                kept.append((row["item"], heard[position]))
+        for item, recording in kept:
+            sql = "SELECT recording FROM choice WHERE item = ? UNION SELECT recording FROM job WHERE item = ?"
+            for (old,) in store.db.execute(sql, (item, item)).fetchall():
+                if store.compare(old, recording) == "unknown":
+                    store._add(
+                        "INSERT INTO verdict (a, b, answer, given_by, evidence, created) VALUES (?, ?, ?, ?, ?, ?)",
+                        *(*sorted((old, recording)), "other", by, '{"because": "another sound was chosen"}', time.time()),
+                    )
+        for item, recording in kept:
+            store._choose(item, recording, by)
+        for group, _ in answers:
+            for _, path in group.videos:  # and other files of the same episode, which the choice is for too
+                sql = "UPDATE file SET state = NULL, reason = NULL WHERE item = (SELECT item FROM file WHERE path = ?)"
+                store.db.execute(sql, (os.fsencode(path),))
 
 
 # --- why ------------------------------------------------------------------------------------------------------------
