@@ -61,6 +61,73 @@ class Captions(Asking):
         self.assertIn(f"{show} has two answers", self.run_tool("--make", show, "--leave", show, code=1))
         self.assertEqual(self.count("wanted"), 0)
 
+    def item(self, path):
+        return self.one(path).item
+
+    def reasons(self):
+        return [(self.one(p).state, self.one(p).reason) for p in (self.doubtful, self.official)]
+
+    def test_one_episode_is_turned_on_and_the_others_stay_as_they_are(self):
+        show, doubtful, official = self.number(self.doubtful), self.item(self.doubtful), self.item(self.official)
+        said = self.run_tool("--show", show)
+        self.assertTrue(said.startswith("Private: "))
+        self.assertIn(f"{SHOW}: 2 episodes\n", said)
+        self.assertIn(f"{doubtful:6}  S01E01: may have captions of its English dub already\n", said)
+        self.assertIn(f"{official:6}  S01E02: has official captions\n", said)
+        self.assertNotIn(OTHER, said)
+        said = self.run_tool("--show", show, "--make", doubtful)
+        self.assertIn("S01E01: gets subtitles (your answer: make subtitles, also with official captions)\n", said)
+        self.assertEqual(self.reasons(), [("ready", "chosen"), ("skipped", "official_captions")])
+        self.run_tool("--show", show, "--make", official, "--leave", doubtful)
+        self.assertEqual(self.reasons(), [("skipped", "chosen"), ("ready", "chosen")])
+        self.run_tool("--show", show, "--undo", official, doubtful)
+        self.assertEqual(self.reasons(), [("asks", "captions_doubtful"), ("skipped", "official_captions")])
+
+    def test_the_answer_for_an_episode_wins_over_that_of_its_show(self):
+        show, doubtful = self.number(self.doubtful), self.item(self.doubtful)
+        self.run_tool("--leave", show)
+        self.assertIn("S01E01: left out\n", self.run_tool("--show", show))
+        self.run_tool("--show", show, "--make", doubtful)
+        self.assertEqual(self.reasons(), [("ready", "chosen"), ("skipped", "chosen")])
+        self.run_tool("--make", show)
+        self.run_tool("--show", show, "--leave", doubtful)
+        self.assertEqual(self.reasons(), [("skipped", "chosen"), ("ready", "chosen")])
+
+    def test_a_wrong_episode_keeps_no_answer(self):
+        show, doubtful, other = self.number(self.doubtful), self.item(self.doubtful), self.item(self.other)
+        for given, why in (
+            (("--make", doubtful, other), f"{other} is not in the list"),
+            (("--make", doubtful, "--leave", doubtful), f"{doubtful} has two answers"),
+        ):  # fmt: skip
+            self.assertIn(why, self.run_tool("--show", show, *given, code=1))
+        self.assertIn("99 is not in the list", self.run_tool("--show", 99, code=1))
+        self.assertIn("--make cannot settle", self.run_tool("--show", self.number(self.other), "--make", other, code=1))
+        self.assertEqual(self.count("wanted"), 0)
+
+    def test_an_episode_that_was_not_read_has_no_number_yet(self):
+        self.episode(3, 4)
+        self.sweep()
+        self.assertIn("     -  S01E03: was not read yet\n", self.run_tool("--show", self.number(self.doubtful)))
+
+    def test_the_order_and_names_of_episodes(self):
+        for name in ("S01E10", "S00E02", "OVA 1", "S01E11-E12"):
+            self.put(f"{SHOW}/{SHOW} - {name}.mkv")
+        self.put(f"{SHOW}/{SHOW} - 03.mkv")
+        self.sweep()
+        said = self.run_tool("--show", self.number(self.doubtful)).splitlines()[3:]
+        self.assertEqual([line[8:].split(":")[0] for line in said],
+                         ["S00 OVA 1", "S00E02", "S01E01", "S01E02", "S01E10", "S01E11-12", "E03"])  # fmt: skip
+
+    def test_a_question_that_stays_open_after_a_yes_is_said(self):
+        self.episode(4, 1, texts=("",))  # the picture of the first
+        self.run_all()
+        show = self.number(self.doubtful)
+        said = self.run_tool()
+        self.assertIn("--make does not settle this: the same picture is known as another episode", said)
+        said = self.run_tool("--make", show)
+        self.assertIn("Open questions: 1", said)
+        self.assertIn("only --leave helps here", said)
+
     def test_a_folder_without_a_library_stays_as_it_is(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(tool.main([str(self.top / "nothing")]), 1)
@@ -83,6 +150,27 @@ class Mixed(Asking):
         self.run_all()
         self.assertEqual(self.one(path).reason, "official_captions")  # still respected
         self.assertIn(f"{SHOW}: make subtitles\n", self.run_tool())
+
+    def test_one_film_or_episode_of_a_show_that_is_left_out(self):
+        first, second = self.episode(1, 1), self.episode(2, 2)
+        self.put(f"{SHOW}/tvshow.nfo", ANIME)
+        self.run_all()
+        show = self.number(first)
+        self.assertIn(f"{show:6}  {SHOW}\n", self.run_tool("--shows"))
+        library.choose(self.store, "off", "owner", show=show)
+        said = self.run_tool("--show", show, "--make", self.one(first).item)
+        self.assertIn("S01E01: gets subtitles (your answer: make subtitles)\n", said)
+        self.assertEqual((self.one(first).state, self.one(second).state), ("ready", "skipped"))
+
+    def test_a_second_question_after_the_first_yes_can_be_settled_too(self):
+        path = self.episode(1, 1, texts=("",))
+        self.run_all()
+        self.run_tool("--make", self.number(path))
+        self.run_all(lambda *_: None)
+        self.assertEqual(self.one(path).reason, "captions_doubtful")
+        self.assertNotIn("helps here", self.run_tool())
+        self.run_tool("--make", self.number(path))
+        self.assertEqual(self.one(path).state, "ready")
 
     def test_a_yes_is_not_offered_twice(self):
         first = self.episode(1, 1)
