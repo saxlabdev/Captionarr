@@ -8,7 +8,7 @@ It does nothing until there is an answer, and the newest one counts. Give it on 
 
 ``sample`` makes one subtitle and stops, ``all`` goes on with every video that is ready and with those that come later,
 and ``stop`` ends the work after the episode that it is at. ``--show N`` takes the sample from this show, with the number
-that answer_questions.py lists. The folders of the library are named with read_library.py.
+that answer_questions.py lists. The folders of the library are named with read_library.py. Until then it waits.
 
 A video gets its subtitle as soon as it was read, so the first ones come before the whole library is read. One that
 cannot be done is left until the next answer or the next start. If the speech service is away, or a folder cannot be
@@ -29,13 +29,14 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import library, orders, presence, recognition, remote, speech  # noqa: E402
+from captionarr import jobs, library, orders, presence, recognition, remote, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed  # noqa: E402
-from tools.read_library import STOPS, Refused, _outside, slow, stopped, why  # noqa: E402
+from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped, why  # noqa: E402
 
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
+WORKER = "library"  # only this program claims work under this name, and only one of it runs
 BLINK = 5.0  # seconds between two looks for a new answer
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
@@ -46,8 +47,9 @@ BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics car
 class Worker:
     """``ears`` makes a recogniser, with names if it is given some. It is made when the first video needs it."""
 
-    def __init__(self, store: Store, state, out: str | None, ears, say, top=False, shows=lambda word: None):
-        self.shows = shows  # one word for the web interface, as in captionarr/presence.py
+    def __init__(self, store: Store, state, out: str | None, ears, say, top=False, shows=lambda word: None,
+                 timed=lambda step, seconds: None):  # fmt: skip
+        self.shows, self.timed = shows, timed  # for the web interface, as in captionarr/presence.py
         self.store, self.state, self.out, self.ears, self.say, self.top = store, state, out, ears, say, top
         self.maker = self.order = self.told = None
         self.left, self.count, self.failed = set(), 0, 0  # what did not work, as in _key
@@ -70,6 +72,10 @@ class Worker:
         order = orders.newest(self.store)
         if order is None or not order.open:
             self.order = order
+            self._maker()  # a model or a service that cannot be used is said before anyone asks for a sample
+            if self.out is not None and _closed(_there(self.out)):
+                self.tell(CLOSED, "closed")
+                return False
             self.tell("Waiting for an answer: sample or all" if order is None or order.answer == "sample" else "Stopped", "idle")
             return False
         if self.order is None or self.order.id != order.id:
@@ -101,10 +107,10 @@ class Worker:
             return self._make(maker, one) if step == "make" else self._read(maker, one)
         if closed:
             self.tell(f"{closed} videos wait, because their folder cannot be written to", "closed")
-        elif order.answer == "all":
-            self.tell("Nothing to do. New videos are found by themselves", "nothing")
         elif away or swept.away or any(f.reason == "still_copying" for f in noted):
             self.tell("Waiting for videos that are away or still being copied", "videos_away")
+        elif order.answer == "all":
+            self.tell("Nothing to do. New videos are found by themselves", "nothing")
         else:
             orders.end(self.store, order, "failed" if self.failed else "nothing_ready")
             self.say("No sample could be made" if self.failed else "No video is ready for a sample")
@@ -133,7 +139,7 @@ class Worker:
             slow(recognizer)
             recognizer.request()  # a model that is not there is said before anything is read
             self.maker = Maker(self.store, recognizer, self.out, self.say, self.top,
-                               hearing=lambda names: self.ears(names=names))  # fmt: skip
+                               hearing=lambda names: self.ears(names=names), worker=WORKER)  # fmt: skip
         return self.maker
 
     def _read(self, maker: Maker, one: library.File) -> bool:
@@ -141,7 +147,7 @@ class Worker:
             heard = speech.transcribe(self.store, source, position, path, seen, maker.recognizer, spans=spans)
             return recognition.words_of(self.store, heard)
 
-        key = self._key("read", one)
+        key, started = self._key("read", one), time.monotonic()
         try:
             found = library.look(self.store, one.path, hear, again=one.reason == "too_slow")
         except StoreError:
@@ -152,12 +158,14 @@ class Worker:
             return self._broken(key)
         if found.reason in UNREAD:
             self.left.add(key)
+        else:
+            self.timed("read", time.monotonic() - started)
         self.say(f"read: {found.state}, {found.reason}")
         self.told = None
         return True
 
     def _make(self, maker: Maker, one: library.File) -> bool:
-        key = self._key("make", one)
+        key, started = self._key("make", one), time.monotonic()
         maker.look_up([one])
         self.count += 1
         result = maker.make(self.count, one)
@@ -166,11 +174,13 @@ class Worker:
         self.told = None
         if result is None or result in FOR_ALL:
             self.maker = None  # the speech service may have another model when it is back
-            self.shows({None: "closed", "permission": "not_allowed", "another_worker": "trouble"}.get(result, "service_away"))
+            self.shows({None: "closed", "permission": "not_allowed", "another_worker": "another_run"}.get(result, "service_away"))
             return False
         if result != "done":
             self._fail(key)
-        elif self.order.answer == "sample":
+            return True
+        self.timed("make", time.monotonic() - started)
+        if self.order.answer == "sample":
             item = self.store.db.execute("SELECT item FROM file WHERE path = ?", (os.fsencode(one.path),)).fetchone()[0]
             orders.end(self.store, self.order, "done", item)
             self.say("The sample is there")
@@ -190,6 +200,26 @@ class Worker:
                 with contextlib.suppress(sqlite3.Error):  # said by the next turn, if it lasts
                     now = orders.newest(self.store)
                     more = (now and now.id) != (self.order and self.order.id)
+
+
+def _there(folder: str) -> str:
+    """The folder, or the one above it that it would be made in."""
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    return folder
+
+
+def _folders_named(state: str, wait) -> None:
+    """Comes back when there is a library. A container starts this before a person could name one."""
+    said = False
+    while True:
+        try:
+            return _outside(state, [])
+        except NoFolder:
+            if not said:
+                print("Waiting for a library. Name its folders with read_library.py --only-add", flush=True)
+            said = True
+            wait(BLINK)
 
 
 def main(argv=None, wait=time.sleep) -> int:
@@ -215,14 +245,14 @@ def main(argv=None, wait=time.sleep) -> int:
     except ValueError as error:
         parser.error(str(error))
     try:
-        if not os.path.isfile(os.path.join(args.state, "state.db")):
-            raise StoreError("there is no library in this state folder; read_library.py makes one")
         if args.answer:
+            if not os.path.isfile(os.path.join(args.state, "state.db")):
+                raise StoreError("there is no library in this state folder; read_library.py makes one")
             with Store(args.state) as store:
                 orders.give(store, args.answer, "owner", args.show)
             print("noted")
             return 0
-        _outside(args.state, [])
+        _folders_named(args.state, wait)
         out = None if args.beside else os.path.realpath(args.out)
         if out:
             _outside(args.state, [], out)
@@ -231,7 +261,8 @@ def main(argv=None, wait=time.sleep) -> int:
             return remote.chosen(args.state, lambda **here: Whisper(args.model, **here))(**how)
 
         with Store(args.state) as store, presence.Presence(args.state) as here:
-            Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says).run(wait)
+            jobs.recover(store, gone=WORKER)  # of one that was ended in the middle of an episode
+            Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed).run(wait)
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)
         return 130

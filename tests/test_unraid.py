@@ -1,5 +1,6 @@
 """The Unraid template agrees with the compose file and the install tools. No Docker daemon needed."""
 
+import json
 import re
 import subprocess
 import unittest
@@ -35,8 +36,8 @@ class UnraidTemplateTest(unittest.TestCase):
     def test_it_is_a_version_2_container_for_the_fixed_pre_release_image(self):
         self.assertEqual(self.root.tag, "Container")
         self.assertEqual(self.root.get("version"), "2")
-        self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1")
-        self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.1")
+        self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2")
+        self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.2")
         self.assertIn("once the image package is public", self.text)
         self.assertNotIn("&hyphen;", self.text)
         self.assertIn("docker build -t captionarr .", self.root.findtext("Requires"))
@@ -62,8 +63,12 @@ class UnraidTemplateTest(unittest.TestCase):
             self.assertEqual(config.get("Mask"), "false")
 
     def test_it_keeps_the_same_command_and_the_healthcheck_as_compose(self):
-        self.assertEqual(self.root.findtext("PostArgs"), "sleep infinity")
-        self.assertIn('command: ["sleep", "infinity"]', self.main)
+        wanted = ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model"]
+        model = "/models/${CAPTIONARR_MODEL:-large-v3-turbo}"
+        self.assertIn(f"    command: {json.dumps([*wanted, model])}\n", self.main)
+        post = f"printf '%s\\n' {self.root.findtext('PostArgs')}"  # as the shell of the host takes it apart
+        args = subprocess.run(["sh", "-c", post], capture_output=True, check=True, text=True).stdout.splitlines()
+        self.assertEqual(args, ["sh", "-c", f"exec {' '.join(wanted)} /models/$CAPTIONARR_MODEL"])
         extra = self.root.findtext("ExtraParams")
         self.assertIn("--restart=unless-stopped", extra)
         self.assertIn("--init", extra)

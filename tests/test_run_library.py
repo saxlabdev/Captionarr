@@ -6,7 +6,7 @@ import os
 import sqlite3
 from unittest import mock
 
-from captionarr import library, orders, remote, store as st
+from captionarr import jobs, library, orders, remote, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -65,7 +65,41 @@ class Running(Case):
             self.assertEqual(self.turns(), ["Waiting for an answer: sample or all"])
             self.assertEqual(self.turns(), [])  # said once
             self.assertEqual(self.turns(self.start()), ["Waiting for an answer: sample or all"])  # as after a restart
-        self.assertEqual((self.asked, self.listener.heard, self.out.exists()), (0, 0, False))
+        self.assertEqual((self.listener.heard, self.out.exists()), (0, False))
+
+    def test_what_is_missing_is_said_before_a_sample_is_asked_for(self):
+        self.worker.ears = mock.Mock(side_effect=tool.Missing("there is no model"))
+        with self.assertRaises(KeyboardInterrupt):
+            self.worker.run(mock.Mock(side_effect=KeyboardInterrupt))
+        self.assertEqual((self.said, self.words), (["Waiting: there is no model"], ["model"]))
+        self.words.clear()
+        with mock.patch.object(tool, "_closed", lambda folder: folder == str(self.top)):  # it would be made in there
+            self.turns(self.start())
+        self.assertEqual((self.words, self.out.exists()), (["closed"], False))
+
+    def test_an_episode_that_was_cut_off_goes_on_at_the_next_start(self):
+        self.give("sample")
+
+        def killed(*_):  # nothing is given back
+            raise SystemExit
+
+        with mock.patch.object(self.listener, "hear", killed), self.assertRaises(SystemExit):
+            self.turns()
+        states = lambda: [tuple(r) for r in self.store.db.execute("SELECT state, worker FROM job")]  # noqa: E731
+        self.assertEqual(states(), [("claimed", tool.WORKER)])
+        jobs.recover(self.store, gone="demonstration")
+        self.assertEqual(states(), [("claimed", tool.WORKER)])  # that of another program is left alone
+        with mock.patch.object(tool, "Whisper", self.recogniser), mock.patch.object(library, "SETTLED", 0.0), \
+                contextlib.redirect_stdout(io.StringIO()) as said:  # fmt: skip
+            tool.main([str(self.state), str(self.out), "--model", "made up"], wait=mock.Mock(side_effect=KeyboardInterrupt))
+        self.assertIn("The sample is there", said.getvalue())
+
+    def test_it_measures_what_a_video_takes(self):
+        times = []
+        self.worker.timed = lambda step, seconds: times.append((step, seconds >= 0))
+        self.give("sample")
+        self.turns()
+        self.assertEqual(times, [("make", True)])
 
     def test_a_sample_is_one_subtitle_also_after_a_restart(self):
         self.give("sample")
@@ -255,6 +289,26 @@ class Answers(Case):
             self.assertEqual([tuple(r) for r in store.db.execute("SELECT * FROM file")], before)
         with Store(self.state) as store:
             self.assertIsNone(orders.newest(store))  # so nothing starts after going back and forth
+
+    def test_it_waits_until_there_is_a_library(self):
+        state, waits, said = self.top / "later", [], io.StringIO()
+
+        def wait(seconds):
+            waits.append(seconds)
+            if len(waits) == 2:
+                with Store(state):  # as when read_library.py was stopped before it added a folder
+                    pass
+            if len(waits) == 3:
+                with Store(state) as store:
+                    library.add(store, self.anime, "anime")
+            if len(waits) == 4:
+                raise KeyboardInterrupt
+
+        with contextlib.redirect_stdout(said), mock.patch.object(tool, "Whisper", self.recogniser):
+            self.assertEqual(tool.main([str(state), str(self.out), "--model", "made up"], wait=wait), 130)
+        self.assertEqual(said.getvalue().splitlines()[:2], [
+            "Waiting for a library. Name its folders with read_library.py --only-add", "Waiting for an answer: sample or all"])  # fmt: skip
+        self.assertEqual(waits, [tool.BLINK] * 4)
 
     def test_the_command(self):
         def call(*more):

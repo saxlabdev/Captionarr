@@ -270,7 +270,7 @@
 						<p class="soft">
 							{#if one.answer === 'off'}{GIVEN.off}
 							{:else}{named(one)}, {place(one.season, one.episode ?? '')}. {one.state === 'asks' ? asks(one.reason) : ''}
-								{#if one.reason === 'not_read' || one.reason === 'still_copying'}It is read in the next run of read_library.py.{/if}
+								{#if one.reason === 'not_read' || one.reason === 'still_copying'}It is read once Captionarr goes on with all.{/if}
 							{/if}
 						</p>
 					</div>

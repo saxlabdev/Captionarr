@@ -214,15 +214,18 @@ and run it with the three host paths; provision a model into the Models host pat
 `CAPTIONARR_DEVICE=cpu` when the machine has no NVIDIA card and no speech service:
 
 ```sh
-docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1
+docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2
 docker run -d --name captionarr --init --restart unless-stopped --network none \
   -e CAPTIONARR_MODEL=large-v3-turbo -e CAPTIONARR_DEVICE=cpu \
   -v ./models:/models:ro -v ./config:/config -v ./media:/media:ro \
-  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1 sleep infinity
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 \
+  python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
 ```
 
+`v0.1.0-pre.1` does not have this program yet.
+
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
-`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web`.
+`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web`.
 
 The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml), on the default branch
 `main`. It is started by hand, checks that the named commit is on `next` with green checks, builds and tests both
@@ -255,8 +258,9 @@ with `CAPTIONARR_MODEL=large-v3-turbo` by default; set it to the model you provi
 `./models` read-only, `./config` writable and `./media` read-only (change these with `CAPTIONARR_MODELS`,
 `CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`, unless `CAPTIONARR_NETWORK` says otherwise.
 
-The container does not start `run_library.py` by itself yet, so it keeps a
-`sleep infinity` command alive for the healthcheck and for `docker compose exec`:
+The container runs `run_library.py`, which waits until you have [named your folders](#make-the-library) and asked for a
+sample. `docker compose logs captionarr` shows what it waits for, without names. Subtitles go into
+`/config/subtitles`. Other tools run through `docker compose exec`, for example to prove the installation:
 
 ```sh
 docker compose exec captionarr python3 -B tools/check_install.py --model /models/large-v3-turbo --state /config/state
@@ -283,7 +287,7 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
-names the fixed first pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1`. **The commands with `ghcr.io` in this
+names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2`. **The commands with `ghcr.io` in this
 section work once the image package is public.** Until then, build from a clone (`docker build -t captionarr .` and
 `docker build -t captionarr:web --target web .`) and use `captionarr` and `captionarr:web` in the template and in the
 commands. Add the template in **Docker → Add Container** and apply it. The template mounts the
@@ -301,7 +305,7 @@ the container itself never fetches a model, whatever its network:
 
 ```sh
 docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
-    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1 \
+    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 \
     python3 -B tools/provision_model.py large-v3-turbo --into /models
 ```
 
@@ -313,17 +317,17 @@ the folder you provisioned), `CAPTIONARR_DEVICE=` (empty by default), `CAPTIONAR
 `CAPTIONARR_SPEECH`; with no published ports nothing can reach the container from the network. If you do not use a
 speech service, set the container's Network to `none` in the GUI for the same no-network default as the compose file.
 The healthcheck runs `tools/check_install.py` against `/config/state` and `/models/$CAPTIONARR_MODEL`, and `<PostArgs>`
-keeps the same `sleep infinity` command as compose.
+runs the same `run_library.py` command as compose.
 
 For an NVIDIA card, build the GPU target (`docker build -t captionarr:gpu --target gpu .`), change the template's
 Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to its ExtraParams. The
 template runs as root for now, as the image does, so files it writes in the Config folder belong to root.
 
-The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web`, or build it locally with
+The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web`, or build it locally with
 `docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
 it with the same settings as `compose.yaml` — only `127.0.0.1` is published, the root filesystem is read-only, and the
 same capabilities are dropped/added. [Make the library](#make-the-library) first. Then start the web
-interface as follows. With your own speech service, allow it on the page Access and run `read_library.py` again:
+interface as follows. With your own speech service, allow it on the page Access:
 
 ```sh
 docker run -d --name captionarr-web --restart unless-stopped \
@@ -333,7 +337,7 @@ docker run -d --name captionarr-web --restart unless-stopped \
   --read-only --tmpfs /tmp \
   --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
   --security-opt no-new-privileges:true \
-  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
 ```
 
 Leave out `-e CAPTIONARR_SPEECH=...` when you have no own speech service. Reach `127.0.0.1:8686` over an SSH tunnel or a
@@ -355,24 +359,43 @@ update; a rebuild from a clone is the same stop → copy → rebuild → recreat
 
 ## Make the library
 
-The web interface shows a library, so it does not start before there is one. `read_library.py` makes it, then reads
-videos, with `--limit 20` at most 20 in each run, and says which would get a subtitle. It makes no subtitle and changes nothing in your folders:
+1. **Name your folders,** once. This makes the library and counts the videos. It reads none and changes nothing in your
+   folders:
 
-```sh
-docker compose exec captionarr python3 -B tools/read_library.py /config/state \
-    --model /models/large-v3-turbo --mixed /media --limit 20
-```
+   ```sh
+   docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --mixed /media
+   ```
 
-On Unraid, run the part from `python3` on in the console of the Captionarr container. Without a container, run it in the
-clone, with your own paths. If you provisioned another model than `large-v3-turbo`, name its folder. Say what your folders
-hold:
+2. **Start the [web interface](#the-web-interface).** It does not start before there is a library.
+3. **"Make one sample"** on the dashboard makes one subtitle and stops. Before that, the dashboard says if something is
+   missing, such as the speech model or a folder that can be written to.
+4. **Look at the sample.** It lies in `config/subtitles`, under the whole path of its video.
+5. **"Go on with all"** makes the others, also for videos that you add later. The dashboard says how long that takes at
+   most, and "Stop" ends it after the episode that it is at. The answer is kept: after a restart it goes on where it was.
+
+On Unraid, run the part from `python3` on in the console of the Captionarr container. Say what your folders hold:
 
 - **`--mixed FOLDER`** may hold other films and shows too. Only what is known to be anime is read. The rest is left out, or
   counted as `asks, is_it_anime` if that is not clear.
 - **`--anime FOLDER`** holds nothing but anime. Everything in it counts as anime, so do not use it for a mixed folder.
 
 Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
-may lie inside another, and a folder keeps its kind. The next runs need only the state folder and the model.
+may lie inside another, and a folder keeps its kind.
+
+**Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the
+`command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`.
+`remove_subtitles.py /config/state --remove` takes back every one that nobody changed.
+
+**Without a container,** run these in the clone with your own paths, the second one in a terminal that stays open:
+
+```sh
+python3 -B tools/read_library.py state --only-add --mixed /media
+python3 -B tools/run_library.py state subtitles --model models/large-v3-turbo
+```
+
+`run_library.py state --answer sample`, `all` or `stop` does the same as the buttons. To only see what would get a
+subtitle, run `read_library.py` with `--model` and without `--only-add`. It reads the videos, with `--limit 20` at most 20 in
+each run, and says what it found.
 
 What is counted as `asks` waits for you. The page Questions of the [web interface](#the-web-interface) shows it and takes
 your answers, all but the choice of a sound. The commands below do the same. `answer_questions.py` lists it by show and
@@ -386,7 +409,7 @@ docker compose exec captionarr python3 -B tools/answer_questions.py /config/stat
 A video whose name does not say which episode it is, or whose name or numbers fit more than one show, is listed
 by `name_videos.py`. You need not rename it. With `--is 41 12 S01E05` video 41 is that episode of show 12, whose number
 `answer_questions.py --shows` lists. With `--new 41 "Paper Boats (2019)" film` it is a film or show that is not known yet,
-`--leave 41` leaves it out, and `--undo 41` takes the answer back. Run `read_library.py` again after an answer. This
+`--leave 41` leaves it out, and `--undo 41` takes the answer back. Captionarr reads the video after that, once it goes on with all. This
 shows the list:
 
 ```sh
@@ -395,39 +418,17 @@ docker compose exec captionarr python3 -B tools/name_videos.py /config/state
 
 Where it is unclear which sound of a video is the English dub, the page Questions lists the sounds and takes your choice.
 `choose_sound.py` does the same. Play the video that it names, and choose with `--use 41 2`: sound 2 for the videos of
-number 41. Run `read_library.py` again after a choice. This shows the list:
+number 41. It is read again after that, once Captionarr goes on with all. This shows the list:
 
 ```sh
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 ```
 
-`make_subtitles.py` puts subtitles into a folder of their own. With `--beside` in place of that folder they go next to
-the videos, where a player looks for them. For this the container has to see the videos without `:ro`, so give it that only
-for this command and only if you want it. `remove_subtitles.py /config/state --remove` takes back every one that nobody
-changed.
-
-**Instead of calling these two again and again**, let `run_library.py` go on by itself, in a terminal that stays open. It
-reads and makes subtitles, but only after you said so. Look at one sample first:
-
-```sh
-docker compose exec captionarr python3 -B tools/run_library.py /config/state /config/subtitles \
-    --model /models/large-v3-turbo
-docker compose exec captionarr python3 -B tools/run_library.py /config/state --answer sample   # in a second terminal
-```
-
-`--answer all` then goes on with every video that is ready and with those that you add later, and `--answer stop` ends it
-after the episode that it is at. The answer is kept: after a restart it goes on where it was. `read_library.py` has to have
-named your folders before. The dashboard of the [web interface](#the-web-interface) has buttons for the same three answers and
-says what the program waits for.
-
 **Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
-[web interface](#the-web-interface), `make_subtitles.py` looks up the names for the shows it works on, hears each episode
+[web interface](#the-web-interface), Captionarr looks up the names for the shows it works on, hears each episode
 once more with those that its translation has, and corrects misheard ones. That takes about half a minute more for an
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
-there already stays as it is.
-
-With your [own speech service](#hear-on-another-computer), leave out `--model`. The first run then makes the library, stops and
-asks for the permission.
+there already stays as it is. The container needs a network for this: `CAPTIONARR_NETWORK=bridge` in `.env`.
 
 ## Hear on another computer
 
@@ -470,11 +471,10 @@ CAPTIONARR_NETWORK=bridge
 
 Then, in this order:
 
-1. `docker compose up -d`, and [make the library](#make-the-library) without `--model`. This run stops and asks for the
-   permission.
+1. `docker compose up -d`, and [name your folders](#make-the-library).
 2. Start the [web interface](#the-web-interface) with `docker compose --profile web up -d web`, and allow "Your own
    speech service" on its page Access.
-3. Run the same `read_library.py` command again. Now it reads the videos.
+3. Ask for a sample on the dashboard.
 
 `--model` is not needed any more, and no model on this computer; the healthcheck looks for the key instead. Without a
 container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the key file.
@@ -482,8 +482,8 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 - **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the names.
   The key is never sent. For encryption, put a proxy with HTTPS on the computer with the card and use its `https://`
   address. `http://` works only with private addresses.
-- **If the service cannot be reached, is busy or has another model now,** the work stops, and what was heard is kept.
-  The same command goes on from there. It never hears on the computer with the videos instead.
+- **If the service cannot be reached, is busy or has another model now,** the work waits, and what was heard is kept.
+  It goes on from there by itself. It never hears on the computer with the videos instead.
 - **"refused"** means that the two keys differ, and **"clock"** that the clocks are more than five minutes apart.
   These do not pass by themselves.
 - **Do not open the port to the internet.** Without the key nobody can use the service, but eight connections that
@@ -491,8 +491,8 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 
 ## The web interface
 
-It shows a library, and its page Questions takes your answers, so [make the library](#make-the-library) first. Its
-dashboard starts and stops the work of `run_library.py`, which has to run in the other container. It is a container of its
+It shows a library, and its page Questions takes your answers, so [name your folders](#make-the-library) first. Its
+dashboard starts and stops the work of the other container. It is a container of its
 own, without media, models or speech, and it starts only when it is asked for:
 
 ```sh
@@ -511,7 +511,7 @@ character names online.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
 - **Sharing** with other services is off, unless you say yes to that question. The page Access changes it later: names
   need Wikidata, and Anime News Network adds more.
-  `make_subtitles.py` then [corrects misheard names](#make-the-library) too.
+  Captionarr then [corrects misheard names](#make-the-library) too.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.
 - **Another port:** `CAPTIONARR_WEB_PORT`.
