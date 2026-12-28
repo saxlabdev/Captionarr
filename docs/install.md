@@ -471,14 +471,16 @@ docker compose logs web          # shows the setup code
 ```
 
 Open <http://127.0.0.1:8686/> on the same computer, type the code and choose a password. A code works once and for an
-hour; `docker compose restart web` prints a new one until there is a password.
+hour; `docker compose restart web` prints a new one until there is a password. Then it asks once whether it may look up
+character names online.
 
 - **Which library.** It shows `/config/state`. A run of `demonstrate_episode.py` keeps its library in a folder of its
   own; for the example above, start with `CAPTIONARR_STATE=/config/run/state`. If the folder has no library, or one of
   another version, the log says so and the container tries again.
 - **Its login** is `access.db` in the same folder. It is not in a backup, so set it up again after a restore.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
-- **Sharing** with other services is off. Wikidata and Anime News Network can be allowed, for the names of characters.
+- **Sharing** with other services is off, unless you say yes to that question. The page Access changes it later: names
+  need Wikidata, and Anime News Network adds more.
   `make_subtitles.py` then [corrects misheard names](#make-the-library) too.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.

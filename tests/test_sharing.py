@@ -27,6 +27,12 @@ class Permission(Case):
         self.address, self.calls = listening.getsockname(), 0
         threading.Thread(target=self.count, args=(listening,), daemon=True).start()
 
+    def test_the_question_at_setup_finds_the_services_for_names_by_their_purpose(self):
+        page = pathlib.Path(__file__).parents[1] / "web/src/pages/Names.svelte"
+        self.assertIn("one.purpose === 'character names'", page.read_text("utf-8"))
+        asked = [s.recipient for s in sharing.KNOWN if s.purpose == "character names"]
+        self.assertEqual(asked, ["Wikidata", "Anime News Network"])
+
     def count(self, listening):
         with contextlib.suppress(OSError):
             while True:

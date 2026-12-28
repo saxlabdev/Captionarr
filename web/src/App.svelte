@@ -7,6 +7,7 @@
 	import Dashboard from './pages/Dashboard.svelte';
 	import Door from './pages/Door.svelte';
 	import Library from './pages/Library.svelte';
+	import Names from './pages/Names.svelte';
 	import Review from './pages/Review.svelte';
 
 	const PAGES = [
@@ -26,12 +27,14 @@
 	const LINK = { starting: 'Connecting', live: 'Up to date', lost: 'Connection lost. Trying again' };
 </script>
 
-<svelte:head>{#if door.state === 'in'}<title>{open.name} · Captionarr</title>{/if}</svelte:head>
+<svelte:head>{#if door.state === 'in' && !door.asks}<title>{open.name} · Captionarr</title>{/if}</svelte:head>
 
 {#if door.state === 'setup' || door.state === 'sign_in'}
 	{#key door.state}<Door first={door.state === 'setup'} />{/key}
 {:else if door.state === 'silent'}
 	<p class="silent" role="alert">Captionarr does not answer. Trying again.</p>
+{:else if door.state === 'in' && door.asks}
+	<Names />
 {:else if door.state === 'in'}
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- it only watches its links -->
 <div class="frame" onclick={route.follow}>

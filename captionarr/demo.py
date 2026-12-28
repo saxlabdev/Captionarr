@@ -31,7 +31,7 @@ EPISODES = (  # title, season, episode, and what happened to it
 
 SHARES = (  # nobody is behind these names, and nothing is ever sent
     Share("Made-up Speech", "speech", "speech.example", "The sound of the dub, cut into pieces."),
-    Share("Made-up Catalogue", "names", "names.example", "A name that is in doubt, and the public number of the show."),
+    Share("Made-up Catalogue", "character names", "names.example", "A name that is in doubt, and the public number of the show."),
 )
 
 

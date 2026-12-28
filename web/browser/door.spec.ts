@@ -5,6 +5,7 @@ import { connected, fits, open, readable } from './helpers';
 import { expect, test } from './library';
 
 const GOOD = 'a made-up password'; // serve.py has the same
+const QUESTION = 'Look up character names online?';
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const password = (page: Page) => page.getByLabel('Password', { exact: true });
 
@@ -25,10 +26,50 @@ test.describe('the first setup', () => {
 		await expect(password(page)).toBeFocused();
 		await password(page).fill('another made-up password');
 		await page.keyboard.press('Enter');
+		await expect(heading(page, QUESTION)).toBeFocused();
+		await page.getByRole('button', { name: 'No', exact: true }).click();
 		await expect(heading(page, 'Library')).toBeVisible();
 		await connected(page);
 		await page.reload();
 		await connected(page);
+		await expect(heading(page, 'Library')).toBeVisible();
+		await page.goto('/access');
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+	});
+
+	const setUp = async (page: Page, secret: string) => {
+		await page.goto('/access');
+		await page.getByLabel('Setup code').fill(secret);
+		await password(page).fill(GOOD);
+		await page.getByRole('button').click();
+		await expect(heading(page, QUESTION)).toBeFocused();
+	};
+
+	test('one yes allows the services for character names and nothing else', async ({ page, library }) => {
+		await setUp(page, library.secret);
+		await expect(page).toHaveTitle('Character names · Captionarr');
+		await expect(page.getByRole('listitem')).toHaveCount(1);
+		await expect(page.getByRole('listitem')).toContainText('names.example');
+		await page.getByRole('button', { name: 'Yes, look them up' }).click();
+		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(1);
+		await expect(page.getByRole('button', { name: 'Stop Made-up Catalogue: character names' })).toBeVisible();
+	});
+
+	test('a yes that cannot be kept is said, and one can go on', async ({ page, library }) => {
+		await setUp(page, library.secret);
+		await library.tell('later');
+		await page.getByRole('button', { name: 'Yes, look them up' }).click();
+		await expect(page.getByRole('alert')).toContainText('That did not work. Nothing was allowed.');
+		await page.getByRole('button', { name: 'No', exact: true }).click();
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+	});
+
+	test('the question fits on a phone and can be read in every theme', async ({ page, library }) => {
+		await page.setViewportSize({ width: 360, height: 740 });
+		await setUp(page, library.secret);
+		await fits(page);
+		const css = await (await page.request.get('/themes.css')).text();
+		await readable(page, [...new Set([...css.matchAll(/data-theme="([\w-]+)"/g)].map((m) => m[1]!))]);
 	});
 
 	test('a wrong code is refused, and says where the right one is', async ({ page }) => {
