@@ -24,6 +24,7 @@ import os
 import secrets
 import stat
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from . import backup, jobs, observe
@@ -334,6 +335,55 @@ def delivery(store, *, destination=None, publication=None):
         wanted = os.path.normpath(os.fspath(destination))
         rows = [row for row in rows if os.path.normpath(row["destination"]) == wanted]
     return rows
+
+
+def _standing(db, destination, known):
+    """What became of the subtitle we last put at ``destination``. Its bytes are read, never its name or its date."""
+    here = db.execute(
+        "SELECT state, installed_digest FROM delivery WHERE destination = ? AND (state = 'verified' "
+        f"OR state IN ({', '.join('?' * len(UNFINISHED))})) ORDER BY id DESC LIMIT 1", (destination, *UNFINISHED)
+    ).fetchone()
+    if here is None:
+        raise StoreError("no subtitle was put there")
+    if here["state"] != "verified":
+        return "unfinished"
+    there = _look(destination)[0]
+    if there != "kept":
+        return there
+    try:
+        found = _digest_now(destination, known)
+    except OSError:
+        return "unknown"
+    return "gone" if found is None else "ours" if found == here["installed_digest"] else "changed"
+
+
+def standing(store, destination):
+    """``ours``: the subtitle that we put there, byte for byte. ``changed``: another file, or an edit of it. ``gone``:
+    no file. ``unknown``: it cannot be looked at. ``unfinished``: a delivery there has not come to its end."""
+    known = {}
+    with suppress(OSError):
+        _digest_ahead(destination, known)
+    with store.reading():
+        return _standing(store.db, destination, known)
+
+
+def take_back(store, destination):
+    """Deletes the subtitle that we put there, if it is still ours byte for byte. The answer is ``removed``, or what
+    :func:`standing` says about one that stays. The record of the delivery stays, and so does what was heard."""
+    if backup.inactive(store):
+        raise StoreError("this restored copy is not active; activate it first")
+    if not destination.lower().endswith(SUBTITLE_SUFFIXES):
+        raise Refused("only a subtitle is taken back, never a video")
+    known = {}
+    with suppress(OSError):
+        _digest_ahead(destination, known)
+    with _writing(store.db):  # so nobody delivers there between the look and the deletion
+        found = _standing(store.db, destination, known)
+        if found != "ours":
+            return found
+        _remove(destination)
+        _sync_dir(_folder(destination))
+    return "removed"
 
 
 @dataclass(frozen=True)
