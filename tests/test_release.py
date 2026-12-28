@@ -100,6 +100,14 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("ref: ${{ inputs.commit }}", between)
         self.assertIn("persist-credentials: false", between)
 
+    def test_the_sources_are_collected_before_the_images_are_handed_to_the_push_job(self):
+        build, push = self.text.split("\n  push:\n", 1)
+        collect = 'tools/collect_sources.py "$RUNNER_TEMP/sources" "captionarr:$VERSION" "captionarr-web:$VERSION"'
+        self.assertIn(collect, build)
+        self.assertLess(build.index(collect), build.index("name: tested-images"))
+        self.assertIn("name: sources", build)
+        self.assertIn("needs: build", push)
+
     def test_the_workflow_says_provenance_is_left_out_for_now(self):
         self.assertIn("Build provenance attestations are not generated", self.text)
         self.assertIn("before the image package becomes public", self.text)
