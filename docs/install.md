@@ -433,6 +433,9 @@ once more with those that its translation has, and corrects misheard ones. That 
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
 there already stays as it is. The container needs a network for this: `CAPTIONARR_NETWORK=bridge` in `.env`.
 
+**Full stops** are sometimes missing for many words in a row. Captionarr hears only such a part once more and takes the
+full stops, commas and capitals from that, never a word. It needs no permission and no network.
+
 ## Hear on another computer
 
 Captionarr can run where the videos are and hear on another computer of yours that has a graphics card. Only the

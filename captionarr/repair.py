@@ -21,7 +21,9 @@ from . import recognition
 from .recognition import Word
 from .store import Store, StoreError, _writing
 
-SOURCES = ("glossary", "hearing")  # what a candidate can come from; a translation is not among them
+# What a candidate can come from. A translation is not among them. "marks" is the same word with other marks around it or
+# another capital, and it is taken exactly as it stands.
+SOURCES = ("glossary", "hearing", "marks")
 AROUND = 12  # words on each side at most, and never past the end of the sentence
 LINES = 2  # translated lines at most
 ENDS = (".", "!", "?", "…")
@@ -109,7 +111,7 @@ def _question(words: Sequence[Word], doubt: Doubt, lines: Sequence[Line]) -> Que
     timed = [w for w in words[doubt.first : doubt.last + 1] if w.start is not None]
     meant = [x for x in lines if timed and x.start < timed[-1].end and x.end > timed[0].start]
     heard = _text(words[doubt.first : doubt.last + 1])
-    options = tuple(c for c in dict.fromkeys(doubt.candidates) if _fitted(heard, c.text) != heard)
+    options = tuple(c for c in dict.fromkeys(doubt.candidates) if _read(heard, c) != heard)
     return Question(
         _text(words[a : doubt.first]), heard, _text(words[doubt.last + 1 : z + 1]),
         doubt.reason, options, tuple(x.text for x in meant[:LINES]),
@@ -130,6 +132,16 @@ def _fitted(heard: str, text: str) -> str:
     return ("" if text.startswith(head) else head) + text + ("" if text.endswith(tail) else tail)
 
 
+def _read(heard: str, candidate: Candidate) -> str:
+    return candidate.text if candidate.source == "marks" else _fitted(heard, candidate.text)
+
+
+def _same(heard: str, text: str) -> bool:
+    """Whether these are the same words, apart from capitals and the marks around them."""
+    a, b = (unicodedata.normalize("NFC", _inside(t)[1]).replace("’", "'").casefold() for t in (heard, text))
+    return bool(a) and a == b
+
+
 def _storable(text: str) -> bool:
     return not any("\ud800" <= c <= "\udfff" for c in text)
 
@@ -144,6 +156,8 @@ def _checked(words: Sequence[Word], doubts: Iterable[Doubt]) -> list[Doubt]:
                 raise StoreError("a candidate comes from the glossary or from another hearing, and from nothing else")
             if not c.text or c.text != " ".join(c.text.split()):
                 raise StoreError("a candidate is empty, or is not one plain line")
+            if c.source == "marks" and not _same(_text(words[d.first : d.last + 1]), c.text):
+                raise StoreError("a candidate with other marks has another word too")
         free = d.last + 1
     return doubts
 
@@ -210,7 +224,7 @@ def _decide(chooser: Chooser | None, question: Question) -> tuple[str, str, str]
         return "kept", question.heard, why
     if not 0 <= choice < len(question.candidates):
         return "refused", question.heard, "the answer was not among the candidates"
-    return "replaced", _fitted(question.heard, question.candidates[choice].text), why
+    return "replaced", _read(question.heard, question.candidates[choice]), why
 
 
 def readings(store: Store, transcript: int, decisions: Iterable[int]) -> list[Reading]:

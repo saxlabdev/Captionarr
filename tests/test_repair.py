@@ -44,6 +44,18 @@ class Repair(Fresh):
     def rows(self):
         return [dict(r) for r in self.store._all("SELECT * FROM decision ORDER BY id")]
 
+    def test_marks_are_taken_exactly_and_can_never_change_a_word(self):
+        okay = next(n for n, w in enumerate(HEARD) if w.text == " okay?")
+        for text in ("okay", "Okay.", "“okay,”"):
+            with self.subTest(text):
+                doubt = Doubt(okay, okay, "marks", (Candidate(text, "marks"),))
+                done = settle(self.store, self.transcript, [doubt], Made(Answer(0, "so"), name=text))
+                self.assertEqual(readings(self.store, self.transcript, done), [Reading(okay, okay, text)])
+        for text in ("okays.", "o kay.", "ok", "."):
+            with self.subTest(text), self.assertRaises(StoreError):
+                doubt = Doubt(okay, okay, "marks", (Candidate(text, "marks"),))
+                settle(self.store, self.transcript, [doubt], Made(Answer(0, "so")))
+
     def test_a_chosen_candidate_replaces_only_its_words(self):
         ids = self.settle(Made(Answer(0, "known name")))
         self.assertEqual(readings(self.store, self.transcript, ids), [Reading(AT, AT + 1, "Zyphquorl,")])

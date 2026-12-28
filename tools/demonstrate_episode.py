@@ -30,7 +30,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from captionarr import captions, embed, exports, jobs, planner, publish, recognition, render, repair, sound, speech
-from captionarr import glossary, names, remote, second, signs, validation
+from captionarr import glossary, marks, names, remote, second, signs, validation
 from captionarr.observe import Unusable, observe
 from captionarr.store import Store
 from tools.read_library import slow
@@ -100,9 +100,9 @@ class Episode:
     def job(self, position, action, revision):
         return Job(self.store, self.item, self.store.recordings(self.source)[position], action, revision, self.worker)
 
-    def hear(self, position, spans=None, named=False):
-        """The speech. What the store has of it is not heard again. ``named`` is the second hearing."""
-        kind, recognizer = ("speech with names", self.named) if named else ("speech", self.recognizer)
+    def hear(self, position, spans=None, kind="speech", recognizer=None):
+        """The speech. What the store has of it is not heard again. A second hearing has its own kind and recogniser."""
+        recognizer = recognizer or self.recognizer
         spoken = exports.revision(self.store, self.video, position, planner.Stages(kind, "-", "-", "-"))
         with self.job(position, "speech", spoken) as job:
             return speech.transcribe(
@@ -166,9 +166,11 @@ class Episode:
                 self.trace("speech", transcript=transcript, words=len(recognition.words_of(store, transcript)))
             elif plan.work == "correct":
                 decisions = self.correct(position, transcript)
+                pointed = self.point(position, transcript, decisions)
+                replaced = len(repair.readings(store, transcript, decisions))  # words, and not only their marks
+                decisions += pointed
                 correction, ready = ",".join(map(str, decisions)) or "as-heard", "text"
-                self.trace("repair", decisions=len(decisions),
-                           replaced=len(repair.readings(store, transcript, decisions)))  # fmt: skip
+                self.trace("repair", decisions=len(decisions), replaced=replaced)
             elif plan.work in ("render", "restore"):
                 key = exports.revision(store, self.video, position, stages)
                 with self.job(position, action, key) as job:
@@ -189,7 +191,7 @@ class Episode:
         """The decisions on doubtful words, of a second hearing with names and of a glossary."""
         words, heard = recognition.words_of(self.store, transcript), ()
         if self.named is not None:
-            again = self.hear(position, named=True)
+            again = self.hear(position, kind="speech with names", recognizer=self.named)
             asked = recognition.request_of(self.store, again)
             sent = asked.prompt.split(", ") if asked.settings.get("prompt_as") == "hotwords" else []
             heard = second.doubts(words, recognition.words_of(self.store, again), sent)
@@ -203,6 +205,19 @@ class Episode:
             self.trace("glossary", heard=sum(bool(f.heard) for f in found.found), doubts=len(found.doubts),
                        listed=len(known), unknown=len(found.unknown))  # fmt: skip
         return decisions
+
+    def point(self, position, transcript, decisions):
+        """The decisions on marks and capitals, for the long parts that were heard without the end of a sentence."""
+        words = recognition.words_of(self.store, transcript)
+        parts = marks.parts(words) if self.hearing else ()
+        if not parts:
+            return []
+        again = self.hear(position, [(p.start, p.end) for p in parts], "speech with marks",
+                          self.hearing([marks.EXAMPLE]))  # fmt: skip
+        taken = repair.readings(self.store, transcript, decisions)
+        found = marks.doubts(words, recognition.words_of(self.store, again), parts, taken)
+        self.trace("marks", parts=len(parts), words=sum(p.last + 1 - p.first for p in parts), changed=len(found))
+        return repair.settle(self.store, transcript, found, marks.Marks())
 
     def recognized(self, transcript):
         """The recognition stage names what the words were heard with, also when the recogniser is another one now."""
@@ -307,7 +322,8 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     ``named`` is a recogniser with names, for a second hearing that may correct the first at a name. It is off too, and
     says nothing about a subtitle that is there already. Instead of it, ``terms`` are what ``glossary.resolve`` gave for
     this episode, and ``hearing`` makes such a recogniser from the names of them that a translation has. Their known
-    mishearings are left open for review.
+    mishearings are left open for review. With ``hearing``, long parts without a full stop are also heard again for their
+    marks.
     ``others`` are the lines of the translations of the show's other episodes.
     ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
     ``worker`` is the name under which the work is claimed.

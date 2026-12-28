@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import captions, exports, glossary, jobs, publish, recognition, render, speech
+from captionarr import captions, exports, glossary, jobs, marks, publish, recognition, render, speech
 from captionarr.recognition import Request, Word
 from captionarr.store import Store
 from tests.fixtures.episodes import generate
@@ -117,6 +117,20 @@ class Named(Listener):
                 times = (word.start + long * k / len(parts) for k in (n, n + 1))
                 out.append(Word(" " + part, *times, word.confidence))
         return out
+
+
+class Pointed(Listener):
+    """Hears the part that it is given, with a full stop after every fourth word."""
+
+    def request(self):
+        return Request("tones 1", "made-up", "1", "en", marks.EXAMPLE, {}, {"beam": 5, "prompt_as": "hotwords"})
+
+    def hear(self, samples):
+        words = [(a, b, w.strip(".") + ("." if n % 4 == 3 else "")) for n, (a, b, w) in enumerate(DUB)]
+        self.words = words[self.first : self.last]
+        return super().hear(samples)
+
+    first, last = 16, 80
 
 
 class Demonstration(unittest.TestCase):
@@ -309,6 +323,36 @@ class Demonstration(unittest.TestCase):
         self.assertFalse(self.subtitle.exists())
         self.assertEqual(self.go(named=Named()), "done")
         self.assertEqual(self.listener.heard, 1)
+
+    def test_a_long_part_without_a_full_stop_is_heard_again_for_its_marks(self):
+        bare = [(a, b, w.strip(".") if 16 <= n < 79 else w) for n, (a, b, w) in enumerate(DUB)]
+        pointed, asked = Pointed(), []
+
+        def hearing(given):
+            asked.append(given)
+            return pointed
+
+        listener = Listener(bare)
+        self.assertEqual(self.go(listener=listener, hearing=hearing, videos=True), "done")
+        self.assertEqual((asked[0], listener.heard, pointed.heard), ([marks.EXAMPLE], 1, 1))  # for both outputs
+        self.assertEqual(self.of("marks"), [{"parts": 1, "words": 64, "changed": 15}] * 2)
+        self.assertEqual(self.of("repair"), [{"decisions": 15, "replaced": 0}] * 2)  # no word is another one
+        text = self.subtitle.read_text("utf-8")
+        self.assertEqual(text.count(SECRET), len(DUB))
+        self.assertIn(DUB[19][2] + ".", text)
+        usual, self.folder = text, self.root / "off"
+        self.assertEqual(self.go(listener=Listener(bare)), "done")
+        self.assertNotIn(DUB[19][2] + ".", self.subtitle.read_text("utf-8"))
+        # What failed can be repeated, and then nothing was published before
+        self.folder, broken = self.root / "broken", Pointed(broken=True)
+        self.assertEqual(self.go(listener=Listener(bare), hearing=lambda given: broken), "RuntimeError")
+        self.assertFalse(self.subtitle.exists())
+        self.assertEqual(self.go(listener=Listener(bare), hearing=lambda given: Pointed()), "done")
+        self.assertEqual(self.subtitle.read_text("utf-8"), usual)
+
+    def test_good_marks_are_not_heard_again(self):
+        self.assertEqual(self.go(hearing=mock.Mock(side_effect=AssertionError)), "done")
+        self.assertEqual(self.of("marks"), [])
 
     def test_a_translation_chooses_the_names_of_the_second_hearing(self):
         given = [("Orrin", "wiki_metadata"), ("Vess", "approved_community"), ("Quillon", "wiki_metadata")]

@@ -281,7 +281,7 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 | Answer | The place of one candidate, or keep. Anything else counts as keep and is stored as refused |
 | No chooser, or one that is away | Everything stays as heard and the subtitle is still made. A chooser that was away is asked again next time |
 | No candidate | No question. A stammer, a repeated word or informal spelling is never touched |
-| Marks | Quotes, commas and full stops around the words stay |
+| Marks | Quotes, commas and full stops around the words stay. Only a candidate of the source `marks` brings others: it must be the same word, apart from capitals, and is taken exactly as it stands |
 | `decision` | One row for each question: everything that was shown, who chose, the result, the text and the explanation. It never changes. A chooser is not asked again once it chose or kept. If two workers ask at the same moment, the first stored choice or keep counts for both. A refused answer, or none, is asked again |
 
 `repair.readings()` names the ranges that are to be read differently. The heard words and their times stay as they are, and every range still points to them. A word that was never heard cannot be repaired here. That needs a second listen.
@@ -301,6 +301,20 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 This is stricter than what was tested, where every such place was taken. On the 37 episodes of that test, counted afterwards by the captions, it takes 408 corrections that lower the word errors, 7 that change nothing and none that raise them. It leaves 58 open: 45, 11 and 2. The kept ones together still meet every limit of that test. It was written knowing those episodes, so this is a description and no new test.
 
 A failed second hearing stops the output, so that a subtitle without the corrections is never published as if they had been tried. A subtitle that is there already is left alone.
+
+### Full stops for long parts without any
+
+The speech model sometimes falls into a way of writing without full stops. [`captionarr/marks.py`](../captionarr/marks.py) finds such parts and has them heard once more, with a short example of good marks before every window. The example goes the way of the names, so a speech service on another computer needs no update. `make_subtitles.py` and `run_library.py` always do this. No permission is needed, because nothing else is asked and no new service gets sound.
+
+| Part | Rule |
+| --- | --- |
+| Heard again | More than 40 words without the end of a sentence, and up to half a second of sound around them. A part of more than 240 seconds is cut at its widest pause |
+| Taken | The marks between two words and the capital after them, where both hearings have the same two words side by side |
+| Never | A word is changed, added or removed, or a time is moved. The new marks can give other lines and cards |
+| Left as it was | The places around a corrected name, because a word has one decision only, and every place where the second hearing has no end of a sentence for more than 40 words either |
+| Stored | The second hearing under its own request, and one decision for each word that is read with other marks |
+
+If this hearing fails, the output stops as above.
 
 ### Which spelling of a name holds
 
