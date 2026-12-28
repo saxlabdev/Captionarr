@@ -7,7 +7,7 @@ import { expect, test } from './library';
 const panel = (page: Page) => page.locator('details', { hasText: 'Your folders' });
 const button = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
 const choose = async (page: Page, end: string, kind: string) => {
-	const name = (await panel(page).locator('option', { hasText: end }).textContent())!; // waits until the panel is filled
+	const name = (await panel(page).locator('option', { hasText: new RegExp(`${end}$`) }).textContent())!; // waits until the panel is filled
 	await panel(page).getByLabel('Add a folder').selectOption(name);
 	await panel(page).getByLabel(kind).check();
 	return name;

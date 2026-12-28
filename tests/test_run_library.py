@@ -69,13 +69,27 @@ class Running(Case):
 
     def test_the_folder_list_is_not_read_while_nothing_is_to_do(self):
         """A disk that sleeps is left asleep, apart from one look at the start."""
-        with mock.patch.object(folders, "offer") as offer:
+        (self.top / "empty").mkdir()
+        library.add(self.store, self.top / "empty", "anime")
+        with mock.patch.object(folders, "offer") as offer, mock.patch.object(folders, "drop_gone", return_value=0) as drop:
             self.turns()
             self.turns()
-            self.assertEqual(offer.call_count, 1)
+            self.assertEqual((offer.call_count, drop.call_count), (1, 1))
             self.give("all")
             self.turns()
             self.assertGreater(offer.call_count, 1)
+            self.assertGreater(drop.call_count, 1)
+
+    def test_a_folder_that_is_gone_does_not_keep_a_sample_waiting(self):
+        for one in self.videos[:3]:  # so nothing is ready
+            library.choose(self.store, "off", "a test", show=self.show(one.name.split(" - ")[0]))
+        gone = self.top / "gone"
+        gone.mkdir()
+        library.add(self.store, gone, "anime")
+        gone.rmdir()
+        self.give("sample")
+        self.assertIn("No video is ready for a sample", self.turns())
+        self.assertEqual(orders.newest(self.store).end, "nothing_ready")
 
     def test_what_is_missing_is_said_before_a_sample_is_asked_for(self):
         self.worker.ears = mock.Mock(side_effect=tool.Missing("there is no model"))
@@ -366,7 +380,7 @@ class Answers(Case):
             self.assertEqual((now.named, [f.name for f in now.offered]), ((), [str(gone.parent)]))
 
         said = self.later(choose, look, more=("--offer", gone.parent))
-        self.assertEqual(said, [tool.NO_FOLDER, "A library folder that was just named is gone, so it was dropped", tool.NO_FOLDER])
+        self.assertEqual(said, [tool.NO_FOLDER, "A library folder without videos is gone, so it was dropped", tool.NO_FOLDER])
 
     def test_a_dropped_one_is_no_longer_offered_beside_a_library_that_stays(self):
         gone = self.top / "shelf" / "Gone"
