@@ -221,11 +221,11 @@ class Correcting(Case):
             library.sweep(store)
             list(library.look_all(store, lambda *_: words))
 
-    def allow(self, yes=True):
+    def allow(self, yes=True, shares=(sharing.WIKIDATA, sharing.ANN)):
         with mock.patch.object(access, "COST", (2**4, 8, 1)):
             door = access.Access(self.state)
             self.token = self.token or door.set_up(door.invite(), "a made-up password")
-            for share in (sharing.WIKIDATA, sharing.ANN):
+            for share in shares:
                 sharing.Sharing(door).choose(self.token, share.id, yes)
 
     def recogniser(self, _, names=()):
@@ -291,6 +291,12 @@ class Correcting(Case):
                 self.assertEqual((self.state / "access.db").exists(), there)
                 self.assertEqual([t.count("Orrin") for t in self.texts()], [0])
 
+    def test_only_the_second_service_allowed_finds_nothing_and_says_why(self):
+        self.allow(shares=(sharing.ANN,))
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, self.asked, self.given), (0, [], []))
+        self.assertIn("Wikidata is not allowed", said[2])
+
     def test_a_permission_that_is_taken_back_ends_the_correction_too(self):
         self.allow()
         self.run_tool()
@@ -320,7 +326,7 @@ class Correcting(Case):
                 mock.patch.object(lookup, "states", return_value=states),
                 mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
             ):
-                tool._look_up(None, None, {1, 2}, said.append)
+                tool._look_up(None, mock.MagicMock(), {1, 2}, said.append)
             self.assertEqual(said, [f"1 of 2 shows have names to correct with, 1 {words}"])
 
     def test_a_service_that_does_not_answer_stops_no_subtitle(self):
