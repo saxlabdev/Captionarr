@@ -97,6 +97,8 @@ def of_show(store: Store, show: int) -> str:
         line = "; ".join(dict.fromkeys(_now(*state) for state in one.now))
         line += f" (your answer: {GIVEN[one.answer]})" if one.answer else ""
         out.append(f"{one.item or '-':>6}  {_place(one)}: {line}")
+    if any(one.item is None for one in found):
+        out += ["", "Without a number it was not read yet. If there is a question about the show, answer that first."]
     return "\n".join(out)
 
 
@@ -114,6 +116,11 @@ def listed(store: Store) -> str:
             out.append("        choose_sound.py lists the sounds and takes your choice")
         if "two_videos" in one.open:
             out.append("        name_videos.py takes another answer for the one that you named")
+        if one.own:
+            has = "has an answer of its" if one.own == 1 else "have answers of their"
+            out.append(f"        {_videos(one.own)} {has} own; see --show {one.show}")
+            if one.own == sum(one.open.values()):
+                continue
         yes = one.yes if one.yes != one.answer else None  # one that was given already settles nothing more
         settled = (*library.SOUND, "two_videos", *SETTLES.get(yes, ()))
         if still := [reason for reason in one.open if reason not in settled]:
@@ -172,7 +179,7 @@ def main(argv=None) -> int:
             answer(store, args.make, args.leave, args.undo, args.show)
             text = shows(store) if args.shows else listed(store) if args.show is None else of_show(store, args.show)
             print(text.encode(shown, "backslashreplace").decode(shown))
-    except (StoreError, OSError, sqlite3.Error) as error:
+    except (StoreError, OSError, OverflowError, sqlite3.Error) as error:
         print(f"Stopped: {error.strerror if isinstance(error, OSError) else error}", file=sys.stderr)
         return 1
     return 0

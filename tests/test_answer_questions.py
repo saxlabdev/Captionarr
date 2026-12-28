@@ -101,20 +101,46 @@ class Captions(Asking):
         ):  # fmt: skip
             self.assertIn(why, self.run_tool("--show", show, *given, code=1))
         self.assertIn("99 is not in the list", self.run_tool("--show", 99, code=1))
-        self.assertIn("--make cannot settle", self.run_tool("--show", self.number(self.other), "--make", other, code=1))
+        foreign = self.episode(3, 5, spoken="jpn")
+        self.run_all()
+        given = ("--show", show, "--make", doubtful, self.item(foreign))
+        self.assertIn("--make cannot settle", self.run_tool(*given, code=1))
         self.assertEqual(self.count("wanted"), 0)
+
+    def test_a_number_that_is_far_too_large(self):
+        self.assertTrue(self.run_tool("--show", 10**30, code=1).startswith("Stopped: "))
+
+    def test_an_episode_that_was_left_out_can_be_made_after_all(self):
+        show, other = self.number(self.other), self.item(self.other)
+        self.assertIn("left out (your answer: leave out)", self.run_tool("--show", show, "--leave", other))
+        self.assertIn("gets subtitles (your answer: make subtitles)", self.run_tool("--show", show, "--make", other))
+        self.run_tool("--show", show, "--make", other)  # it gets one already, so nothing is refused
+
+    def test_the_answer_for_a_show_does_not_reach_an_episode_with_its_own(self):
+        show, doubtful = self.number(self.doubtful), self.item(self.doubtful)
+        library.choose(self.store, "belongs", "owner", item=doubtful)
+        for more in (("--make", show), ("--leave", show)):
+            said = self.run_tool(*more)
+            self.assertIn("Open questions: 1", said)
+            self.assertIn(f"1 video has an answer of its own; see --show {show}", said)
+            self.assertNotIn("helps here", said)
+        self.run_tool("--show", show, "--make", doubtful)
+        self.assertIn("Open questions: 0", self.run_tool())
 
     def test_an_episode_that_was_not_read_has_no_number_yet(self):
         self.episode(3, 4)
         self.sweep()
-        self.assertIn("     -  S01E03: was not read yet\n", self.run_tool("--show", self.number(self.doubtful)))
+        said = self.run_tool("--show", self.number(self.doubtful))
+        self.assertIn("     -  S01E03: was not read yet\n", said)
+        self.assertIn("Without a number", said)
+        self.assertNotIn("Without a number", self.run_tool("--show", self.number(self.other)))
 
     def test_the_order_and_names_of_episodes(self):
         for name in ("S01E10", "S00E02", "OVA 1", "S01E11-E12"):
             self.put(f"{SHOW}/{SHOW} - {name}.mkv")
         self.put(f"{SHOW}/{SHOW} - 03.mkv")
         self.sweep()
-        said = self.run_tool("--show", self.number(self.doubtful)).splitlines()[3:]
+        said = self.run_tool("--show", self.number(self.doubtful)).splitlines()[3:-2]
         self.assertEqual([line[8:].split(":")[0] for line in said],
                          ["S00 OVA 1", "S00E02", "S01E01", "S01E02", "S01E10", "S01E11-12", "E03"])  # fmt: skip
 

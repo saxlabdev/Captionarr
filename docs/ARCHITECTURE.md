@@ -134,10 +134,10 @@ python3 -B tools/choose_sound.py /config/state
 python3 -B tools/choose_sound.py /config/state --use 41 2
 ```
 
-- **One answer is for the videos of a show whose files say the same** about every stream: language, channels, title and marks. A video that comes later asks again. Titles are not stored, so the start of each file is read. One that is away or changed is counted and gets no answer.
+- **One answer is for the videos of a show whose files say the same** about every stream: language, channels, title and marks, in the same order. A video that comes later asks again. Titles are not stored, so the start of each file is read. One that is away or changed is counted and gets no answer.
 - **The choice wins over every class,** also for a stream with the tag of another language. All answers of a call are kept, or none.
-- **The video is read once more after it,** because its captions are judged by its sound.
-- **`--answered`** lists the choices and, with `--use`, changes one. A subtitle that is there stays until it is deleted.
+- **The video is read once more after it,** because its captions are judged by its sound. A reading that was under way does not count.
+- **`--answered`** lists the choices and, with `--use`, changes one. A subtitle that is there stays until it is deleted or the file of the video changes. `remove_subtitles.py` deletes all that are beside their videos, not a single one.
 - **A sound that the episode was chosen or worked on for before** gets the verdict `other` against the new one if nothing was known. The planner would otherwise ask for ever whether the old words hold. It costs hearing the new sound, also if both are mixes of one dub.
 - **Limit:** a choice belongs to the episode. Two files of one episode with different sounds cannot both have one, so the other asks `chosen_dub_missing`.
 

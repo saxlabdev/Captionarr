@@ -8,7 +8,7 @@
 their sounds, and one that comes later asks again. Play the video that is named, to hear which one is the English dub.
 
 ``--answered`` lists the choices that were made. With ``--use`` it changes one. A subtitle that was made for the other
-sound stays until you delete it.
+sound stays until you delete it or the file of the video changes.
 
 It reads the start of each of these videos and changes none. Run ``read_library.py`` after it, because whether a video has
 captions already depends on its sound. **The list names your library, so it is private.**
