@@ -7,8 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from captionarr import demo, library, orders, presence, work
+from captionarr import store as store_module
 from captionarr.private import Refused
 from captionarr.store import Store, StoreError
 
@@ -52,6 +54,19 @@ class Work(unittest.TestCase):
         work.answer(self.store, "all", orders.newest(self.store).id)
         self.assertEqual(orders.newest(self.store).answer, "all")
 
+    def test_a_stop_at_the_same_moment_is_not_missed(self):
+        """The order is compared while nobody else can write, and not before."""
+        real = store_module._writing
+
+        def stopped_just_before(db):
+            with Store(self.folder) as other, mock.patch.object(orders, "_writing", real):
+                orders.give(other, "stop", "a test")
+            return real(db)
+
+        with mock.patch.object(orders, "_writing", stopped_just_before), self.assertRaises(Refused):
+            work.answer(self.store, "all", 0)
+        self.assertEqual(orders.newest(self.store).answer, "stop")
+
 
 class Presence(unittest.TestCase):
     def setUp(self):
@@ -66,6 +81,11 @@ class Presence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 here.says("a name")
         self.assertIsNone(presence.seen(self.folder))
+
+    def test_one_that_has_only_just_started_is_no_trouble(self):
+        with presence.Presence(self.folder) as here:
+            os.ftruncate(here.file, 0)
+            self.assertEqual(presence.seen(self.folder), "idle")
 
     def test_a_second_one_does_not_start(self):
         with presence.Presence(self.folder) as here:

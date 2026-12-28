@@ -25,7 +25,22 @@ test('a sample is asked for and stopped, with the keyboard alone', async ({ page
 	await button(page, 'Stop').click();
 	await expect(panel(page)).toContainText('You stopped the work');
 	await button(page, 'Go on with all').click();
+	await button(page, 'Yes, go on').click();
 	await expect(panel(page)).toContainText('for everything that is ready');
+});
+
+test('going on with all is asked about once more', async ({ page }) => {
+	await open(page, '/');
+	const sent: string[] = [];
+	page.on('request', (one) => one.method() === 'POST' && one.url().endsWith('/work') && sent.push(one.postData() ?? ''));
+	await button(page, 'Go on with all').focus();
+	await page.keyboard.press('Enter');
+	await expect(panel(page)).toContainText('Make subtitles for 2 videos and for new ones later?');
+	await expect(button(page, 'Yes, go on')).toBeFocused();
+	await button(page, 'Cancel').click();
+	await expect(button(page, 'Go on with all')).toBeVisible();
+	await expect(panel(page).locator('.stand')).toBeFocused();
+	expect(sent).toEqual([]);
 });
 
 test('a sample that is there is named, and what comes next is offered', async ({ page }) => {
@@ -60,6 +75,7 @@ test('an old page does not start what somebody else stopped', async ({ page, con
 		await route.continue({ postData: JSON.stringify({ ...sent.postDataJSON(), seen: 0 }) }); // as if it had not asked since
 	});
 	await button(page, 'Go on with all').click();
+	await button(page, 'Yes, go on').click();
 	await expect(panel(page).getByRole('alert')).toContainText('nothing was kept');
 	await expect(panel(page)).toContainText('You stopped the work');
 });

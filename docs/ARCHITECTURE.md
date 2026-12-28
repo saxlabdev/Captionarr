@@ -494,8 +494,9 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 
 ### The work on the dashboard (C44)
 
-"Make one sample", "Go on with all" and "Stop" keep an answer in `library_order`, as `run_library.py --answer` does ([`captionarr/work.py`](../captionarr/work.py)). The web process itself hears and writes nothing.
+"Make one sample", "Go on with all" and "Stop" keep an answer in `library_order`, as `run_library.py --answer` does ([`captionarr/work.py`](../captionarr/work.py)). The web process itself hears nothing and writes no subtitle.
 
+- **"Go on with all" asks once more** and says how many videos that are, as [decision 0010](decisions/0010-web-ui-threat-model.md) wants for work in bulk. There is no limit on how often one can answer: only the newest answer counts, and one program works through one video at a time.
 - **An old page can stop but not start.** An answer names the order that the page showed. If there is a newer one, only `stop` is kept, and the rest is refused with `changed`.
 - **It says what is true now:** the program does not run, it waits for something, or it works. The dashboard asks every five seconds, because this is no change in the library.
 - As with the other answers, a line goes into `record.db` first.

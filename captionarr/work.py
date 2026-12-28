@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 
 from . import library, orders
 from .answers import WHO, shown
-from .private import Refused
 from .store import Store
 
 MADE = "SELECT DISTINCT p.item FROM publication p JOIN delivery d ON d.publication = p.id WHERE d.state = 'verified'"
@@ -52,7 +51,4 @@ def work(store: Store, worker: str | None) -> Work:
 
 def answer(store: Store, given: str, seen: int) -> None:
     """``seen`` is the order that the page showed. An old page can end the work, but not start it."""
-    now = orders.newest(store)
-    if given != "stop" and seen != (now.id if now else 0):
-        raise Refused("changed")
-    orders.give(store, given, WHO)
+    orders.give(store, given, WHO, seen=seen)

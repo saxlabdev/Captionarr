@@ -11,6 +11,8 @@
 	const left = $derived(now ? now.ready - now.made : 0);
 	let busy = $state(false);
 	let no = $state('');
+	let sure = $state(-1); // the order at which "all" was chosen. It is asked about once more
+	let yes: HTMLElement | undefined = $state();
 	let said: HTMLElement | undefined = $state();
 
 	onMount(() => {
@@ -21,12 +23,23 @@
 	async function answer(what: 'sample' | 'all' | 'stop') {
 		if (busy || !now) return;
 		busy = true;
+		sure = -1;
 		const why = await door.work(what, now.order);
 		no = why ? notKept(why.reason) : '';
 		if (why) await live.look();
 		busy = false;
 		await tick();
 		if (!document.activeElement || document.activeElement === document.body) said?.focus();
+	}
+	async function ask() {
+		sure = now?.order ?? -1;
+		await tick();
+		yes?.focus();
+	}
+	async function leave() {
+		sure = -1;
+		await tick();
+		said?.focus();
 	}
 	const videos = (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`;
 </script>
@@ -59,13 +72,19 @@
 				<div class="choices">
 					{#if going}
 						<button class="quiet" disabled={busy} onclick={() => answer('stop')}>Stop</button>
+					{:else if sure === now.order}
+						<p class="sure">
+							Make subtitles for {videos(left)}{now.unread ? `, for what fits of the ${now.unread} not looked at yet` : ''} and for new ones later?
+						</p>
+						<button disabled={busy} bind:this={yes} onclick={() => answer('all')}>Yes, go on</button>
+						<button class="quiet" onclick={leave}>Cancel</button>
 					{:else}
 						{#if left || now.unread}
 							<button class={{ quiet: now.end === 'done' }} disabled={busy} onclick={() => answer('sample')}>
 								{now.end === 'done' ? 'Make another sample' : 'Make one sample'}
 							</button>
 						{/if}
-						<button class={{ quiet: now.end !== 'done' }} disabled={busy} onclick={() => answer('all')}>Go on with all</button>
+						<button class={{ quiet: now.end !== 'done' }} disabled={busy} onclick={ask}>Go on with all</button>
 					{/if}
 				</div>
 			{/if}
@@ -94,6 +113,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.6rem;
+	}
+	.sure {
+		flex-basis: 100%;
 	}
 	.no:empty {
 		display: none;
