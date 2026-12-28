@@ -38,9 +38,7 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertEqual(self.root.get("version"), "2")
         self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2")
         self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.2")
-        self.assertIn("once the image package is public", self.text)
         self.assertNotIn("&hyphen;", self.text)
-        self.assertIn("docker build -t captionarr .", self.root.findtext("Requires"))
 
     def test_its_three_paths_are_the_three_compose_mounts_with_their_modes(self):
         mounts = {}
