@@ -61,6 +61,20 @@ class Question:
     official: int  # videos with captions of this dub that were read. "on" is also for these
     yes: str | None
     answer: str | None
+    own: int = 0  # of the open ones, those whose episode has an answer of its own, which wins over that of the show
+
+
+@dataclass(frozen=True)
+class Episode:
+    """One episode of a show, or a film. ``answer`` is for it alone, and so is ``yes``: the answer that gets it a
+    subtitle, or takes away what stands in the way. ``None`` means that no answer would."""
+
+    item: int | None  # None until one of its files was read
+    season: int | None
+    episode: str
+    now: tuple[tuple[str, str], ...]  # state and reason of each of its files
+    yes: str | None
+    answer: str | None
 
 
 @dataclass(frozen=True)
@@ -344,6 +358,40 @@ def _answers(store: Store, of: str) -> dict[int, str]:
     return {number: answer for number, answer in newest.items() if answer != "open"}
 
 
+def episodes(store: Store, show: int, now: float | None = None) -> tuple[Episode, ...]:
+    """What is known of every episode of a show, and which answer would get it a subtitle without the others."""
+    now = time.time() if now is None else now
+    with store.reading():
+        if not store.db.execute("SELECT 1 FROM show WHERE id = ?", (show,)).fetchone():
+            raise StoreError("there is no such show")
+        answers, of_show = _answers(store, "item"), _answers(store, "show").get(show)
+        alike = collections.defaultdict(list)
+        noted = {f.path: f for f in _files(store, now) if f.show == show}
+        sql = "SELECT f.*, r.kind AS root_kind FROM file f JOIN root r ON r.id = f.root WHERE f.show = ?"
+        for row in store.db.execute(sql, (show,)):
+            one = noted[os.fsdecode(row["path"])]
+            alike[row["season"], row["episode"], one.item].append((row, one))
+    out = []
+    for (season, episode, item), found in alike.items():
+        yes = None
+        if any(row["reason"] in OFFICIAL for row, _ in found):
+            yes = "on"
+        else:
+            for row, _ in found:
+                then = _why(row, row["root_kind"], "belongs", now)
+                if then[0] == "ready" or then != _why(row, row["root_kind"], of_show, now):
+                    yes = "belongs"
+        states = tuple((one.state, one.reason) for _, one in found)
+        out.append(Episode(item, season, episode, states, yes, answers.get(item)))
+    return tuple(sorted(out, key=_order))
+
+
+def _order(one: Episode) -> tuple:
+    """By season, with specials first and numbering without seasons last, and "2" before "10"."""
+    parts = [(int(p), "") if p.isdigit() else (0, p) for p in one.episode.replace("-", " ").split()]
+    return one.season is None, one.season or 0, parts
+
+
 def sounds(store: Store, answered: bool = False, now: float | None = None) -> tuple[tuple[Sounds, ...], int]:
     """The videos that wait for a choice of sound or, with ``answered``, those that have one. And how many of them could
     not be looked at, because they are away or changed. Titles are not stored, so the start of every file is read."""
@@ -465,7 +513,8 @@ def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
     now = time.time() if now is None else now
     with store.reading():
         answers, found = _answers(store, "show"), collections.defaultdict(list)
-        asks = {f.path: f.reason for f in _files(store, now) if f.state == "asks"}
+        open_ = {f.path: f for f in _files(store, now) if f.state == "asks"}
+        items = _answers(store, "item")
         rows = "SELECT f.*, r.kind AS root_kind FROM file f JOIN root r ON r.id = f.root"
         for row in store.db.execute(rows):
             found[row["show"]].append(row)
@@ -473,7 +522,8 @@ def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
     out = []
     for show, title, year in shows:
         of_show = found[show]
-        here = collections.Counter(asks[p] for p in (os.fsdecode(r["path"]) for r in of_show) if p in asks)
+        asks = [open_[p] for p in (os.fsdecode(r["path"]) for r in of_show) if p in open_]
+        here = collections.Counter(f.reason for f in asks)
         if not here and show not in answers:
             continue
         yes = None
@@ -484,7 +534,8 @@ def questions(store: Store, now: float | None = None) -> tuple[Question, ...]:
         ):
             yes = "belongs"
         official = sum(r["reason"] == "official_captions" for r in of_show)
-        out.append(Question(show, title, year, dict(here), official, yes, answers.get(show)))
+        own = sum(f.item in items for f in asks)
+        out.append(Question(show, title, year, dict(here), official, yes, answers.get(show), own))
     return tuple(out)
 
 

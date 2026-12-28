@@ -109,7 +109,8 @@ python3 -B tools/answer_questions.py /config/state --make 12 14 --leave 3
 
 - **`--make` gives the answer that says no more than it has to:** `on` if the captions are what is unclear, and `belongs` if the question is whether it is anime. `on` holds for the whole show, so also for its episodes with official captions. The list says so where it knows of some.
 - **`--leave` is `off` and `--undo` is `open`.** All answers of a call are kept, or none.
-- **Not answered here:** which sound to use, for which it points to the next tool, the same picture under two names, and a name that is unclear. A single episode has no answer of its own here either.
+- **Not answered here:** which sound to use, for which it points to the next tool, the same picture under two names, and a name that is unclear.
+- **`--show 12`** lists every episode of show 12 with what is known of it. The numbers for the answers are then those of its episodes, and an answer is for that episode alone. So one episode can get a subtitle although it, or the rest of the show, has official captions. One that was never read has no number yet. `--shows` gives the numbers of all shows.
 
 [`tools/choose_sound.py`](../tools/choose_sound.py) lists the videos that ask `performance_unknown`, `audio_unclear` or `chosen_dub_missing` with their audio streams, and keeps the choice. **This list is private too.**
 
@@ -132,10 +133,10 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 ```
 
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
-- **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
+- **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard, and one that closes later stops it at that video. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
 - **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
-- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder.
+- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
 - It starts nothing by itself and has no order of its own. Those stay with C44 and C60.
