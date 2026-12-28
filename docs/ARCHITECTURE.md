@@ -507,7 +507,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 
 The page Questions does what [`answer_questions.py`](../tools/answer_questions.py) and [`name_videos.py`](../tools/name_videos.py) do, through the same functions of `library.py`. [`captionarr/answers.py`](../captionarr/answers.py) says what it may know and change.
 
-- **An answer names what the person saw.** "Make subtitles" goes out as `belongs` or `on`, whichever the page offered. If the question has changed since, the answer is refused with `changed`, and the page reads the list again. So a yes to "is it anime?" is never one for episodes with official captions.
+- **An answer names what the person saw.** "Make subtitles" goes out as `belongs` or `on`, whichever the page offered. It also says which answer was there. If the question or that answer has changed since, it is refused with `changed`, and the page reads the list again. So a yes to "is it anime?" is never one for episodes with official captions.
 - **Before it is kept,** a line goes into `record.db` with the number and the answer, and no title. Without that line nothing is changed.
 - `Store.existing` opens the library. It refuses one of another version and never makes, upgrades or copies one.
 - **An answer starts no work.** One for a show or an episode counts at once. A video with an unclear name has to be read first, which `read_library.py` does.
