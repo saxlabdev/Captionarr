@@ -18,19 +18,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from captionarr import publish, views  # noqa: E402
 
+LIMIT = "A file that recovery no longer records can still be there."
+
 
 def summary(found) -> str:
     if not found:
-        return "No unproven copy is kept."
+        return f"No unproven copy is recorded. {LIMIT}"
     kept = [one.size for one in found if one.state == "kept"]
     gone, unknown = (sum(one.state == state for one in found) for state in ("gone", "unknown"))
     copies = "1 unproven copy is kept and takes" if len(kept) == 1 else f"{len(kept)} unproven copies are kept and take"
-    lines = [f"{copies} up {sum(kept):,} bytes."]
+    lines = [f"{copies} up {sum(kept):,} bytes."] if kept else []
     if gone:
-        lines.append(f"{gone} {'has' if gone == 1 else 'have'} no file at the recorded place.")
+        lines.append(f"{gone} recorded {'copy has' if gone == 1 else 'copies have'} no file at the place.")
     if unknown:
-        lines.append(f"{unknown} cannot be looked at, so the space may be more.")
-    return "\n".join(lines)
+        lines.append(f"{unknown} recorded {'copy' if unknown == 1 else 'copies'} cannot be looked at, so the space may be more.")
+    return "\n".join([*lines, LIMIT])
 
 
 def main(argv=None) -> int:

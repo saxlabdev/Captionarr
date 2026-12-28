@@ -47,7 +47,9 @@ class ShowLeftovers(unittest.TestCase):
 
     def test_nothing_is_left_after_a_whole_delivery(self):
         self.assertEqual(self.found(), [])
-        self.assertEqual(self.said()[:2], (0, "No unproven copy is kept.\n"))
+        code, out, _ = self.said()
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("No unproven copy is recorded."))
 
     def test_a_copy_that_recovery_may_still_settle_is_not_counted(self):
         self.killed(lambda path: path.write_bytes(staged.NEW[:3]))
@@ -75,13 +77,21 @@ class ShowLeftovers(unittest.TestCase):
     def test_a_file_that_is_gone_is_not_called_cleaned_up_or_counted_as_space(self):
         self.leave().unlink()
         self.assertEqual([one[1:] for one in self.found()], [("gone", None)])
-        self.assertIn("1 has no file at the recorded place", self.said()[1])
+        self.assertTrue(self.said()[1].startswith("1 recorded copy has no file at the place."))  # and no "0 bytes" before it
+
+    def test_a_copy_that_recovery_stopped_recording_is_not_denied(self):
+        _, _, marker = self.killed(lambda path: path.write_bytes(FOREIGN))
+        self.dest.write_bytes(staged.NEW)
+        self.assertEqual(self.recover(), "verified")
+        self.assertEqual((marker.read_bytes(), self.found()), (FOREIGN, []))
+        for more in ((), ("--places",)):
+            self.assertIn("A file that recovery no longer records can still be there.", self.said(*more)[1])
 
     def test_a_folder_that_is_away_does_not_make_the_file_gone(self):
         self.leave()
         os.rename(self.dest.parent, self.dest.parent.with_name("away"))
         self.assertEqual([one[1:] for one in self.found()], [("unknown", None)])
-        self.assertIn("1 cannot be looked at", self.said()[1])
+        self.assertIn("1 recorded copy cannot be looked at", self.said()[1])
 
     def test_a_place_that_cannot_be_read_is_unknown(self):
         self.leave()
