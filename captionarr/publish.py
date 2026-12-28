@@ -24,6 +24,7 @@ import os
 import secrets
 import stat
 import time
+from dataclasses import dataclass, field
 
 from . import backup, jobs, observe
 from .store import StoreError, _writing
@@ -31,6 +32,7 @@ from .store import StoreError, _writing
 SUBTITLE_SUFFIXES = (".ass", ".srt")
 EMBED_SUFFIXES = (".mkv",)  # a separate video with one subtitle track added
 SUPPORTED_SUFFIXES = SUBTITLE_SUFFIXES + EMBED_SUFFIXES
+UNFINISHED = ("pending", "staged", "swapped")  # recovery may still settle these
 COLUMNS = (
     "id, publication, destination, state, prior_digest, intended_digest, "
     "installed_digest, marker, source_ref, source_path, source_blocks, "
@@ -161,10 +163,11 @@ def _remove_beginning(marker, proven):
 def _clear_leftovers(store, destination, intended, source, at):
     """Remove what earlier attempts at the same video left behind and recovery could not prove."""
     for row in delivery(store, destination=destination):
-        if row["state"] == "unresolved" and row["intended_digest"] == intended and row["marker"]:
+        if row["state"] not in UNFINISHED and row["intended_digest"] == intended and row["marker"]:
             try:
                 if _remove_beginning(row["marker"], _beginning(row, row["marker"], source)):
-                    _advance(store, row["id"], at, "unresolved", state="abandoned", marker=None)
+                    state = "abandoned" if row["state"] == "unresolved" else row["state"]
+                    _advance(store, row["id"], at, row["state"], state=state, marker=None)
             except OSError:
                 pass  # it can go the next time
 
@@ -237,6 +240,24 @@ def _remove_if_ours(path, expected, known=None):
         _remove(path)
         return True
     return False
+
+
+def _look(path):
+    """What is at a staged name: ``("kept", bytes)``, ``("gone", None)`` or ``("unknown", None)``.
+
+    A file whose folder is away, such as a drive that is not connected, is unknown and not gone."""
+    try:
+        there = os.lstat(path)
+        return ("kept", there.st_size) if stat.S_ISREG(there.st_mode) else ("unknown", None)
+    except FileNotFoundError:
+        return ("gone" if os.path.isdir(_folder(path)) else "unknown"), None
+    except OSError:
+        return "unknown", None
+
+
+def _unless_gone(marker):
+    """What a settled delivery has to go on recording: its staged file, until nothing is there."""
+    return marker if marker and _look(marker)[0] != "gone" else None
 
 
 def _remove_unfinished(path, data):
@@ -313,6 +334,28 @@ def delivery(store, *, destination=None, publication=None):
         wanted = os.path.normpath(os.fspath(destination))
         rows = [row for row in rows if os.path.normpath(row["destination"]) == wanted]
     return rows
+
+
+@dataclass(frozen=True)
+class Leftover:
+    """A staged copy that nobody could prove to be only ours, so it was kept."""
+
+    delivery: int
+    path: str = field(repr=False)
+    state: str  # "kept", "gone": no file is there, or "unknown": it cannot be looked at, or something other than a file is there
+    size: int | None  # bytes, of a kept one
+
+
+def leftovers(db):
+    """The unproven copies and what they take up now, oldest first. This only looks.
+
+    None of it is safe to delete without a person. A copy whose delivery :func:`recover` may still settle is not in
+    it. The delivery itself may be verified: what was delivered and what was left behind are two files."""
+    rows = db.execute(
+        f"SELECT id, marker FROM delivery WHERE state NOT IN ({', '.join('?' * len(UNFINISHED))}) "
+        "AND marker IS NOT NULL ORDER BY id", UNFINISHED
+    )
+    return [Leftover(row["id"], row["marker"], *_look(row["marker"])) for row in rows]
 
 
 def _reservation(db, job, destination):
@@ -580,7 +623,7 @@ def publish(store, *, job, worker, attempt, destination, data=None, now=None, re
                 else:
                     _write_temp_from(marker, source)
             except OSError:
-                _advance(store, delivery_id, at, "pending", state="failed", marker=None)
+                _advance(store, delivery_id, at, "pending", state="failed", marker=_unless_gone(marker))
                 raise
             mode = None
             if current["prior_digest"] is not None:
@@ -605,8 +648,8 @@ def publish(store, *, job, worker, attempt, destination, data=None, now=None, re
                 raise StoreError("the staged copy does not match the intended bytes")
             present = _digest_ahead(destination, known)
             if present != current["prior_digest"] and present != intended:
-                _advance(store, delivery_id, at, "staged", state="abandoned", marker=None)
                 _remove_if_ours(marker, intended)
+                _advance(store, delivery_id, at, "staged", state="abandoned", marker=None)
                 raise Refused("the destination changed since the intent was made")
             outcome = None
             with _writing(db):
@@ -771,7 +814,8 @@ def recover(store, *, now=None):
                 _remove_if_ours(marker, intended)
             except OSError:
                 pass
-            _update(store, delivery_id, at, state="verified", installed_digest=intended, marker=None)
+            left = _unless_gone(marker)
+            _update(store, delivery_id, at, state="verified", installed_digest=intended, marker=left)
             actions.append({"delivery": delivery_id, "action": "verified"})
         elif present != current["prior_digest"]:
             _update(store, delivery_id, at, state="unresolved")

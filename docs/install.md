@@ -2,7 +2,7 @@
 
 How to get a working installation on a Linux machine, from source, from the first pre-release images, or from a
 local container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**: its normal and web images
-are at GHCR once `v0.1.0-pre.1` is listed under Releases; until then build them locally as below. The NVIDIA image
+can be pulled from GHCR once the image package is public; until then build them locally as below. The NVIDIA image
 is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
 carries those under C41.
 
@@ -15,7 +15,7 @@ loaded through `captionarr/whisper.py` and given audio; the third was fetched an
 
 | Thing | Why | Checked by |
 | --- | --- | --- |
-| Python 3.11 or later | the package uses `strict=` and `hashlib.file_digest` | `python3 --version` |
+| Python 3.12 or later | the pinned `av` needs it | `python3 --version` |
 | `ffmpeg` and `ffprobe` | the episode suite and every audio decode | `tools/check_install.py` |
 | `requirements-speech.txt` | speech recognition only; everything else is the standard library | `tools/check_install.py` |
 | a model folder | `captionarr/whisper.py` reads a local folder and never downloads | `tools/check_install.py` |
@@ -28,7 +28,7 @@ publication all run without one.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install -r requirements-speech.txt      # faster-whisper and ctranslate2 (MIT), tokenizers (Apache 2.0)
+python3 -m pip install -r requirements-speech.txt      # faster-whisper and ctranslate2 (MIT), tokenizers (Apache 2.0), av (BSD)
 ```
 
 On an NVIDIA card, `requirements-speech.txt` names what CTranslate2 also needs — the CUDA 12 cuBLAS and cuDNN
@@ -192,13 +192,17 @@ new folder.
 
 ## The published pre-release
 
-The first pre-release is **v0.1.0-pre.1**. Once `v0.1.0-pre.1` is listed under
-[Releases](https://github.com/saxlabdev/Captionarr/releases), it is the normal and web images at:
+The first pre-release is **v0.1.0-pre.1**, listed under
+[Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images at:
 
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1` — the normal image
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web` — the web interface
 
-Until then build them locally as below; the pull and run commands here apply as soon as the release is listed.
+They can be pulled once the image package is public, which is a separate step from listing the release. While
+`docker pull` is refused (`denied` or `unauthorized`), it is not; until then build them locally as below.
+
+The pre-release images do not carry build provenance attestations. They must be added before the image
+package becomes public.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
@@ -221,7 +225,9 @@ The release workflow is [`.github/workflows/release.yml`](../.github/workflows/r
 images without pushing, and pushes the same tested image bytes only when its `push` input is true. The tag and the
 push are the owner's decision. The workflow tests the images' labels and licence, runs `check_install.py` and one
 made-up episode without a network, makes a library, answers from the web image over HTTP, checks the exact files in
-both images, and keeps the file lists. GitHub runs the version of the file on the branch that is chosen at the start, so
+both images, and keeps the file lists. It also collects the [source code](#licence-and-source) of the libraries inside
+PyAV and stops if any is missing. After a push, a person attaches the two files of the artifact `sources` to the
+release before the images become public. GitHub runs the version of the file on the branch that is chosen at the start, so
 the first step refuses every branch but `main`. A change to it on `next` counts after the next promotion of `next` to
 `main`.
 
@@ -274,7 +280,7 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
 names the fixed first pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1`. **The commands with `ghcr.io` in this
-section work once that release is listed.** Until then, build from a clone (`docker build -t captionarr .` and
+section work once the image package is public.** Until then, build from a clone (`docker build -t captionarr .` and
 `docker build -t captionarr:web --target web .`) and use `captionarr` and `captionarr:web` in the template and in the
 commands. Add the template in **Docker → Add Container** and apply it. The template mounts the
 same three container paths as `compose.yaml` and the tools:
@@ -481,11 +487,35 @@ the labels `org.opencontainers.image.source`, `.revision`, `.version` and `.lice
 
 The normal and GPU images include Debian trixie's `ffmpeg` package (7.1.6), which is under the GPL; its corresponding
 source is the Debian source package `ffmpeg`, at <https://sources.debian.org/src/ffmpeg/> (or
-`https://packages.debian.org/source/trixie/ffmpeg`). The speech packages also include PyAV (`av` 19.1.0), which
-carries its own FFmpeg libraries under `site-packages/av.libs`, including `libx264` and `libx265` under the GPL; their
-source is the FFmpeg release source at <https://ffmpeg.org/download.html>, VideoLAN x264 at
-<https://code.videolan.org/videolan/x264> and MulticoreWare x265 at <https://www.videolan.org/developers/x265.html>.
-Its Python metadata names only BSD-3-Clause, so these bundled libraries are named separately here. The web image has
+`https://packages.debian.org/source/trixie/ffmpeg`). The speech packages also include PyAV (`av` 19.1.0, pinned in
+`requirements-speech.txt`), which carries its own libraries under `site-packages/av.libs`: FFmpeg's, which report the
+LGPL version 3 or later, and among others `libx264` and `libx265`, which are under the GPL. They come from the build
+[pyav-ffmpeg 9.1-2](https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.1-2), whose sources are:
+
+- FFmpeg 9.1: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>
+- x264, commit `0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee`:
+  <https://code.videolan.org/videolan/x264/-/archive/0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee/x264-0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee.tar.bz2>
+- x265 4.3: <https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz>
+- the build scripts, the patches applied to them, and the address and checksum of every other library in that folder:
+  [`scripts/pkg.py`](https://github.com/PyAV-Org/pyav-ffmpeg/blob/9.1-2/scripts/pkg.py) and
+  [`patches`](https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.1-2/patches)
+
+Releases after `v0.1.0-pre.1` come with a copy of these, so they do not depend on those addresses:
+`captionarr-sources-libraries.tar` (the archives above, all others named in `pkg.py`, the build scripts and PyAV
+itself; about 130 MB) and `SHA256SUMS`. To make it yourself:
+
+```sh
+python3 -B tools/collect_sources.py sources
+```
+
+One of the archives, the LAME fork `bwlame` 4.1.0 (LGPL), is kept in [`third_party`](../third_party): its project was
+deleted. Its SHA-256 is the one that the build above names.
+
+Not in the copy: Debian's packages in both images, whose sources Debian publishes at <https://sources.debian.org> and
+keeps in every version at <https://snapshot.debian.org>; `ctranslate2`'s own build of GCC's `libgomp` (GPL with the
+runtime library exception); and the packages of the web page.
+
+PyAV's Python metadata names only BSD-3-Clause, so these bundled libraries are named separately here. The web image has
 neither FFmpeg nor the speech packages. The local GPU target additionally installs NVIDIA's cuBLAS and cuDNN wheels,
 whose licences remain with NVIDIA; the GPU image is not published in the first pre-release pending a written licence
 reading.

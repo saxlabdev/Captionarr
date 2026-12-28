@@ -440,6 +440,14 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 3. Recheck the generation under the publication lock. Replace atomically, verify installed bytes and persist the outcome. Refresh players separately. Keep pending evidence until reconciliation succeeds.
 4. On restart compare observed bytes with both digests. Finalize confirmed new bytes, resume safely from the prior state, or preserve unexpected content and ask. Never infer success from file existence. Never erase pending recovery during reset. Remove a half-written staged copy only when it is the beginning of the saved text; keep and report anything else at that name.
 
+`publish.leftovers` lists the recorded copies that were kept because nobody could prove them, with their size now. A settled delivery keeps the name of its staged file until nothing is there, also a verified one: what was delivered and what was left behind are two files. Versions before this one could forget such a file, so the list can miss an old one. A newer verified delivery does not remove them, and an embedded video can leave nearly its own size behind. This only looks, and never calls that space safe to reclaim. A file whose folder is away is unknown, not gone. To see it for one state folder:
+
+```sh
+python3 -B tools/show_leftovers.py /config/state
+```
+
+It prints numbers only. With `--places` it also names the files, for a person who wants to look at one and delete it; keep that output private. The next video that `make_subtitles.py` or `demonstrate_episode.py` works on with that state folder starts with a recovery, which removes what it can prove. A kept file is never used again, so it may be deleted by hand once a person knows that nobody needs it. The record stays and then says that no file is there.
+
 ## Installation and retention
 
 Model management covers fit, download, verification, pins, local import and removal. Docker Compose and Unraid get tested paths, with guides for TrueNAS, Synology and generic Docker. The host replaces containers. Announce updates, outline compatibility and obsolete stages, snapshot before migration, verify and explain rollback. Regeneration is selective, with opt-in automation for validated low-risk changes.

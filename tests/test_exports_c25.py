@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import types
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 from captionarr import embed, formats, jobs, observe, planner, publish, recognition, render, validation
@@ -781,6 +782,37 @@ class Exports(Fresh):
                 if tail:
                     self.assertEqual(marker.read_bytes(), left)
                 jobs.cancel(self.store, job_id=job, now=102.0)
+
+    def test_a_kept_copy_is_counted_beside_a_verified_video_with_another_subtitle(self):
+        with mock.patch.object(publish, "BLOCK", 1024):
+            job, _, marker = self.leave(2100)
+            left = marker.read_bytes()
+            publish.recover(self.store, now=101.0)
+            jobs.cancel(self.store, job_id=job, now=101.0)
+            job, attempt = self.reserve(self.destination, revision="another subtitle")
+            self.ass_data = render.ass(self.cues[:-1] + [replace(self.cues[-1], end=self.cues[-1].end - 0.1)])
+            self.assertEqual(self.embed_it(job, attempt)["state"], "verified")
+        self.assertEqual([(one.path, one.state, one.size) for one in publish.leftovers(self.store.db)],
+                         [(str(marker), "kept", 2100)])
+        self.assertEqual(marker.read_bytes(), left)
+
+    def test_a_kept_copy_of_a_verified_delivery_goes_once_the_same_video_is_built_again(self):
+        for tail in (b"", b"somebody's"):
+            with self.subTest(tail=tail), mock.patch.object(publish, "BLOCK", 1024):
+                job, _, marker = self.leave(2100, tail)
+                old = self.last()["id"]
+                jobs.cancel(self.store, job_id=job, now=101.0)
+                job, attempt = self.reserve(self.destination, revision=f"next {tail}")
+                with mock.patch.object(publish, "_clear_leftovers"):  # as if it could not be removed then
+                    self.assertEqual(self.embed_it(job, attempt)["state"], "verified")
+                self.assertEqual(publish.recover(self.store, now=101.0), [{"delivery": old, "action": "verified"}])
+                self.assertEqual([one.path for one in publish.leftovers(self.store.db)], [str(marker)])
+                jobs.cancel(self.store, job_id=job, now=102.0)
+                job, attempt = self.reserve(self.destination, revision=f"again {tail}")
+                self.assertEqual(self.embed_it(job, attempt)["state"], "verified")
+                row = self.store.db.execute("SELECT state, marker FROM delivery WHERE id = ?", (old,)).fetchone()
+                self.assertEqual((*row, marker.exists()), ("verified", str(marker) if tail else None, bool(tail)))
+                jobs.cancel(self.store, job_id=job, now=103.0)
 
     def test_a_leftover_edited_after_it_was_proven_stays(self):
         job, attempt, marker = self.leave(2048)

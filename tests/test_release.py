@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+TAG_GUARD = ROOT / "tools" / "check_release_tags.sh"
 INSTALL = ROOT / "docs" / "install.md"
 TEMPLATE = ROOT / "unraid" / "captionarr.xml"
 README = ROOT / "README.md"
@@ -32,8 +33,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("docker logs release-web", self.text)
 
     def test_it_refuses_an_existing_tag_and_checks_web_labels_and_ids(self):
-        self.assertIn("docker manifest inspect", self.text)
-        self.assertIn("refusing to overwrite", self.text)
+        self.assertIn("docker manifest inspect", TAG_GUARD.read_text(encoding="utf-8"))
+        self.assertIn("refusing to overwrite", TAG_GUARD.read_text(encoding="utf-8"))
         self.assertIn("image-ids.txt", self.text)
         self.assertIn("org.opencontainers.image.revision", self.text)
         self.assertIn("tools/check_image_files.py", self.text)
@@ -88,6 +89,33 @@ class ReleaseWorkflowTest(unittest.TestCase):
         for uses in re.findall(r"^\s*uses: (.+)$", self.text, flags=re.M):
             self.assertRegex(uses, r"^[^@\s]+@[0-9a-f]{40}$")
 
+    def test_the_push_job_uses_the_fail_closed_tag_guard(self):
+        _, push = self.text.split("\n  push:\n", 1)
+        guard = 'bash tools/check_release_tags.sh "$normal" "$web"'
+        checkout = "uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
+        self.assertIn(guard, push)
+        self.assertIn(checkout, push)
+        self.assertLess(push.index(checkout), push.index(guard))
+        between = push[push.index(checkout):push.index(guard)]
+        self.assertIn("ref: ${{ inputs.commit }}", between)
+        self.assertIn("persist-credentials: false", between)
+
+    def test_the_sources_are_collected_before_the_images_are_handed_to_the_push_job(self):
+        build, push = self.text.split("\n  push:\n", 1)
+        collect = 'tools/collect_sources.py "$RUNNER_TEMP/sources"'
+        self.assertIn(collect, build)
+        self.assertLess(build.index(collect), build.index("name: tested-images"))
+        self.assertIn("name: sources", build)
+        self.assertIn("needs: build", push)
+
+    def test_the_workflow_says_provenance_is_left_out_for_now(self):
+        self.assertIn("Build provenance attestations are not generated", self.text)
+        self.assertIn("before the image package becomes public", self.text)
+        self.assertNotIn("or before the first stable release", self.text)
+        install = INSTALL.read_text(encoding="utf-8")
+        self.assertIn("build provenance attestations", install)
+        self.assertNotIn("or before the first stable release", install)
+
 
 class ImageFileListTest(unittest.TestCase):
     def test_it_accepts_the_expected_files_and_rejects_others(self):
@@ -131,19 +159,27 @@ class PreReleasePagesTest(unittest.TestCase):
         ):
             self.assertIn(wanted, self.page)
 
-    def test_the_pages_hold_before_and_after_the_release_is_listed(self):
-        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.page)
+    def test_the_pages_hold_before_and_after_the_images_are_public(self):
+        self.assertIn("once the image package is public", self.page)
         self.assertIn("until then build", self.page.lower())
         self.assertIn("default branch", self.page)
         self.assertIn("refuses every branch but `main`", self.page)
-        self.assertIn("once `v0.1.0-pre.1` is listed under Releases", self.readme)
-        self.assertIn("listed under Releases", self.template)
+        self.assertIn("once the image package is public", self.readme)
+        self.assertIn("once the image package is public", self.template)
 
     def test_the_normal_image_gpl_ffmpeg_libraries_are_named(self):
         self.assertIn("PyAV", self.page)
         self.assertIn("libx264", self.page)
         self.assertIn("libx265", self.page)
-        self.assertIn("ffmpeg.org/download.html", self.page)
+        for source in ("ffmpeg.org/releases/ffmpeg-9.1.tar.xz", "x264-0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee.tar.bz2",
+                       "x265_4.3.tar.gz", "pyav-ffmpeg/tree/9.1-2"):
+            self.assertIn(source, self.page)
+
+    def test_the_named_sources_belong_to_the_pinned_pyav(self):
+        pins = (ROOT / "requirements-speech.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn("av==19.1.0", pins)
+        self.assertIn("Python 3.12 or later", self.page)
+        self.assertIn("`av` 19.1.0", self.page)
 
     def test_the_licence_and_ffmpeg_source_are_named(self):
         self.assertIn("GPL-3.0-only", self.page)

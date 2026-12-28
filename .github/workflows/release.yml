@@ -21,6 +21,9 @@ permissions:
   contents: read
   checks: read
 
+# Build provenance attestations are not generated for this pre-release workflow.
+# Add them before the image package becomes public.
+
 jobs:
   build:
     name: Build and test images
@@ -151,6 +154,20 @@ jobs:
           docker rm -f release-web >/dev/null 2>&1 || true
           exit 1
 
+      # Before anything is pushed: without complete sources there is no release. A person attaches the files.
+      - name: Collect the source code of the libraries inside PyAV
+        run: python3 -B tools/collect_sources.py "$RUNNER_TEMP/sources"
+
+      - name: Upload the source code (only when pushing)
+        if: ${{ inputs.push == true }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sources
+          path: ${{ runner.temp }}/sources/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Save the tested images and file lists
         env:
           VERSION: ${{ inputs.version }}
@@ -188,6 +205,13 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Check out the tag guard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Download the tested images
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -222,12 +246,7 @@ jobs:
           owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           normal="ghcr.io/$owner/captionarr:$VERSION"
           web="ghcr.io/$owner/captionarr:$VERSION-web"
-          for image in "$normal" "$web"; do
-            if docker manifest inspect "$image" >/dev/null 2>&1; then
-              echo "tag already exists, refusing to overwrite: $image"
-              exit 1
-            fi
-          done
+          bash tools/check_release_tags.sh "$normal" "$web"
           docker tag "captionarr:$VERSION" "$normal"
           docker tag "captionarr-web:$VERSION" "$web"
           docker push "$normal"
