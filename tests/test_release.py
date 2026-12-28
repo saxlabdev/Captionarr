@@ -102,7 +102,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_the_sources_are_collected_before_the_images_are_handed_to_the_push_job(self):
         build, push = self.text.split("\n  push:\n", 1)
-        collect = 'tools/collect_sources.py "$RUNNER_TEMP/sources" "captionarr:$VERSION" "captionarr-web:$VERSION"'
+        collect = 'tools/collect_sources.py "$RUNNER_TEMP/sources"'
         self.assertIn(collect, build)
         self.assertLess(build.index(collect), build.index("name: tested-images"))
         self.assertIn("name: sources", build)

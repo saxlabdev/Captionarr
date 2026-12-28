@@ -24,6 +24,7 @@ import os
 import secrets
 import stat
 import time
+from dataclasses import dataclass, field
 
 from . import backup, jobs, observe
 from .store import StoreError, _writing
@@ -313,6 +314,39 @@ def delivery(store, *, destination=None, publication=None):
         wanted = os.path.normpath(os.fspath(destination))
         rows = [row for row in rows if os.path.normpath(row["destination"]) == wanted]
     return rows
+
+
+@dataclass(frozen=True)
+class Leftover:
+    """A staged copy that nobody could prove to be only ours, so it was kept."""
+
+    delivery: int
+    path: str = field(repr=False)
+    state: str  # "kept", "gone": no file is there, or "unknown": it cannot be looked at, or something other than a file is there
+    size: int | None  # bytes, of a kept one
+
+
+def leftovers(db):
+    """The unproven copies and what they take up now, oldest first. This only looks.
+
+    None of it is safe to delete without a person. A copy whose delivery :func:`recover` may still settle is not in
+    it. A file whose folder is away, such as a drive that is not connected, is unknown and not gone."""
+    found = []
+    for row in db.execute(
+        "SELECT id, marker FROM delivery WHERE state = 'unresolved' AND marker IS NOT NULL ORDER BY id"
+    ):
+        state, size = "unknown", None
+        try:
+            there = os.lstat(row["marker"])
+            if stat.S_ISREG(there.st_mode):
+                state, size = "kept", there.st_size
+        except FileNotFoundError:
+            if os.path.isdir(_folder(row["marker"])):
+                state = "gone"
+        except OSError:
+            pass
+        found.append(Leftover(row["id"], row["marker"], state, size))
+    return found
 
 
 def _reservation(db, job, destination):
