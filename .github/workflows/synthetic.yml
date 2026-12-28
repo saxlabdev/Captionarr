@@ -25,7 +25,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "Testing $GITHUB_SHA"
           if ! command -v ffmpeg || ! command -v ffprobe; then
-            sudo apt-get update
+            get() { sudo timeout "$1" sh -c 'apt-get update && apt-get install --no-install-recommends --download-only -y ffmpeg'; }
+            # The nearest server sometimes sends 70 kB a second, so it would take a quarter of an hour. Then the next is asked.
+            cat /etc/apt/apt-mirrors.txt
+            if ! get 1; then
+              sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+              get 480
+            fi
             sudo apt-get install --no-install-recommends -y ffmpeg
           fi
           python3 --version
