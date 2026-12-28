@@ -18,7 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from captionarr import publish, views  # noqa: E402
 
-LIMIT = "A file that recovery no longer records can still be there."
+LIMIT = "An earlier version could forget such a file, so another one may still be there."
 
 
 def summary(found) -> str:
