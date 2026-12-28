@@ -21,6 +21,9 @@ permissions:
   contents: read
   checks: read
 
+# Build provenance attestations are not generated for this pre-release workflow.
+# Add them before the image package becomes public.
+
 jobs:
   build:
     name: Build and test images
@@ -188,6 +191,13 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Check out the tag guard
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Download the tested images
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -222,12 +232,7 @@ jobs:
           owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           normal="ghcr.io/$owner/captionarr:$VERSION"
           web="ghcr.io/$owner/captionarr:$VERSION-web"
-          for image in "$normal" "$web"; do
-            if docker manifest inspect "$image" >/dev/null 2>&1; then
-              echo "tag already exists, refusing to overwrite: $image"
-              exit 1
-            fi
-          done
+          bash tools/check_release_tags.sh "$normal" "$web"
           docker tag "captionarr:$VERSION" "$normal"
           docker tag "captionarr-web:$VERSION" "$web"
           docker push "$normal"
