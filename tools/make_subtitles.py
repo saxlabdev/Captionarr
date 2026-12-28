@@ -15,8 +15,13 @@ A video that has its subtitle there already is not done again. ``--each 1`` make
 already counts. What was heard is kept in the state folder, so a run that was stopped goes on. The episode it was at is
 held for up to 15 minutes, in case the other run is still alive.
 
+If you allowed Wikidata and Anime News Network on the page Access, it looks up the names of characters for the shows of
+this run and corrects misheard ones: it hears each episode once more with the names that its translation has. That is
+the only switch. A show without names, or an episode without a translation, is made as before.
+
 ``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
-there already stays as it is, and in a new folder nothing is heard again.
+there already stays as it is, and in a new folder nothing is heard again. The same goes for the names, but for them the
+second hearing is new.
 
 What it prints holds no names, so it can be shown to others. The output folder has them.
 """
@@ -32,7 +37,10 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import exports, library, publish, remote  # noqa: E402
+from captionarr import captions, exports, glossary, library, lookup, publish, remote, signs  # noqa: E402
+from captionarr.access import Access  # noqa: E402
+from captionarr.observe import Unusable  # noqa: E402
+from captionarr.sharing import Sharing  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Whisper  # noqa: E402
 from tools.demonstrate_episode import run  # noqa: E402
@@ -56,6 +64,16 @@ SHOWN = (
     ("check", "review", ", {} places to review"),
     ("top", "shown", ", {} signs and lyrics"),
 )
+
+
+NAMELESS = {  # why a show has no names, by the answer of the lookup
+    "open": "were not answered yet",
+    "no_number": "have no public number",
+    "unknown": "are not known there",
+    "two_answers": "have more than one entry there",
+    "none": "have no names there",
+}
+OTHERS = 3  # other episodes of a show whose translations tell which of its names are ordinary words too
 
 
 def _stem(out: str | None, path: str) -> str:
@@ -100,8 +118,45 @@ def _closed(folder: str) -> bool:
     return os.path.isdir(folder) and not os.access(folder, os.W_OK | os.X_OK)
 
 
-def make(store: Store, recognizer, out: str | None, limit: int | None, each: int | None, say, top=False) -> bool:
-    """Whether it came to its end. A video that cannot be done does not stop the others. ``out`` is None for beside."""
+def _allowed(state) -> Sharing | None:
+    """The permissions for the names of characters, if there is one. They are the switch of the correction too."""
+    if not os.path.isfile(os.path.join(state, "access.db")):  # do not make one only to find nothing in it
+        return None
+    given = Sharing(Access(state), tuple(lookup.SHARES.values()))
+    return given if any(one.allowed for one in given.choices()) else None
+
+
+def _terms(store: Store, show: int | None) -> tuple[glossary.Term, ...]:
+    """The names of this show that a lookup found, with the personal spellings above them."""
+    if show is None:
+        return ()
+    scope = glossary.Scope(series=str(show))
+    return glossary.resolve(lookup.spellings(store, show, scope), glossary.choices(store), scope)
+
+
+def _lines(path: str) -> list[str]:
+    """What the translations inside a video say, which has no captions of its dub. A file that fails says nothing."""
+    try:
+        found = [signs.read(text) for text in captions.english(path).values()]
+    except (Unusable, OSError):
+        return []
+    return [x.text for one in found for x in (*one.lines, *one.others)]
+
+
+def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
+    failed = [service for _, service, answer in lookup.look_up(store, allowed, only=shows) if answer == "failed"]
+    named = {show for show in shows if lookup.names(store, show)}
+    why = collections.Counter(s.answer for s in lookup.states(store) if s.show in shows - named)
+    line = f"{len(named)} of {len(shows)} shows have names to correct with"
+    say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
+    if failed:
+        say("A service for names does not answer now, so names can be missing in this run")
+
+
+def make(store: Store, recognizer, out: str | None, limit: int | None, each: int | None, say, top=False,
+         allowed: Sharing | None = None, hearing=None) -> bool:  # fmt: skip
+    """Whether it came to its end. A video that cannot be done does not stop the others. ``out`` is None for beside.
+    With ``allowed``, names are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
     library.sweep(store)
     ready = [f for f in library.files(store) if f.state == "ready"]
     there = _made(store)
@@ -133,6 +188,17 @@ def make(store: Store, recognizer, out: str | None, limit: int | None, each: int
         say(f"{len(taken)} are left out, because another file has the name of the subtitle")
     if out is None and not all(os.access(os.path.dirname(f.path), os.W_OK | os.X_OK) for f in todo):
         raise StoreError("a folder of these videos cannot be written to; nothing was heard or changed")
+    shows, said = {f.show for f in todo} - {None}, {}
+    if allowed and shows:
+        _look_up(store, allowed, shows, say)
+
+    def others(one):
+        beside = [f.path for f in ready if f.show == one.show and f.path != one.path and f.reason == "no_captions"]
+        for path in beside[:OTHERS]:
+            if path not in said:
+                said[path] = _lines(path)
+        return [line for path in beside[:OTHERS] for line in said[path]]
+
     for n, one in enumerate(todo, 1):
         started, found = time.monotonic(), {}
         place = None
@@ -143,12 +209,16 @@ def make(store: Store, recognizer, out: str | None, limit: int | None, each: int
         if _closed(folder):
             say(CLOSED)
             return False
+        terms = _terms(store, one.show) if allowed else ()
         result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place,
-                     signs_too=top, anyway=one.reason == "chosen")  # fmt: skip
+                     signs_too=top, anyway=one.reason == "chosen",
+                     terms=terms, hearing=hearing, others=others(one) if terms else ())  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):
                 line += words.format(found[step][key])
+        if "names" in found and "repair" in found:
+            line += f", {found['names']['chosen']} names given, {found['repair']['replaced']} words corrected"
         say(line)
         if result in FOR_ALL:
             say(f"Stopped: {FOR_ALL[result]}")
@@ -186,11 +256,13 @@ def main(argv=None) -> int:
         out = None if args.beside else os.path.realpath(args.out)
         if out:
             _outside(args.state, [], out)
-        recognizer = remote.chosen(args.state, lambda: Whisper(args.model))()
+        ears = remote.chosen(args.state, lambda **how: Whisper(args.model, **how))
+        recognizer = ears()
         slow(recognizer)
         recognizer.request()  # a model that is not there is said now
         with Store(args.state) as store:
-            whole = make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True), args.signs)
+            whole = make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True), args.signs,
+                         _allowed(args.state), lambda names: ears(names=names))  # fmt: skip
             return 0 if whole else 1
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)

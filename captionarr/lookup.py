@@ -233,14 +233,17 @@ def _ann(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str
 
 def look_up(
     store: Store, permissions: sharing.Sharing, get=online.get, clock: Callable[[], float] = time.time,
-    sleep: Callable[[float], object] = time.sleep,
+    sleep: Callable[[float], object] = time.sleep, *, only: Collection[int] | None = None,
 ) -> Iterator[tuple[int, str, str]]:  # fmt: skip
-    """Asks what is due and gives (show, service, answer) after each. It can be left at any time.
+    """Asks what is due and gives (show, service, answer) after each. It can be left at any time. ``only`` are the shows
+    to ask for, and without it all that get a subtitle.
 
     A service without a permission is not asked. One that refuses or does not answer ("failed") is left alone for as
     long as it says or an hour, also by the next call, and the names of its last answer stay."""
     asking, out_of_reach = _Asking(store, permissions, get, clock, sleep), set()
     for show in _shows(store):
+        if only is not None and show.id not in only:
+            continue
         for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann)):
             by = [list(n) for n in show.numbers] if service == WIKIDATA else _entries(store, show.id)
             if service in out_of_reach or not _due(store, show, service, by, clock()):
