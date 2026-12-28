@@ -70,8 +70,9 @@ class Asked(made.Case):
         self.assertEqual(list(self.store.db.iterdump()), before)
 
     def noted(self, path, state, reason, item=None):
-        sql = "UPDATE file SET state = ?, reason = ?, item = ? WHERE path LIKE ?"
-        self.store.db.execute(sql, (state, reason, item, f"%{path}"))
+        sql = "UPDATE file SET state = ?, reason = ?, item = ? WHERE path = ?"
+        place = os.fsencode(self.media / SHOW / f"{SHOW} - {path}")
+        self.assertEqual(self.store.db.execute(sql, (state, reason, item, place)).rowcount, 1)
 
     def test_what_is_open_and_which_shows_there_are(self):
         found = self.ask()
