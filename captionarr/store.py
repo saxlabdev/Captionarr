@@ -406,12 +406,16 @@ class Store:
     def choose(self, item: int, recording: int, by: str) -> None:
         """The dub this item gets subtitles for. It names what is heard, so it outlives a move or a new file."""
         with _writing(self.db):
-            if self._item_of(recording) != item:
-                raise StoreError("this recording belongs to another item")
-            self._add(
-                "INSERT INTO choice (item, recording, given_by, created) VALUES (?, ?, ?, ?)",
-                *(item, recording, by, time.time()),
-            )
+            self._choose(item, recording, by)
+
+    def _choose(self, item: int, recording: int, by: str) -> None:
+        """The same within a transaction of the caller."""
+        if self._item_of(recording) != item:
+            raise StoreError("this recording belongs to another item")
+        self._add(
+            "INSERT INTO choice (item, recording, given_by, created) VALUES (?, ?, ?, ?)",
+            *(item, recording, by, time.time()),
+        )
 
     def _choice(self, source: int):
         return self._one(

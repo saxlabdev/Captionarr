@@ -109,7 +109,21 @@ python3 -B tools/answer_questions.py /config/state --make 12 14 --leave 3
 
 - **`--make` gives the answer that says no more than it has to:** `on` if the captions are what is unclear, and `belongs` if the question is whether it is anime. `on` holds for the whole show, so also for its episodes with official captions. The list says so where it knows of some.
 - **`--leave` is `off` and `--undo` is `open`.** All answers of a call are kept, or none.
-- **Not answered here:** which sound to use, the same picture under two names, and a name that is unclear. A single episode has no answer of its own here either.
+- **Not answered here:** which sound to use, for which it points to the next tool, the same picture under two names, and a name that is unclear. A single episode has no answer of its own here either.
+
+[`tools/choose_sound.py`](../tools/choose_sound.py) lists the videos that ask `performance_unknown`, `audio_unclear` or `chosen_dub_missing` with their audio streams, and keeps the choice. **This list is private too.**
+
+```sh
+python3 -B tools/choose_sound.py /config/state
+python3 -B tools/choose_sound.py /config/state --use 41 2
+```
+
+- **One answer is for the videos of a show whose files say the same** about every stream: language, channels, title and marks, in the same order. A video that comes later asks again. Titles are not stored, so the start of each file is read. One that is away or changed is counted and gets no answer.
+- **The choice wins over every class,** also for a stream with the tag of another language. All answers of a call are kept, or none.
+- **The video is read once more after it,** because its captions are judged by its sound. A reading that was under way does not count.
+- **`--answered`** lists the choices and, with `--use`, changes one. A subtitle that is there stays until it is deleted or the file of the video changes. `remove_subtitles.py` deletes all that are beside their videos, not a single one.
+- **A sound that the episode was chosen or worked on for before** gets the verdict `other` against the new one if nothing was known. The planner would otherwise ask for ever whether the old words hold. It costs hearing the new sound, also if both are mixes of one dub.
+- **Limit:** a choice belongs to the episode. Two files of one episode with different sounds cannot both have one, so the other asks `chosen_dub_missing`.
 
 [`tools/make_subtitles.py`](../tools/make_subtitles.py) makes the subtitles of a few videos that are `ready`, with `no_captions` or because of an answer, by the same steps as the [episode demo](#one-episode-from-import-to-playback-c26):
 
