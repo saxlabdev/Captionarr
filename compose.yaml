@@ -62,8 +62,8 @@ services:
     # gpus: all
     # (or the Unraid Nvidia-Driver plugin with --runtime=nvidia; keep network_mode: none)
 
-  # It never gets the media or the models, only the config folder. It only reads the library, but it writes its
-  # login and its record beside it.
+  # It never gets the media or the models, only the config folder. In the library it changes only
+  # your answers, and it writes its login and its record beside it.
   web:
     profiles: ["web"]
     build:

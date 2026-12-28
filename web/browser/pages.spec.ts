@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { connected, fits, open, readable } from './helpers';
 import { expect, test } from './library';
 
-const PAGES = ['/', '/library', '/review', '/appearance', '/access'];
+const PAGES = ['/', '/library', '/questions', '/review', '/appearance', '/access'];
 const rows = (page: Page, section: string) => page.locator(`section[aria-labelledby=${section}] li`);
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 const GRUVBOX = 'rgb(40, 40, 40)';
@@ -64,8 +64,8 @@ test.describe('changes', () => {
 
 test('an empty library says that it is empty', async ({ page }) => {
 	const { last_event } = await (await page.request.get('/api/v1/jobs')).json(); // so that no change follows
-	const empty = { last_event, more: false, items: [], jobs: [], held: [], places: [] };
-	await page.route(/\/api\/v1\/(jobs|library|review)/, (route) => route.fulfill({ json: empty }));
+	const empty = { last_event, more: false, items: [], jobs: [], held: [], places: [], open: 0, shows: [], videos: [], known: [] };
+	await page.route(/\/api\/v1\/(jobs|library|questions|review)/, (route) => route.fulfill({ json: empty }));
 	await open(page, '/');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nothing needs you');
 	await expect(page.getByText('Nothing is finished yet.')).toBeVisible();

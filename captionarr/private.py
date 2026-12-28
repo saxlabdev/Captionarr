@@ -18,7 +18,10 @@ class Refused(Exception):
     ``code``: wrong, used or too old. ``short`` or ``long``: the new password. ``password``: wrong. ``wait``: not
     before ``wait`` seconds. ``session``: not signed in. ``setup``: there is no administrator yet. ``done``: there is
     one. ``proof``: the password has to be typed once more. ``share``: nothing is known by this name. ``permission``:
-    this may not leave the computer."""
+    this may not leave the computer. ``version``: another Captionarr wrote the library.
+
+    An answer to a question about the library: ``changed``: it is asked no longer, or in another way. ``title`` or
+    ``episode``: this is none. ``same_title``: two shows have it."""
 
     def __init__(self, reason: str, wait: int = 0):
         super().__init__(reason)

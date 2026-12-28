@@ -23,11 +23,12 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, demo, jobs, record, sharing, themes, views, web
+from captionarr import access, answers, demo, jobs, record, sharing, themes, views, web
 from captionarr.store import Store
 
 GOOD = "a made-up password"
-PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/openapi.json")
+PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
+         "/api/v1/questions/1", "/api/v1/openapi.json")  # fmt: skip
 
 
 class Served(unittest.TestCase):
@@ -149,7 +150,8 @@ class Closed(Served):
 
     def test_every_address_but_the_way_in_says_nothing(self):
         ways_in = {(m, p) for m, p in self.every_address() if (m, p) in web.OPEN}
-        shell = {"/", "/library", "/review", "/appearance", "/access", "/theme.js", "/icon.svg", "/themes.css"}
+        shell = {"/", "/library", "/questions", "/review", "/appearance", "/access", "/theme.js", "/icon.svg",
+                 "/themes.css"}  # fmt: skip
         self.assertEqual(web.OPEN, {("GET", p) for p in (*shell, "/api/v1/access")} | {
             ("POST", "/api/v1/access/setup"), ("POST", "/api/v1/access/session"),
         })  # fmt: skip
@@ -358,6 +360,90 @@ class SignedIn(Served):
             self.assertEqual(self.get("/api/v1/library", Cookie=cookie).status, 200)
 
 
+class Answers(Served):
+    """What a person answers is the only thing in the library that a page can change."""
+
+    def asked(self):
+        found = self.json("/api/v1/questions")
+        return found, next(s for s in found["shows"] if s["yes"] == "belongs"), found["videos"][0]
+
+    def dump(self):
+        return list(self.store.db.iterdump())
+
+    def said(self, *given, **headers):
+        with self.change(*given, **headers) as answer:
+            return answer.status, json.load(answer)
+
+    def test_a_show_an_episode_and_a_video_can_be_answered_and_taken_back(self):
+        found, show, video = self.asked()
+        status, now = self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "belongs"})
+        self.assertEqual((status, now["open"]), (200, found["open"] - 1))
+        self.assertEqual(self.json("/api/v1/questions"), now)
+        self.assertEqual(self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "open"}),
+                         (200, found))  # fmt: skip
+        given = {"number": video["number"], "answer": "is", "title": "Paper Boats", "episode": "S01E09"}
+        status, now = self.said("/api/v1/questions/video", "POST", given)
+        self.assertEqual((status, now["open"]), (200, found["open"] - 1))
+        doubt = next(s for s in found["shows"] if s["yes"] == "on")
+        one = next(e for e in self.json(f"/api/v1/questions/{doubt['show']}")["episodes"] if e["yes"] == "on")
+        given = {"show": doubt["show"], "item": one["item"], "answer": "on"}
+        self.assertEqual(self.said("/api/v1/questions/episode", "POST", given)[0], 200)
+        now = self.json(f"/api/v1/questions/{doubt['show']}")["episodes"]
+        self.assertEqual([(e["answer"], e["ready"]) for e in now if e["item"] == one["item"]], [("on", True)])
+
+    def test_the_record_says_it_with_numbers_and_no_name(self):
+        _, show, video = self.asked()
+        self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "off"})
+        self.said("/api/v1/questions/video", "POST",
+                  {"number": video["number"], "answer": "is", "title": "A Private Name", "episode": "film"})  # fmt: skip
+        self.said("/api/v1/questions/show", "POST", {"show": 999, "answer": "off"})
+        lines = self.json("/api/v1/record?what=answer")["lines"]
+        self.assertEqual([(line["about"], line["result"]) for line in lines],
+                         [("show 999: off", "refused"), (f"video {video['number']}: is", "done"),
+                          (f"show {show['show']}: off", "done")])  # fmt: skip
+        self.assertEqual({line["who"] for line in lines}, {access.label(self.token)})
+
+    def test_without_the_record_nothing_is_changed(self):
+        _, show, _ = self.asked()
+        before = self.dump()
+        with mock.patch.object(record.Record, "_begin", side_effect=sqlite3.OperationalError("full")), \
+                self.assertLogs("uvicorn.error"):  # fmt: skip
+            status, said = self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "off"})
+        self.assertEqual((status, said["reason"], self.dump()), (503, "files", before))
+
+    def test_an_answer_needs_the_session_the_page_and_the_key(self):
+        _, show, _ = self.asked()
+        given, before = {"show": show["show"], "answer": "off"}, self.dump()
+        for wrong, status in (({"Cookie": None}, 401), ({"X_Captionarr_Key": None}, 403), ({"Origin": None}, 403),
+                              ({"Origin": "http://elsewhere.example"}, 403)):  # fmt: skip
+            self.assertEqual(self.said("/api/v1/questions/show", "POST", given, **wrong)[0], status, wrong)
+        self.assertEqual(self.dump(), before)
+
+    def test_what_makes_no_sense_or_is_too_late_is_refused(self):
+        _, show, video = self.asked()
+        before = self.dump()
+        for path, given, expected in (
+            ("show", {"show": show["show"], "answer": "on"}, (409, "changed")),
+            ("show", {"show": 10**30, "answer": "off"}, (409, "changed")),
+            ("show", {"show": show["show"], "answer": "yes"}, (422, "request")),
+            ("episode", {"show": show["show"], "item": 999, "answer": "off"}, (409, "changed")),
+            ("video", {"number": video["number"], "answer": "is", "title": "X", "episode": "?"}, (422, "episode")),
+            ("video", {"number": video["number"], "answer": "is", "title": " ", "episode": "film"}, (422, "title")),
+        ):
+            status, said = self.said(f"/api/v1/questions/{path}", "POST", given)
+            self.assertEqual((status, said["reason"]), expected, given)
+        self.assertEqual(self.get("/api/v1/questions/999").status, 409)
+        self.assertEqual(self.dump(), before)
+
+    def test_a_library_of_another_version_is_left_alone(self):
+        _, show, _ = self.asked()
+        self.store.db.execute("PRAGMA user_version = 999")
+        self.assertEqual(self.get("/api/v1/questions").status, 503)
+        status, said = self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "off"})
+        self.assertEqual((status, said["reason"]), (503, "version"))
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM wanted").fetchone()[0], 0)
+
+
 class Safety(Served):
     def test_it_listens_on_this_computer_only(self):
         self.assertEqual(self.bound[0], "127.0.0.1")
@@ -458,7 +544,8 @@ class Pages(Served):
             for name, body in re.findall(r"export interface (\w+) \{\n(.*?)\n\}", source, re.S)
         }
         kinds = (views.Job, views.Jobs, views.Item, views.Library, views.Place, views.Review, views.Change,
-                 web.Look, web.Door, sharing.Choice, web.Shares, record.Line, record.Lines)  # fmt: skip
+                 web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
+                 answers.Episode, answers.Episodes, sharing.Choice, web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 
 

@@ -1,6 +1,6 @@
 // Whether a person is signed in, and the ways in and out. captionarr/web.py decides; this only shows it.
 
-import { onSignedOut, type Door, type Shares } from './api';
+import { onSignedOut, type Door, type Questions, type Shares } from './api';
 import { live } from './live.svelte';
 
 const DOOR = '/api/v1/access';
@@ -66,6 +66,10 @@ class Way {
 	prove = (password: string) => this.#move('POST', 'proof', { password });
 	share = (id: string, allow: boolean, then: (now: Shares) => void) =>
 		this.#send('POST', '/api/v1/sharing', then, { id, allow });
+
+	/** What a person says about a show, an episode or a video. */
+	answer = (about: 'show' | 'episode' | 'video', body: object) =>
+		this.#send<Questions>('POST', `/api/v1/questions/${about}`, (now) => live.take(now), body);
 
 	/** Null if it worked. */
 	async #send<T>(method: string, path: string, then: (said: T) => void, body?: object): Promise<No | null> {

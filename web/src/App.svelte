@@ -8,11 +8,13 @@
 	import Door from './pages/Door.svelte';
 	import Library from './pages/Library.svelte';
 	import Names from './pages/Names.svelte';
+	import Questions from './pages/Questions.svelte';
 	import Review from './pages/Review.svelte';
 
 	const PAGES = [
 		{ path: '/', name: 'Dashboard', icon: 'M3 9.5 10 3l7 6.5V17h-5v-4.5H8V17H3Z', page: Dashboard },
 		{ path: '/library', name: 'Library', icon: 'M3 4h3.6v12H3Zm5.2 0h3.6v12H8.2Zm5.3.6 3-.8 2.4 11.4-3 .8Z', page: Library },
+		{ path: '/questions', name: 'Questions', icon: 'M7.200 7.500a2.800 2.800 0 1 1 4.300 2.400c-1 .6-1.500 1.100-1.500 2.300M10 15.200h0M10 2.500a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15Z', page: Questions },
 		{ path: '/review', name: 'Review', icon: 'M3 4h14v9.5h-7L6 17v-3.500H3ZM6.5 7.500h7M6.5 10.300h4', page: Review },
 		{ path: '/appearance', name: 'Appearance', icon: 'M10 3a7 7 0 1 0 0 14c1.5 0 1.7-1 1.2-2-.6-1.2.1-2.2 1.5-2.200H15a2 2 0 0 0 2-2C17 6.3 14 3 10 3ZM6.5 9.500h0M9 6.500h0M12.8 7h0', page: Appearance }
 	];
@@ -50,6 +52,8 @@
 							<span>{name}</span>
 							{#if path === '/review' && waiting}
 								<span class="count" aria-label="{waiting} open">{waiting}{live.moreToReview ? '+' : ''}</span>
+							{:else if path === '/questions' && live.questions?.open}
+								<span class="count" aria-label="{live.questions.open} open">{live.questions.open}</span>
 							{/if}
 						</a>
 					</li>
@@ -243,7 +247,7 @@
 		}
 		nav ul {
 			display: grid;
-			grid-template-columns: repeat(4, 1fr);
+			grid-template-columns: repeat(5, 1fr);
 		}
 		nav li + li {
 			margin: 0;

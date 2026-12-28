@@ -1,6 +1,7 @@
 """The web interface, its login and its addresses: ``python3 -m captionarr.web``. Needs requirements-web.txt.
 
-Without an option it serves a library that it makes up itself. ``--state FOLDER`` shows a real one, which it only reads.
+Without an option it serves a library that it makes up itself. ``--state FOLDER`` shows a real one. All that it
+changes in it are the answers to the questions about it.
 It can be opened at http://127.0.0.1 and nowhere else, or also at the ``https://`` address of a proxy that ``--address``
 names. See decisions 0010, 0013 and 0014.
 """
@@ -29,8 +30,8 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import demo, record, remote, sharing, themes, views
-from .access import LONGEST, Access, AccessError, Refused, change_key, may_change
+from . import answers, demo, record, remote, sharing, themes, views
+from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
 
@@ -38,7 +39,7 @@ HOST = "127.0.0.1"
 PORT = 8686
 PAGES = pathlib.Path(__file__).parents[1] / "web" / "dist"  # made by "npm run build" in web/
 FILES = ("theme.js", "icon.svg")  # what the page names beside its assets
-PLACES = ("/", "/library", "/review", "/appearance", "/access")  # the pages. All of them are one file
+PLACES = ("/", "/library", "/questions", "/review", "/appearance", "/access")  # the pages. All of them are one file
 DOOR = "/api/v1/access"
 SETUP, SESSION, SESSIONS = f"{DOOR}/setup", f"{DOOR}/session", f"{DOOR}/sessions"
 PROOF = f"{DOOR}/proof"
@@ -53,7 +54,8 @@ SAFE_COOKIE = "__Host-captionarr"  # with https. A browser then takes it from th
 KEY = b"x-captionarr-key"  # comes along with every change
 LARGEST = 16384  # bytes of a request
 STATUS = {"code": 403, "password": 403, "short": 422, "long": 422, "wait": 429, "session": 401, "setup": 409,
-          "done": 409, "proof": 403, "share": 404, "permission": 403}  # fmt: skip
+          "done": 409, "proof": 403, "share": 404, "permission": 403, "version": 503, "changed": 409, "same_title": 409, "title": 422,
+          "episode": 422}  # fmt: skip
 EVERY = 1.0  # seconds between two looks at the store while a page listens
 SAFE = (
     (b"cache-control", b"no-store"),
@@ -111,6 +113,33 @@ class Shares:
 class Beginning:
     code: str = field(repr=False)
     password: str = field(repr=False)
+
+
+Answer = Literal["belongs", "on", "off", "open"]  # as in captionarr/library.py
+
+
+@dataclass(frozen=True)
+class ForShow:
+    show: int
+    answer: Answer
+
+
+@dataclass(frozen=True)
+class ForEpisode:
+    show: int
+    item: int
+    answer: Answer
+
+
+@dataclass(frozen=True)
+class ForVideo:
+    """With "is" there is the number of a show that is known, or a title, and an episode like S01E05."""
+
+    number: int
+    answer: Literal["is", "off", "open"]
+    show: int | None = None
+    title: str | None = field(default=None, repr=False)
+    episode: str = field(default="", repr=False)
 
 
 class Guard:
@@ -306,6 +335,37 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     @app.get("/api/v1/review")
     def review(limit: Limit = views.MOST) -> views.Review:
         return views.ask(folder, views.review, limit)
+
+    def kept(request: Request, about: str, answer, *given, **more) -> answers.Questions:
+        """Keeps one answer, with a line in the record before it, and says what is open now."""
+        with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
+            answer(store, *given, **more)
+        return questions()
+
+    @app.get("/api/v1/questions")
+    def questions() -> answers.Questions:
+        with answers.opened(folder) as store:
+            return answers.questions(store)
+
+    @app.get("/api/v1/questions/{show}")
+    def episodes(show: int) -> answers.Episodes:
+        with answers.opened(folder) as store:
+            return answers.episodes(store, show)
+
+    @app.post("/api/v1/questions/show")
+    def for_show(given: ForShow, request: Request) -> answers.Questions:
+        return kept(request, f"show {given.show}: {given.answer}", answers.for_show, given.show, given.answer)
+
+    @app.post("/api/v1/questions/episode")
+    def for_episode(given: ForEpisode, request: Request) -> answers.Questions:
+        about = f"episode {given.item}: {given.answer}"
+        return kept(request, about, answers.for_episode, given.show, given.item, given.answer)
+
+    @app.post("/api/v1/questions/video")
+    def for_video(given: ForVideo, request: Request) -> answers.Questions:
+        more = {"show": given.show, "title": given.title, "episode": given.episode}
+        about = f"video {given.number}: {given.answer}"
+        return kept(request, about, answers.for_video, given.number, given.answer, **more)
 
     @app.get("/api/v1/events", response_class=EventSourceResponse)
     async def events(

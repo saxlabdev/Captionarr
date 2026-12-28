@@ -371,9 +371,10 @@ hold:
 Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
 may lie inside another, and a folder keeps its kind. The next runs need only the state folder and the model.
 
-What is counted as `asks` waits for you. `answer_questions.py` lists it by show and takes your answers, for example
-`--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an answer is for one episode, as in
-`--show 12 --make 41`. The lists name your shows, so keep them private:
+What is counted as `asks` waits for you. The page Questions of the [web interface](#the-web-interface) shows it and takes
+your answers, all but the choice of a sound. The commands below do the same. `answer_questions.py` lists it by show and
+takes your answers, for example `--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an
+answer is for one episode, as in `--show 12 --make 41`. The lists name your shows, so keep them private:
 
 ```sh
 docker compose exec captionarr python3 -B tools/answer_questions.py /config/state
@@ -473,7 +474,7 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 
 ## The web interface
 
-It shows a library and changes nothing in it, so [make the library](#make-the-library) first. It is a container of its
+It shows a library, and its page Questions takes your answers, so [make the library](#make-the-library) first. It starts no work. It is a container of its
 own, without media, models or speech, and it starts only when it is asked for:
 
 ```sh

@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Item, Job } from './api';
+import type { Episode, Item, Job } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -44,6 +44,66 @@ export const reason = (job: Job) =>
 	REASONS[job.reason ?? ''] ??
 	(job.reason && job.reason !== 'other' ? `It stopped: ${job.reason.replaceAll('_', ' ')}.` : 'It stopped, and nobody noted why.');
 
+const ASKS: Record<string, string> = {
+	is_it_anime: 'Is it anime?',
+	captions_doubtful: 'It may already have captions of its English dub.',
+	captions_beside: 'A subtitle file beside it already matches the English dub.',
+	performance_unknown: 'It is unclear which English sound to use.',
+	audio_unclear: 'No sound says that it is English.',
+	chosen_dub_missing: 'The sound that was chosen is not in this file.',
+	other_episode: 'The same picture is known as another episode.',
+	two_videos: 'Two different videos are said to be this episode.',
+	which_episode: 'Its name does not say which episode it is.',
+	which_show: 'Its name or numbers fit more than one show.'
+};
+const SOUND = ['performance_unknown', 'audio_unclear', 'chosen_dub_missing'];
+export const asks = (reason: string) => ASKS[reason] ?? `It asks: ${reason.replaceAll('_', ' ')}.`;
+/** What no answer for the show settles, and what helps then. */
+export function otherwise(reasons: string[], yes: string | null): string[] {
+	const settled = yes === 'on' ? ['is_it_anime', 'captions_beside', 'captions_doubtful'] : yes ? ['is_it_anime'] : [];
+	const left = reasons.filter((reason) => !settled.includes(reason));
+	const sound = left.some((reason) => SOUND.includes(reason));
+	const twice = left.includes('two_videos');
+	const rest = left.some((reason) => !SOUND.includes(reason) && reason !== 'two_videos');
+	return [
+		...(sound ? ['The sound cannot be chosen here yet. choose_sound.py lists the sounds and takes your choice.'] : []),
+		...(twice ? ['Correct the answer for the video that you named, under Answered.'] : []),
+		...(rest ? ['For the rest, only leaving it out helps for now.'] : [])
+	];
+}
+export const named = (one: { title: string | null; year: number | null }) =>
+	(one.title ?? '') + (one.year ? ` (${one.year})` : '');
+export const place = (season: number | null, episode: string) =>
+	season === null ? (/^\d/.test(episode) ? `Episode ${episode}` : episode) : `Season ${season}, episode ${episode}`;
+export const GIVEN = {
+	on: 'Make subtitles, also with official captions',
+	belongs: 'Make subtitles',
+	off: 'Leave out'
+};
+const STANDS: Record<string, string> = {
+	official_captions: 'Has official captions',
+	not_anime: 'Is not anime',
+	still_copying: 'Is still being copied',
+	not_read: 'Was not read yet',
+	incomplete_video: 'Is not complete',
+	no_audio: 'Has no sound',
+	no_english_audio: 'Has no English sound'
+};
+export const stands = (one: Episode) =>
+	one.reasons
+		.map((r) => (r === 'chosen' ? (one.ready ? 'Gets subtitles' : 'Left out') : r === 'no_captions' ? 'Gets subtitles' : (ASKS[r] ?? STANDS[r] ?? 'Cannot be read')))
+		.join(' ');
+const NOT_KEPT: Record<string, string> = {
+	changed: 'This has changed in the meantime, so nothing was kept. The list is up to date now.',
+	title: 'This is no title. Nothing was kept.',
+	episode: 'Write the episode like S01E05, S01E05-E06, E12, OVA 1 or film. Nothing was kept.',
+	same_title: 'Two shows have this title. Choose one of them in the list.',
+	version: 'Another version of Captionarr wrote this library, so nothing was kept. Use the same version for both.',
+	silent: 'Captionarr does not answer, so it is not known whether this was kept.',
+	files: FILES
+};
+export const notKept = (why: string) => NOT_KEPT[why] ?? 'That did not work. Nothing was kept.';
+
 const LINES: Record<string, string> = {
 	set_up: 'Set up',
 	sign_in: 'Sign-in',
@@ -53,7 +113,8 @@ const LINES: Record<string, string> = {
 	reset: 'Reset on the computer',
 	allow: 'Sharing allowed',
 	forbid: 'Sharing stopped',
-	send: 'Something was sent'
+	send: 'Something was sent',
+	answer: 'Question answered'
 };
 export const KINDS = Object.entries(LINES);
 export const line = (what: string) => LINES[what] ?? what;
