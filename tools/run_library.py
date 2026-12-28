@@ -79,11 +79,12 @@ class Worker:
 
     def _folders(self, going: bool) -> None:
         """Offers folders to the page, and counts the videos of a new one. A disk that sleeps is not woken for more."""
-        first, gone = self.roots is None, folders.drop_gone(self.store)
-        self.roots = self._roots()
+        first, gone, self.roots = self.roots is None, 0, self._roots()
+        if going or self.roots - self.counted:
+            gone = folders.drop_gone(self.store)
         if gone:
-            self.say("A library folder that was just named is gone, so it was dropped")
-            self.told = None
+            self.say("A library folder without videos is gone, so it was dropped")
+            self.told, self.roots = None, self._roots()
         if first or going or gone or not self.roots:
             folders.offer(self.store, self.offers, [p for p in (self.state, self.out) if p])
         if self.out is not None:

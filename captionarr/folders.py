@@ -89,7 +89,8 @@ def choose(store: Store, number: int, kind: str) -> None:
 def drop_gone(store: Store) -> int:
     """Takes back the library folders that were deleted before a video was found in them. Gives how many.
 
-    Where the folder around it is away too, that may be a drive, and nothing is dropped."""
+    Where the folder around it is away too, that may be a drive, and nothing is dropped. One that is a drive itself is
+    dropped, and offered again at the next start."""
     sql = "SELECT id, path FROM root WHERE id NOT IN (SELECT root FROM file)"
     gone = [(row["id"],) for row in store.db.execute(sql) if _deleted(os.fsdecode(row["path"]))]
     if gone:
