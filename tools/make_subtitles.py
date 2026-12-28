@@ -155,78 +155,103 @@ def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
         say("A service for names does not answer now, so names can be missing in this run")
 
 
-def make(store: Store, recognizer, out: str | None, limit: int | None, each: int | None, say, top=False,
-         allowed: Sharing | None = None, hearing=None) -> bool:  # fmt: skip
-    """Whether it came to its end. A video that cannot be done does not stop the others. ``out`` is None for beside.
-    With ``allowed``, names are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
-    library.sweep(store)
-    ready = [f for f in library.files(store) if f.state == "ready"]
-    there = _made(store)
+class Maker:
+    """Makes the subtitles of single videos of a library. ``out`` is None for beside the video. With ``allowed``, names
+    are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
 
-    def has(one):
-        stem = _stem(out, one.path)
-        now = store.db.execute(
+    def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
+                 hearing=None):  # fmt: skip
+        self.store, self.recognizer, self.out, self.say, self.top = store, recognizer, out, say, top
+        self.allowed, self.hearing, self.said = allowed, hearing, {}
+
+    def open(self, each: int | None = None) -> list[library.File]:
+        """The videos without their subtitle, as the library was at its last sweep. ``each`` counts what is there."""
+        self.ready = [f for f in library.files(self.store) if f.state == "ready"]
+        there = _made(self.store)
+        self.done = {f.path for f in self.ready if self._has(f, there)}
+        self.taken = {
+            f.path for f in self.ready if f.path not in self.done and _taken(self.store, _stem(self.out, f.path))
+        }
+        of_show = collections.Counter(f.show for f in self.ready if f.path in self.done)
+        todo = []
+        for one in self.ready:
+            if one.path in self.done | self.taken or (each is not None and of_show[one.show] >= each):
+                continue
+            of_show[one.show] += 1
+            todo.append(one)
+        return todo
+
+    def _has(self, one, there: set[str]) -> bool:
+        stem = _stem(self.out, one.path)
+        now = self.store.db.execute(
             "SELECT source FROM sighting WHERE path = ? AND until IS NULL", (os.fsencode(one.path),)
         ).fetchone()
         if now is None:
             return False
-        old = [exports.published(store, d) for d in there if d.startswith(stem + ".")]
+        old = [exports.published(self.store, d) for d in there if d.startswith(stem + ".")]
         if any(o and o.track.source == now["source"] for o in old):  # and not of a file it took the place of
             return True
-        return _renamed(store, stem, now["source"])
+        return _renamed(self.store, stem, now["source"])
 
-    done = {f.path for f in ready if has(f)}
-    of_show = collections.Counter(f.show for f in ready if f.path in done)
-    taken = {f.path for f in ready if f.path not in done and _taken(store, _stem(out, f.path))}
-    todo = []
-    for one in ready:
-        if one.path in done or one.path in taken or (each is not None and of_show[one.show] >= each):
-            continue
-        of_show[one.show] += 1
-        todo.append(one)
-    todo = todo[:limit]
-    say(f"{len(ready)} videos are ready, {len(done)} have their subtitle, {len(todo)} are made now")
-    if taken:
-        say(f"{len(taken)} are left out, because another file has the name of the subtitle")
-    if out is None and not all(os.access(os.path.dirname(f.path), os.W_OK | os.X_OK) for f in todo):
-        raise StoreError("a folder of these videos cannot be written to; nothing was heard or changed")
-    shows, said = {f.show for f in todo} - {None}, {}
-    if allowed and shows:
-        _look_up(store, allowed, shows, say)
+    def look_up(self, todo) -> None:
+        """Asks for the names of these videos' shows, if that is allowed and due."""
+        shows = {f.show for f in todo} - {None}
+        if self.allowed and shows:
+            _look_up(self.store, self.allowed, shows, self.say)
 
-    def others(one):
-        beside = [f.path for f in ready if f.show == one.show and f.path != one.path and f.reason == "no_captions"]
-        for path in beside[:OTHERS]:
-            if path not in said:
-                said[path] = _lines(path)
-        return [line for path in beside[:OTHERS] for line in said[path]]
+    def _others(self, one) -> list[str]:
+        """What the translations of other episodes say. Each file is read once, because it is read to its end."""
+        beside = [
+            f.path for f in self.ready if f.show == one.show and f.path != one.path and f.reason == "no_captions"
+        ][:OTHERS]
+        for path in beside:
+            if path not in self.said:
+                self.said[path] = _lines(path)
+        return [line for path in beside for line in self.said[path]]
 
-    for n, one in enumerate(todo, 1):
+    def make(self, n: int, one: library.File) -> str | None:
+        """Gives "done", the reason why there is no subtitle, or None if its folder takes none."""
         started, found = time.monotonic(), {}
         place = None
-        if out is not None:
-            place = os.path.dirname(_stem(out, one.path))
+        if self.out is not None:
+            place = os.path.dirname(_stem(self.out, one.path))
             os.makedirs(place, exist_ok=True)
         folder = place or os.path.dirname(one.path)
         if _closed(folder):
-            say(CLOSED)
-            return False
-        terms = _terms(store, one.show) if allowed else ()
-        result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place,
-                     signs_too=top, anyway=one.reason == "chosen",
-                     terms=terms, hearing=hearing, others=others(one) if terms else ())  # fmt: skip
+            self.say(CLOSED)
+            return None
+        terms = _terms(self.store, one.show) if self.allowed else ()
+        result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
+                     into=place, signs_too=self.top, anyway=one.reason == "chosen",
+                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else ())  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):
                 line += words.format(found[step][key])
         if "names" in found and "repair" in found:
             line += f", {found['names']['chosen']} names given, {found['repair']['replaced']} words corrected"
-        say(line)
+        self.say(line)
         if result in FOR_ALL:
-            say(f"Stopped: {FOR_ALL[result]}")
-            return False
-        if result != "done" and _closed(folder):
-            say(CLOSED)
+            self.say(f"Stopped: {FOR_ALL[result]}")
+        elif result != "done" and _closed(folder):
+            self.say(CLOSED)
+            return None
+        return result
+
+
+def make(maker: Maker, limit: int | None, each: int | None) -> bool:
+    """Whether it came to its end. A video that cannot be done does not stop the others."""
+    library.sweep(maker.store)
+    todo = maker.open(each)[:limit]
+    maker.say(f"{len(maker.ready)} videos are ready, {len(maker.done)} have their subtitle, {len(todo)} are made now")
+    if maker.taken:
+        maker.say(f"{len(maker.taken)} are left out, because another file has the name of the subtitle")
+    if maker.out is None and not all(os.access(os.path.dirname(f.path), os.W_OK | os.X_OK) for f in todo):
+        raise StoreError("a folder of these videos cannot be written to; nothing was heard or changed")
+    maker.look_up(todo)
+    for n, one in enumerate(todo, 1):
+        result = maker.make(n, one)
+        if result is None or result in FOR_ALL:
             return False
     return True
 
@@ -263,8 +288,9 @@ def main(argv=None) -> int:
         slow(recognizer)
         recognizer.request()  # a model that is not there is said now
         with Store(args.state) as store:
-            whole = make(store, recognizer, out, args.limit, args.each, lambda t: print(t, flush=True), args.signs,
-                         _allowed(args.state), lambda names: ears(names=names))  # fmt: skip
+            maker = Maker(store, recognizer, out, lambda t: print(t, flush=True), args.signs, _allowed(args.state),
+                          lambda names: ears(names=names))  # fmt: skip
+            whole = make(maker, args.limit, args.each)
             return 0 if whole else 1
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)

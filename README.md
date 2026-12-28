@@ -11,9 +11,9 @@ reprocessing the whole show.
 `ghcr.io/saxlabdev/captionarr` once the image package is public, which waits for a corrected `v0.1.0-pre.2`; until then
 build locally. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
 
-**What it cannot do yet:** nothing works through a library by itself — `read_library.py` reads and reports, and
-subtitles are made by command (`make_subtitles.py`) for the videos that are ready, into a folder of
-their own or, if you ask for it, beside the videos; there is no editor; and it has not passed the quality checks needed
+**What it cannot do yet:** nothing starts from a page. `run_library.py` works through a library by itself once you said so,
+but by command and in a terminal that stays open. Subtitles go into a folder of their own or, if you ask for it, beside
+the videos; there is no editor; and it has not passed the quality checks needed
 for a release. This repository also defines the 1.0 scope, development rules and acceptance tests.
 
 ## What the first working version must prove

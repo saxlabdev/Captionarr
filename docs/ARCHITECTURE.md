@@ -154,7 +154,23 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 - **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
-- It starts nothing by itself and has no order of its own. Those stay with C44 and C60.
+- It starts nothing by itself and has no order of its own. The next command goes on by itself, and an order stays with C60.
+
+[`tools/run_library.py`](../tools/run_library.py) stays running and does both, one video at a time, as far as a person said so (C44):
+
+```sh
+python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
+python3 -B tools/run_library.py /config/state --answer sample
+```
+
+- **The answers** are in `library_order`, a history like the answers for a show, and the newest counts ([`captionarr/orders.py`](../captionarr/orders.py)). Without one nothing is swept, read, heard or written. A migration adds the empty table, so an update starts nothing. A restored backup has the answer of its time, so give `--answer stop` before starting it on one if it should rest.
+- **`sample`** makes one subtitle, of a show with `--show`, and ends. The end is noted in `library_order_end` with the episode, so a restart makes no second one. After three failures it is given up. While videos are away or still being copied it waits.
+- **`all`** goes on, also with videos that come later. **`stop`** is obeyed before the next video, not within one.
+- **A video gets its subtitle as soon as it was read,** before the next one is read.
+- **What fails** is left until the file changes, there is a new answer, or the program starts again. If the speech model itself breaks down, as with a full graphics card, the same video is tried again after a minute with the model loaded anew, three times in all.
+- **Said before anything is heard:** a model that is not there, a speech service that is not allowed or away, and a folder that cannot be written to. It says each once and looks again every minute.
+- **Two at the same time** do not make the same subtitle twice, because the jobs are claimed. The second one waits.
+- **Limit:** it lives in a terminal. The container does not start it yet, and no page gives the answers. Both come with the next part of C44.
 
 [`tools/remove_subtitles.py`](../tools/remove_subtitles.py) takes back what `--beside` put into the library folders. Without `--remove` it only counts:
 

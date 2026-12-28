@@ -347,7 +347,26 @@ NAMES = (
     ),
 )  # fmt: skip
 
+# What a person said about the library as a whole, a history like ``wanted``, and how each sample ended.
+ORDERS = (
+    (
+        """CREATE TABLE library_order (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, answer TEXT NOT NULL CHECK (answer IN ('sample', 'all', 'stop')),
+            show INTEGER REFERENCES show (id), given_by TEXT NOT NULL, created REAL NOT NULL,
+            CHECK (show IS NULL OR answer = 'sample')
+        ) STRICT""",
+        """CREATE TABLE library_order_end (
+            library_order INTEGER PRIMARY KEY REFERENCES library_order (id),
+            result TEXT NOT NULL CHECK (result IN ('done', 'nothing_ready', 'failed')),
+            item INTEGER REFERENCES item (id), created REAL NOT NULL, CHECK ((item IS NOT NULL) = (result = 'done'))
+        ) STRICT""",
+        *_fixed("library_order", "id = NEW.id"),
+        *_fixed("library_order_end", "library_order = NEW.library_order"),
+    ),
+    ("DROP TABLE library_order_end", "DROP TABLE library_order"),
+)
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS,
 )  # fmt: skip
