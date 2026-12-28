@@ -104,6 +104,88 @@ class Beside(making.Making):
             self.place(2).mkdir()  # what cannot be read is not ours
             self.assertTrue(make_subtitles._taken(store, str(self.place(2)).removesuffix(".eng.ass")))
 
+    def renamed(self, *files, to="S01E07"):
+        for old in files:
+            old.rename(old.with_name(old.name.replace("S01E01", to)))
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            library.sweep(store)
+            list(library.look_all(store, lambda *_: [made.Word(" " + w, a, b, 0.9) for a, b, w in made.DUB]))
+
+    def test_one_that_was_renamed_with_its_video_does_not_hold_up_the_others(self):
+        self.beside("--limit", 1)
+        self.renamed(self.videos[0], self.place(0))
+        before = self.files()
+        code, said, _ = self.beside("--limit", 1)
+        self.assertEqual((code, said[0]), (0, "3 videos are ready, 1 have their subtitle, 1 are made now"))
+        self.assertRegex(said[1], "^1: done, ")
+        self.assertEqual({p: d for p, d in self.files().items() if p in before}, before)
+        self.assertEqual(self.beside("--each", 1)[1][0], "3 videos are ready, 2 have their subtitle, 1 are made now")
+
+    def test_the_text_of_another_video_does_not_count_after_a_rename(self):
+        self.beside("--limit", 1)
+        self.renamed(self.videos[0], to="S01E07")  # its subtitle is now next to another video
+        self.videos[1].rename(self.videos[0])
+        self.renamed()
+        self.assertIn(", 0 have their subtitle, ", self.beside("--limit", 1)[1][0])
+
+    def closing(self, at):
+        """The library can no longer be written to from hearing number ``at`` on, as after a fault of the drive."""
+        real, access, write, closed = self.listener.hear, os.access, publish._write_temp, []
+
+        def hear(samples):
+            if self.listener.heard + 1 == at:
+                closed.append(1)
+            return real(samples)
+
+        def refuse(path, data):
+            if closed:
+                raise OSError(30, "Read-only file system", path)
+            return write(path, data)
+
+        self.listener.hear = hear
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(publish, "_write_temp", refuse))
+        stack.enter_context(mock.patch.object(os, "access", lambda p, mode: not closed and access(p, mode)))
+        return stack
+
+    def test_a_library_that_becomes_read_only_ends_the_run(self):
+        stop = "Stopped: the folder of a subtitle cannot be written to any more; what was heard is kept"
+        for at, limit, heard in ((2, 3, 2), (3, 1, 3)):  # with videos left, and at the last one
+            with self.closing(at):
+                code, said, _ = self.beside("--limit", limit)
+            self.assertEqual((code, said[-1], self.listener.heard), (1, stop, heard))
+            self.assertRegex(said[-2], r"^\d: OSError, ")
+            del self.listener.hear
+            if at == 2:
+                self.assertEqual(self.beside("--limit", 1)[0], 0)  # the second, without hearing it again
+                self.assertEqual(self.listener.heard, 2)
+        self.assertEqual(self.beside()[0], 0)
+        self.assertEqual((self.listener.heard, all(self.place(n).exists() for n in range(3))), (3, True))
+
+    def test_a_folder_that_closed_before_its_turn_is_not_heard(self):
+        access, asked = os.access, []
+
+        def closes(path, mode):
+            asked.append("Vacant" in str(path))
+            return not (asked[-1] and sum(asked) > 1) and access(path, mode)
+
+        with mock.patch.object(os, "access", closes):
+            code, said, _ = self.beside()
+        self.assertEqual((code, len(said), self.listener.heard), (1, 4, 2))
+        self.assertIn("what was heard is kept", said[-1])
+
+    def test_a_folder_that_is_gone_does_not_stop_the_others(self):
+        real = self.listener.hear
+
+        def hear(samples):
+            if not self.listener.heard:
+                (self.anime / making.TWO).rename(self.top / "elsewhere")
+            return real(samples)
+
+        self.listener.hear = hear
+        code, said, _ = self.beside()
+        self.assertEqual((code, len(said), self.listener.heard), (0, 4, 2))
+
     def test_a_folder_that_cannot_be_written_to_stops_it_before_it_hears(self):
         with mock.patch.object(os, "access", lambda path, mode: ".mkv" in path or "Vacant" not in path):
             code, said, err = self.beside()
