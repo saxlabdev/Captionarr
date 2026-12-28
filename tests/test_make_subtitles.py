@@ -255,12 +255,12 @@ class Correcting(Case):
         self.allow()
         code, said, _ = self.run_tool()
         self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with, 2 have no public number"))
-        ends = [line.endswith(", 1 names given, 1 words corrected") for line in said]
+        ends = [line.endswith(", 1 names given, 2 words corrected") for line in said]
         self.assertEqual((sum(ends), sum("names given" in line for line in said)), (1, 1))
         self.assertEqual((self.given, self.named.heard, self.listener.heard), ([["Orrin"]], 1, 5))
         # The first one listens once more than there are videos, to compare the translation with the dub.
         (text,) = self.texts()
-        self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (1, len(made.DUB) - 1))
+        self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (2, len(made.DUB) - 2))
         self.assertNotIn("Orrin", "".join(said))
 
     def test_a_name_that_another_episode_has_as_a_word_is_not_sent(self):
@@ -306,7 +306,7 @@ class Correcting(Case):
         asked = len(self.asked)
         self.assertEqual(self.run_tool()[1][0], "5 videos are ready, 4 have their subtitle, 1 are made now")
         self.assertEqual((len(self.asked), len(self.given)), (asked, 1))
-        self.assertEqual([t.count("Orrin") for t in self.texts()], [1, 0])
+        self.assertEqual([t.count("Orrin") for t in self.texts()], [2, 0])
 
     def test_only_the_shows_of_this_run_are_asked_for(self):
         self.allow()
@@ -343,7 +343,7 @@ class Correcting(Case):
         self.assertEqual((self.run_tool()[0], self.texts()), (0, []))
         self.named, heard = made.Named(), self.listener.heard
         self.assertEqual(self.run_tool()[0], 0)
-        self.assertEqual((self.listener.heard, [t.count("Orrin") for t in self.texts()]), (heard, [1]))
+        self.assertEqual((self.listener.heard, [t.count("Orrin") for t in self.texts()]), (heard, [2]))
 
     def test_a_personal_spelling_stands_above_the_lookup(self):
         with Store(self.state) as store:

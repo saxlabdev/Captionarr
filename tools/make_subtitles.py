@@ -16,8 +16,8 @@ already counts. What was heard is kept in the state folder, so a run that was st
 held for up to 15 minutes, in case the other run is still alive.
 
 If you allowed Wikidata and Anime News Network on the page Access, it looks up the names of characters for the shows of
-this run and corrects misheard ones: it hears each episode once more with the names that its translation has. That is
-the only switch. A show without names, or an episode without a translation, is made as before.
+this run and corrects misheard ones: it hears each episode once more with the names that its translation has. Where the
+two hearings have other words too, the translation decides which one fits. That is the only switch. A show without names, or an episode without a translation, is made as before.
 
 ``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
 there already stays as it is, and in a new folder nothing is heard again. The same goes for the names, but for them the

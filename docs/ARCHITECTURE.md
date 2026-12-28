@@ -151,7 +151,7 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
 - **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard, and one that closes later stops it at that video. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
-- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
+- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). The translation then also decides [at other words that differ](#where-the-translation-decides). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
 - **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
@@ -301,6 +301,20 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 This is stricter than what was tested, where every such place was taken. On the 37 episodes of that test, counted afterwards by the captions, it takes 408 corrections that lower the word errors, 7 that change nothing and none that raise them. It leaves 58 open: 45, 11 and 2. The kept ones together still meet every limit of that test. It was written knowing those episodes, so this is a description and no new test.
 
 A failed second hearing stops the output, so that a subtitle without the corrections is never published as if they had been tried. A subtitle that is there already is left alone.
+
+#### Where the translation decides
+
+Where the names came from a translation inside the video, `second.Translated` takes the place of `second.Names`, by [decision 0017](decisions/0017-translation-decides.md). It passed [a test on eleven used shows](benchmarks/2026-12-28-translation-rule.md). One word for one word at a name is taken as before. All other places where the second hearing has up to four heard words differently are doubts too:
+
+| Step | Rule |
+| --- | --- |
+| Lines | At most two of the same moment, from the one translated track with the most dialogue, the first of equals |
+| Telling words | Every word outside a fixed list of common ones, without accents and a simple ending, each counted once |
+| Choice | The hearing that alone shares more telling words with the lines. If neither does, the second one, if two or more words were heard and the two are less than 0.90 alike |
+| Refused | A second hearing with a sent name that the lines do not have. It was told that name, so it is no evidence. Without any line at that moment this is not checked |
+| Not taken | A place at a name stays open for review. Any other counts as answered |
+
+The translation still gives no words. It only chooses between two hearings of this dub.
 
 ### Which spelling of a name holds
 
