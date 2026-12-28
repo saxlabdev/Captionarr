@@ -372,6 +372,9 @@ Say what each folder holds. This cannot be taken back on the page:
 
 No library folder may lie inside another, and a folder keeps its kind.
 
+**Why a video has no subtitle:** open "Why a video has a subtitle or none" on the page Library. It counts the videos by
+reason, such as official captions or an unclear name, and lists those of each.
+
 **Without the page,** or for a folder that lies deeper, use this command. On Unraid, run the part from `python3` on in the
 console of the Captionarr container. Both kinds can be given more than once:
 

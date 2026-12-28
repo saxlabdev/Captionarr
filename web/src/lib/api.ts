@@ -171,6 +171,31 @@ export interface Work {
 	made: number;
 }
 
+/** Videos that stand alike. "done" is "ready" with a subtitle. */
+export interface Reason {
+	state: 'done' | 'ready' | 'waiting' | 'skipped' | 'asks' | 'held';
+	reason: string;
+	videos: number;
+}
+
+export interface Reasons {
+	videos: number;
+	groups: Reason[];
+}
+
+export interface Seen {
+	title: string | null;
+	year: number | null;
+	season: number | null;
+	episode: string | null;
+	name: string | null;
+}
+
+export interface Listed {
+	videos: number;
+	rows: Seen[];
+}
+
 /** A library folder. The name is its whole path, as Captionarr sees it. */
 export interface Named {
 	name: string;
