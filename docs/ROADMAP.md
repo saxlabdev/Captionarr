@@ -15,7 +15,7 @@
 
 **Order from here.** The foundation is ahead of what a viewer sees, so words and names come first:
 
-1. Finish the [name test on eleven shows](https://github.com/saxlabdev/captionarr/issues/261), and let library runs use name correction. It stays off by default until the owner decides.
+1. Name correction passed on [eleven used shows](https://github.com/saxlabdev/captionarr/issues/261), and library runs have it with `--names`. Watch a few episodes with and without it. It stays off by default until the owner decides.
 2. Test AI repair with a free local model (C38).
 3. Then go on with C44, C45 and C60, so that a library works without commands.
 

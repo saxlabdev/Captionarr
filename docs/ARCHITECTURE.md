@@ -120,6 +120,12 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
 - **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
+- **`--names`** corrects character names by a [second hearing](#a-second-hearing-with-names). It is off by default, and nothing is looked up without it.
+  - Before the first video it [asks Wikidata and ANN](#names-of-a-show-from-wikidata-and-ann) for the shows of this run that are new. Without the permission, and with no names from before, it stops before anything is heard.
+  - The [translation in the video](#which-names-are-in-an-episode) chooses the names. Up to four translations of the nearest episodes of the show say which words are ordinary ones. They are only taken from videos that were read as `no_captions`, so captions of the dub never go in.
+  - A show without names, or an episode without a translation, is made as without `--names`. So is one whose service did not answer, and this is said before the first video. It is not made again later by itself.
+  - A second hearing that fails leaves the episode without a subtitle, and the next run tries it again.
+  - As with `--signs`, a subtitle that is there already stays. For a comparison give it another folder: then only the second hearing is new.
 - **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
@@ -300,7 +306,7 @@ Store structured records in SQLite and large immutable assets in an application-
 
 ### Names of a show from Wikidata and ANN
 
-[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. **Nothing calls it yet**, and name correction stays off by default.
+[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each, for all shows or `only` for some. `make_subtitles.py --names` calls it for the shows of its run, and nothing else does. Name correction stays off by default.
 
 - **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart. A show that has both episodes and a film is only looked for by numbers that do not make this difference, such as those of IMDb, and has `no_number` without one.
 - **Seasons:** ANN has an entry for each. The lookup follows ANN's own links between sequels, up to 12 entries, and no other relation.

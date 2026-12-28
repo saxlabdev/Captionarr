@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 import pathlib
 import shutil
@@ -9,7 +10,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import library, remote
+from captionarr import captions, library, lookup, online, remote, sharing
+from captionarr.access import Access
 from captionarr.store import Store
 from tests import test_demonstrate_episode as made
 from tools import make_subtitles as tool
@@ -17,7 +19,7 @@ from tools import make_subtitles as tool
 ONE, TWO = "The Lanterns of Sable Harbor", "Vacant Meridian"
 
 
-class Making(unittest.TestCase):
+class Case(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         folder = tempfile.TemporaryDirectory()
@@ -34,7 +36,7 @@ class Making(unittest.TestCase):
         self.anime, self.state, self.out = self.top / "anime", self.top / "state", self.top / "out"
         files = ((ONE, 1, "a"), (ONE, 2, "b"), (TWO, 1, "c"), (TWO, 2, "captioned"))
         self.videos = [self.put(*one) for one in files]
-        self.listener = made.Listener()
+        self.listener, self.named, self.sent = made.Listener(), made.Named(), []
         with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
             library.add(store, self.anime, "anime")
             library.sweep(store)
@@ -51,7 +53,7 @@ class Making(unittest.TestCase):
     def run_tool(self, *more, out=None):
         said, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(tool, "Whisper", lambda _: self.listener), mock.patch.object(library, "SETTLED", 0.0),
+            mock.patch.object(tool, "Whisper", self.whisper), mock.patch.object(library, "SETTLED", 0.0),
             contextlib.redirect_stdout(said), contextlib.redirect_stderr(err),
         ):  # fmt: skip
             code = tool.main([str(self.state), str(out or self.out), "--model", "made up", *map(str, more)])
@@ -59,11 +61,19 @@ class Making(unittest.TestCase):
             self.assertNotIn(private, said.getvalue() + err.getvalue())
         return code, said.getvalue().splitlines(), err.getvalue()
 
+    def whisper(self, folder, names=None):
+        if names is None:
+            return self.listener
+        self.sent.append(names)
+        return self.named
+
     def subtitles(self):
         """The videos that have one now."""
         found = sorted(p for p in self.out.rglob("*") if p.is_file())
         return [pathlib.Path("/", str(p.relative_to(self.out)).removesuffix(".eng.ass") + ".mkv") for p in found]
 
+
+class Making(Case):
     def test_one_of_each_show_and_then_the_rest(self):
         before = [(p, p.stat().st_mtime_ns) for p in sorted(self.anime.rglob("*"))]
         code, said, _ = self.run_tool("--each", 1)
@@ -185,6 +195,157 @@ class Making(unittest.TestCase):
         for wrong in ("--limit", "--each"):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 tool.main(["a", "b", "--model", "c", wrong, "0"])
+
+
+class WithNames(Case):
+    """``--names``. Both services are stand-ins that answer by the public number of a show."""
+
+    def setUp(self):
+        super().setUp()
+        self.asked, self.broken = [], None
+        self.answers = {"7": ["Orrin", "Vess", "Hope"]}
+
+    def translated(self, *lines, videos=(0,)):
+        """Gives these videos a translation with these lines, reads them again, and gives the first show a number."""
+        for n in videos:
+            rows = [("Default", 2 * k, 2 * k + 1, line) for k, line in enumerate(lines)]
+            made.episode(self.videos[n], text=made.styled(*rows), picture=("purple", "orange")[n])
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            library.sweep(store)
+            list(library.look_all(store, lambda *_: [made.Word(" " + w, a, b, 0.9) for a, b, w in made.DUB]))
+            show = {f.path: f.show for f in library.files(store)}[str(self.videos[0])]
+            store.db.execute("INSERT INTO show_id (show, provider, value) VALUES (?, 'tvdb', '7')", (show,))
+
+    def allow(self, *shares):
+        entrance = Access(self.state)
+        token = entrance.set_up(entrance.invite(), "a made-up passphrase 12")
+        for share in shares or sharing.KNOWN:
+            sharing.Sharing(entrance).choose(token, share.id, True)
+
+    def get(self, permissions, share, path, query, accept):
+        with permissions.sending(share):
+            self.asked.append(share.recipient)
+            if self.broken:
+                raise self.broken
+            if share == sharing.ANN:
+                return b"<ann/>"
+            if "P1985" in query["query"]:
+                rows = [{"w": {"value": "http://www.wikidata.org/entity/Q7"}}]
+            else:
+                rows = [{"l": {"value": name}} for name in self.answers["7"]]
+            return json.dumps({"results": {"bindings": rows}}).encode()
+
+    def run_tool(self, *more, out=None):
+        real = lookup.look_up
+        with mock.patch.object(lookup, "look_up", lambda s, p, **o: real(s, p, self.get, sleep=lambda _: None, **o)):
+            return super().run_tool(*more, out=out)
+
+    def text(self, folder=None):
+        return next((folder or self.out).rglob("*Lanterns*E01*.ass")).read_text("utf-8")
+
+    def test_a_name_is_corrected_and_the_first_hearing_is_not_repeated(self):
+        self.translated("Orrin and Vess")
+        self.allow()
+        self.assertEqual(self.run_tool("--limit", 1)[0], 0)
+        plain, heard, other = self.text(), self.listener.heard, self.top / "with names"
+        self.assertEqual((self.asked, self.sent), ([], []))  # nothing without the option
+        code, said, _ = self.run_tool("--limit", 1, "--names", out=other)
+        self.assertEqual((code, said[1]), (0, "Names: 1 of 1 shows have some"))
+        self.assertRegex(said[2], r"^1: done, .*, 2 names sent, 1 corrected$")
+        self.assertEqual((self.sent, self.named.heard, self.listener.heard), ([["Orrin", "Vess"]], 1, heard))
+        self.assertEqual((plain.count("Orrin"), self.text(other).count("Orrin")), (0, 1))
+        self.assertEqual(self.text(), plain)
+        asked = len(self.asked)
+        self.run_tool("--names", out=self.top / "third")
+        self.assertEqual(len(self.asked), asked)  # the answer is kept, and the other show has no number
+
+    def test_only_the_shows_of_this_run_are_asked_for(self):
+        self.translated("Orrin")
+        self.allow()
+        with Store(self.state) as store:
+            other = next(f.show for f in library.files(store) if f.path == str(self.videos[2]))
+            store.db.execute("INSERT INTO show_id (show, provider, value) VALUES (?, 'tvdb', '8')", (other,))
+        self.run_tool("--limit", 1, "--names")
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            self.assertEqual({s.show: s.answer for s in lookup.states(store)}[other], "open")
+
+    def test_a_word_that_another_episode_writes_small_is_not_sent(self):
+        self.translated("Orrin and Hope")
+        self.allow()
+        self.run_tool("--limit", 1, "--names")
+        self.assertEqual(sorted(self.sent[0]), ["Hope", "Orrin"])
+        made.episode(self.videos[1], text=made.styled(("Default", 0, 1, "I hope so, Vess")), picture="orange")
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            library.sweep(store)
+            list(library.look_all(store, lambda *_: [made.Word(" " + w, a, b, 0.9) for a, b, w in made.DUB]))
+        self.run_tool("--limit", 1, "--names", out=self.top / "again")
+        self.assertEqual(self.sent[1], ["Orrin"])
+
+    def test_captions_of_the_dub_never_choose_a_name(self):
+        """The second video of the other show has them, and it is no neighbour."""
+        with Store(self.state) as store:
+            show = {f.path: f.show for f in library.files(store)}[str(self.videos[2])]
+            store.db.execute("INSERT INTO show_id (show, provider, value) VALUES (?, 'tvdb', '7')", (show,))
+        self.allow()
+        with mock.patch.object(tool, "_lines", side_effect=AssertionError) as read:
+            code, said, _ = self.run_tool("--names")
+        self.assertEqual((code, read.call_count, self.sent), (0, 0, []))
+        self.assertEqual(said[1], "Names: 1 of 2 shows have some, 1 have no public number")
+        self.assertEqual(self.subtitles(), self.videos[:3])
+        with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
+            library.choose(store, "on", "owner", show=show)  # now it gets a subtitle too, and still is no neighbour
+        with mock.patch.object(tool, "_lines", return_value=[]) as read:
+            code, said, _ = self.run_tool("--names", out=self.top / "chosen")
+        self.assertEqual((code, said[0].split(",")[0]), (0, "4 videos are ready"))
+        self.assertEqual([call.args for call in read.call_args_list], [(str(self.videos[2]),)])
+
+    def test_without_a_permission_nothing_is_sent_or_heard(self):
+        self.translated("Orrin")
+        for allowed in ((), (sharing.ANN,)):
+            if allowed:
+                self.allow(*allowed)
+            code, _, err = self.run_tool("--limit", 1, "--names")
+            self.assertEqual(code, 1)
+            self.assertIn("Stopped: looking up names has to be allowed first", err)
+            self.assertEqual((self.asked, self.listener.heard, self.subtitles()), ([], 0, []))
+            self.assertEqual((self.state / "access.db").exists(), bool(allowed))
+
+    def test_a_service_that_does_not_answer_stops_no_work_and_is_said(self):
+        self.translated("Orrin")
+        self.allow()
+        self.broken = online.Unanswered("made up")
+        code, said, _ = self.run_tool("--limit", 1, "--names")
+        self.assertEqual((code, said[1]), (0, "Names: 0 of 1 shows have some, 1 could not be asked for"))
+        self.assertIn("did not answer", said[2])
+        self.assertRegex(said[3], "^1: done, ")
+        self.assertNotIn("names sent", said[3])
+
+    def test_a_second_hearing_that_fails_leaves_no_subtitle(self):
+        self.translated("Orrin")
+        self.allow()
+        self.named = made.Named(broken=True)
+        self.assertRegex(self.run_tool("--limit", 1, "--names")[1][2], "^1: RuntimeError")
+        self.assertEqual(self.subtitles(), [])
+        self.named = made.Named()
+        self.assertRegex(self.run_tool("--limit", 1, "--names")[1][2], "^1: done")
+
+    def test_a_neighbour_that_cannot_be_read_stops_nothing(self):
+        (self.top / "broken.mkv").write_bytes(b"no video")
+        self.assertEqual(tool._lines(str(self.top / "broken.mkv")), [])
+
+    def test_only_english_text_of_nobody_that_generates_subtitles_is_a_translation(self):
+        streams = [
+            {"codec_name": codec, "tags": {"language": language, "title": title}}
+            for codec, language, title in (
+                ("ass", "eng", "Full"), ("ass", "jpn", ""), ("ass", "eng", "Captionarr"), ("subrip", "en", ""),
+                ("hdmv_pgs_subtitle", "eng", ""),
+            )
+        ] + [{"codec_name": "ass"}]  # fmt: skip
+        with (
+            mock.patch.object(captions, "_streams", return_value=streams),
+            mock.patch.object(captions, "_texts", side_effect=lambda _, wanted: {n: str(n) for n in wanted}),
+        ):
+            self.assertEqual(captions.english("made up.mkv"), ("0", "3"))
 
 
 if __name__ == "__main__":

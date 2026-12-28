@@ -383,6 +383,12 @@ the videos, where a player looks for them. For this the container has to see the
 for this command and only if you want it. `remove_subtitles.py /config/state --remove` takes back every one that nobody
 changed.
 
+`--names` corrects the names of characters. For this Captionarr hears each episode a second time, and looks up the
+names of its show at Wikidata and Anime News Network. Each gets a public number of the show and no title. Allow both
+on the page Access of the [web interface](#the-web-interface) first. In [a test on eleven
+shows](benchmarks/2026-12-28-names-eleven-shows.md) 77.5% of the names were right with it, and 63.5% without. A
+subtitle that is there already stays as it is, so name another output folder if you want to compare.
+
 With your [own speech service](#hear-on-another-computer), leave out `--model`. The first run then makes the library, stops and
 asks for the permission.
 
