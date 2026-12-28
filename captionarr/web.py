@@ -149,7 +149,7 @@ class ForVideo:
 @dataclass(frozen=True)
 class ForSound:
     number: int
-    position: int
+    position: int | None  # None takes the choice back
     seen: tuple[int, ...] = ()
 
 
@@ -388,7 +388,7 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
 
     @app.post("/api/v1/questions/sound")
     def for_sound(given: ForSound, request: Request) -> answers.Questions:
-        about = f"sound of {given.number}: {given.position + 1}"
+        about = f"sound of {given.number}: {'open' if given.position is None else given.position + 1}"
         return kept(request, about, answers.for_sound, given.number, given.position, given.seen)
 
     @app.get("/api/v1/work")

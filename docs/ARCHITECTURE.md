@@ -138,6 +138,7 @@ python3 -B tools/choose_sound.py /config/state --use 41 2
 - **The choice wins over every class,** also for a stream with the tag of another language. All answers of a call are kept, or none.
 - **The video is read once more after it,** because its captions are judged by its sound. A reading that was under way does not count.
 - **`--answered`** lists the choices and, with `--use`, changes one. A subtitle that is there stays until it is deleted or the file of the video changes. `remove_subtitles.py` deletes all that are beside their videos, not a single one.
+- **`--undo 41`** takes a choice back, with a row in `choice_undone`. The videos are read once more and ask again, and an older choice never returns. The verdicts that only the choice made are taken back too, or two sounds would count as known dubs and nothing would ask. After a step back to an older version these episodes have no choice.
 - **A sound that the episode was chosen or worked on for before** gets the verdict `other` against the new one if nothing was known. The planner would otherwise ask for ever whether the old words hold. It costs hearing the new sound, also if both are mixes of one dub.
 - **Limit:** a choice belongs to the episode. Two files of one episode with different sounds cannot both have one, so the other asks `chosen_dub_missing`.
 
@@ -512,7 +513,7 @@ The page Questions does what [`answer_questions.py`](../tools/answer_questions.p
 - **Before it is kept,** a line goes into `record.db` with the number and the answer, and no title. Without that line nothing is changed.
 - `Store.existing` opens the library. It refuses one of another version and never makes, upgrades or copies one.
 - **An answer starts no work.** One for a show or an episode counts at once. A video with an unclear name has to be read first, which `read_library.py` does.
-- **A sound is chosen there** as with `choose_sound.py`. The web process has no media, so the page shows what was kept when the video was read, and names a file to play. The record holds the number of the videos and of the sound, and no title.
+- **A sound is chosen there** as with `choose_sound.py`. The web process has no media, so the page shows what was kept when the video was read, and names a file to play. The record holds the number of the videos and of the sound, or `open` if the choice was taken back, and no title.
 - 200 of each kind are listed, those with an open question first. Reading the library tells no open page about new questions; the page asks when it opens.
 
 ## Administrator access (C42)

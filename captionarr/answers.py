@@ -237,13 +237,16 @@ def for_video(
         raise Refused("same_title" if title and show is None else "changed") from error
 
 
-def for_sound(store: Store, number: int, position: int, seen: tuple[int, ...] = ()) -> None:
-    """The sound at this position, for all videos of this number."""
+def for_sound(store: Store, number: int, position: int | None, seen: tuple[int, ...] = ()) -> None:
+    """The sound at this position, for all videos of this number. ``None`` takes the choice back."""
     both = (one for answered in (False, True) for one in library.sounds(store, answered)[0])
     group = next((one for one in both if one.number == number), None)
     if group is None or _sounds(group).chosen != tuple(seen):
         raise Refused("changed")
     try:
-        library.choose_sounds(store, [(group, position)], WHO)
-    except StoreError as error:  # also if there is no such sound
+        if position is None:
+            library.undo_sounds(store, [group], WHO)
+        else:
+            library.choose_sounds(store, [(group, position)], WHO)
+    except StoreError as error:  # also if there is no such sound, or no choice
         raise Refused("changed") from error

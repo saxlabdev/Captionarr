@@ -40,6 +40,9 @@ test('the sound of a film is chosen and changed', async ({ page }) => {
 	await fits(page);
 	await page.getByRole('button', { name: `Use sound 1: ${TIDE}` }).click();
 	await expect(card(page, 'answered', TIDE)).toContainText('Sound 1: English, stereo, Studio <b>A</b>.');
+	await page.getByRole('button', { name: `Take back: ${TIDE}` }).click();
+	await expect(card(page, 'answered', TIDE)).toHaveCount(0);
+	await expect(page.locator('[aria-live=polite]')).toContainText('the choice was taken back. It asks again once the video was read again.');
 });
 
 test('one episode is answered alone', async ({ page }) => {
