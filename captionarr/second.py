@@ -91,7 +91,9 @@ class Names:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[A-Za-z0-9']+", text.replace("’", "'"))
+    """The words without accents, which one of the two hearings or the translation can leave away."""
+    text = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text).replace("’", "'"))
+    return re.findall(r"[A-Za-z0-9']+", "".join(c for c in text if not unicodedata.combining(c)))
 
 
 def _stem(word: str) -> str:

@@ -156,6 +156,13 @@ class ByTranslation(Fresh):
         # Without any line there is nothing to compare it with
         self.assertEqual(self.read("thank you all", "Orrin Orrin"), "Orrin Orrin")
 
+    def test_an_accent_is_no_difference(self):
+        for name in ("José José", "Jose Jose"):
+            with self.subTest(name):
+                self.assertEqual(self.read("thank you all", name, "Something else"), "thank you all")
+                for line in ("José!", "Jose!"):
+                    self.assertEqual(self.read("ho say here", f"{name} here", line), f"{name} here")
+
     def test_a_name_that_is_also_a_common_word_is_seen_by_its_capital(self):
         sent = ("Will", "Orrin")
         self.assertEqual(self.read("thank you all", "Will Marrow", "Something else", sent=sent), "thank you all")

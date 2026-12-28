@@ -51,13 +51,15 @@ The best choice at every place would leave 10,565 errors.
 
 ## What was built differs a little
 
-`second.Translated` finds its places in the pass that finds the names, which ignores a possessive ending. It also sees a sent name that is an ordinary word, if it has a capital, which the tested script did not. Name corrections included, and without opening any captions, the two were compared on the same words:
+`second.Translated` finds its places in the pass that finds the names, which ignores a possessive ending. It also sees a sent name that is an ordinary word, if it has a capital, and one whose accent is left away. The tested script did not. Name corrections included, and without opening any captions, the two were compared on the same words:
 
 | | Tested script | Built | The same |
 | --- | ---: | ---: | ---: |
 | The 37 episodes for setting up | 622 | 621 | 620 |
-| The 54 | 772 | 770 | 766 |
+| The 54 | 772 | 771 | 766 |
 | 14 of these 91, with the translated track chosen and read as the product does | 241 | 238 | 233 |
+
+All differences in the first two rows are places that the other way of finding them divides or skips differently. The two additions for names changed nothing there. The third row was counted before accents were left away. There the product can choose another translated track and leaves out some lines, such as signs in pieces. Which of the two caused the differences was not looked at.
 
 The built one was not scored, so its own errors are not measured.
 

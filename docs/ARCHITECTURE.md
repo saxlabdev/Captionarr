@@ -308,8 +308,8 @@ Where the names came from a translation inside the video, `second.Translated` ta
 
 | Step | Rule |
 | --- | --- |
-| Lines | At most two of the same moment, from the one translated track with the most dialogue |
-| Telling words | Every word outside a fixed list of common ones, without a simple ending, each counted once |
+| Lines | At most two of the same moment, from the one translated track with the most dialogue, the first of equals |
+| Telling words | Every word outside a fixed list of common ones, without accents and a simple ending, each counted once |
 | Choice | The hearing that alone shares more telling words with the lines. If neither does, the second one, if two or more words were heard and the two are less than 0.90 alike |
 | Refused | A second hearing with a sent name that the lines do not have. It was told that name, so it is no evidence. Without any line at that moment this is not checked |
 | Not taken | A place at a name stays open for review. Any other counts as answered |
