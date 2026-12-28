@@ -112,7 +112,7 @@ const WHY: Record<string, string> = {
 	'ready chosen': 'Gets a subtitle because you said so, not made yet',
 	'waiting still_copying': 'New or just changed, so Captionarr waits until the file stays the same',
 	'waiting not_read': 'Not looked at yet',
-	'waiting incomplete_video': 'The file is not complete',
+	'waiting incomplete_video': 'The file is not complete, has no length, or changed while it was read',
 	'skipped extra': 'An extra, such as a trailer',
 	'skipped not_anime': 'Not anime',
 	'skipped chosen': 'You left it out',
@@ -121,7 +121,7 @@ const WHY: Record<string, string> = {
 	'skipped no_english_audio': 'Has no English dub',
 	'held unreadable': 'The file cannot be read',
 	'held no_picture': 'The file has no picture',
-	'held too_slow': 'Reading it took too long. It is tried again'
+	'held too_slow': 'Reading it took too long. It is tried again after a restart'
 };
 /** Why the videos of one group have a subtitle or none. */
 export const why = (one: Reason) =>
