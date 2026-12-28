@@ -190,7 +190,7 @@ class Whisper:
                 sound[round(begin * RATE) : round(end * RATE)], language=self.language or None,
                 **{way: asked.prompt or None}, word_timestamps=True, vad_parameters=dict(VOICE), **SETTINGS,
             )  # fmt: skip
-            return [_said(segment, begin, length) for segment in segments]
+            return _in_order([_said(segment, begin, end) for segment in segments])
 
         yield Limits(dict.fromkeys(LIMITS), f"faster-whisper {library.__version__} uses none in batches")
         found = heard(0.0, length)
@@ -207,12 +207,13 @@ class Whisper:
             yield passage
 
 
-def _said(segment, begin: float, length: float) -> tuple[list[Word], Passage]:
-    """A segment of the library whose sound began at ``begin``."""
+def _said(segment, begin: float, end: float) -> tuple[list[Word], Passage]:
+    """A segment of the library, which was given the sound from ``begin`` to ``end``."""
 
     def times(one) -> tuple[float, float]:
-        start = min(max(0.0, begin + float(one.start)), length)  # a time can lie outside the sound
-        return start, max(start, begin + float(one.end))
+        # It fills a part up to whole seconds, so a time can lie outside the sound.
+        start = min(max(begin, begin + float(one.start)), end)
+        return start, min(max(start, begin + float(one.end)), end)
 
     words = [
         Word(w.word, *times(w), min(1.0, max(0.0, float(w.probability)))) for w in segment.words or () if w.word.strip()
@@ -220,6 +221,22 @@ def _said(segment, begin: float, length: float) -> tuple[list[Word], Passage]:
     silence = min(1.0, max(0.0, float(segment.no_speech_prob)))
     signals = float(segment.compression_ratio), float(segment.avg_logprob), segment.temperature
     return words, Passage(*times(segment), silence, *signals)
+
+
+def _in_order(found: list[tuple[list[Word], Passage]]) -> list[tuple[list[Word], Passage]]:
+    """No word starts after the one that follows it. For the same reason the last of a part can lie in the next part."""
+    out, following = [], float("inf")
+    for words, passage in reversed(found):
+        kept = []
+        for w in reversed(words):
+            if w.start > following:
+                w = dataclasses.replace(w, start=following, end=following)
+            following = w.start
+            kept.insert(0, w)
+        if kept != words:
+            passage = dataclasses.replace(passage, start=min(passage.start, kept[0].start), end=kept[-1].end)
+        out.insert(0, (kept, passage))
+    return out
 
 
 def _lost(spoken: list[tuple[float, float]], words: list[Word], length: float) -> list[tuple[float, float]]:

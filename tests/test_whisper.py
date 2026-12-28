@@ -120,7 +120,7 @@ class Adapter(unittest.TestCase):
         _, silent, hello, spoken = Whisper(self.folder).hear(SAMPLES)
         self.assertEqual(silent, speech.Passage(0.0, 0.5, 1.0, 1.2, -0.2, 0.0))
         self.assertEqual(hello.text, " Hello")
-        self.assertEqual(spoken, speech.Passage(0.1, 30.0, 0.01, 1.2, -0.2, 0.4))
+        self.assertEqual(spoken, speech.Passage(0.1, 2.0, 0.01, 1.2, -0.2, 0.4))
 
     def test_no_limit_is_recorded_because_this_way_of_hearing_uses_none(self):
         self.transcribe = lambda sound, **how: (iter([]), info())  # it names them all the same
@@ -163,6 +163,32 @@ class Adapter(unittest.TestCase):
         self.assertEqual(([w.text for w in words], len(passages)), ([" one", " two"], 1))
         self.assertEqual(len(self.lose((" lost", 0.5, 0.9), probability=whisper.SURE)[0]), 3)
         self.assertEqual(len(self.lose()[0]), 2)  # nothing is there again
+
+    def test_what_is_found_there_stays_inside_the_sound_that_was_heard(self):
+        # The library times words on a part filled up to whole seconds, so a time can lie outside of it.
+        for found in ((" late", 6.9, 7.5), (" early", -0.4, 0.1), (" long", 6.0, 9.0)):
+            with self.subTest(found=found):
+                words, passages = self.lose(found)
+                self.assertEqual([w.text for w in words], [" one", found[0], " two"])
+                self.assertTrue(1.4 <= words[1].start <= words[1].end <= 8.0, words[1])
+                self.assertTrue(1.4 <= passages[1].start <= passages[1].end <= 8.0, passages[1])
+
+    def test_a_word_never_starts_after_the_one_that_follows_it(self):
+        # Two parts in one hearing: the last word of the first one was timed inside the second.
+        parts = [segment([word(" a", 1.0, 1.4), word(" late", 5.3, 5.5)], 1.0, 5.5), segment([word(" b", 5.1, 5.4)], 5.1, 5.4)]
+        self.transcribe = lambda sound, **how: (iter(parts), info())
+        said = list(Whisper(self.folder).hear(bytes(2 * 10 * speech.RATE)))
+        words = [(w.text, w.start, w.end) for w in said if isinstance(w, recognition.Word)]
+        self.assertEqual(words, [(" a", 1.0, 1.4), (" late", 5.1, 5.1), (" b", 5.1, 5.4)])
+        passages = [(p.start, p.end) for p in said if isinstance(p, speech.Passage)]
+        self.assertEqual(passages, [(1.0, 5.1), (5.1, 5.4)])
+
+    def test_the_limits_of_what_counts_as_lost_are_these(self):
+        for end, times in ((4.39, 1), (4.41, 2)):  # 2.99 and 3.01 seconds of voice after the first word
+            with self.subTest(end=end):
+                self.lose((" lost", 0.5, 0.9), spoken=(1.0, end))
+                self.assertEqual(len(self.heard), times)
+        self.assertEqual((whisper.LOST, whisper.SURE), (3.0, 0.6))
 
     def test_a_short_voice_or_silence_without_a_word_is_left_alone(self):
         for spoken in ((1, 4.3), (6, 9), (9.5, 9.9)):
@@ -356,7 +382,7 @@ class Adapter(unittest.TestCase):
         self.words = [word(" a", -0.1, 0.2), word(" b", 1.9, 1.8), word(" ", 1, 1), word(" c", 2.5, 2.9, 1.0000001)]
         said = [w for w in Whisper(self.folder).hear(SAMPLES) if isinstance(w, recognition.Word)]
         heard = [(w.start, w.end, w.confidence) for w in said]
-        self.assertEqual(heard, [(0.0, 0.2, 0.5), (1.9, 1.9, 0.5), (2.0, 2.9, 1.0)])
+        self.assertEqual(heard, [(0.0, 0.2, 0.5), (1.9, 1.9, 0.5), (2.0, 2.0, 1.0)])
 
 
 if __name__ == "__main__":
