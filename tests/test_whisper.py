@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest import mock
 
-from captionarr import pauses, recognition, speech, whisper
+from captionarr import recognition, speech, whisper
 from captionarr.store import Store
 from captionarr.whisper import Changed, Missing, Whisper
 from tests import test_speech
@@ -55,7 +55,7 @@ class Adapter(unittest.TestCase):
             __version__="4", get_cuda_device_count=lambda: 1, set_random_seed=lambda n: self.calls.append(("seed", n))
         )
         self.calls, self.words, self.real = [], [word(" Hello", 0.1, 0.5)], None
-        library = types.SimpleNamespace(__version__="1", WhisperModel=self.load)
+        library = types.SimpleNamespace(__version__="1", WhisperModel=self.load, BatchedInferencePipeline=lambda m: m)
         numpy = types.SimpleNamespace(frombuffer=frombuffer)
         count = types.SimpleNamespace(Tokenizer=types.SimpleNamespace(from_file=self.tokenizer))
         self.spoken, detector = [], types.SimpleNamespace(VadOptions=dict, get_speech_timestamps=self.detect)
@@ -66,7 +66,7 @@ class Adapter(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def detect(self, sound, options):
-        self.assertEqual(options, whisper.PAUSES)
+        self.assertEqual(options, whisper.VOICE)
         return [{"start": a, "end": b} for a, b in self.spoken]
 
     def tokenizer(self, file):  # one token for each letter
@@ -102,8 +102,9 @@ class Adapter(unittest.TestCase):
         asked = ears.request()
         self.assertEqual((how.pop("language"), how.pop("initial_prompt")), (asked.language, asked.prompt))
         self.assertTrue(how.pop("word_timestamps"))
-        self.assertEqual(how.pop("clip_timestamps"), [0.0, 2.0])  # all of it
-        self.assertEqual(asked.settings.pop("cut"), {"most": pauses.MOST, **whisper.PAUSES})
+        self.assertEqual(how.pop("vad_parameters"), whisper.VOICE)
+        self.assertEqual(asked.settings.pop("voice"), whisper.VOICE)
+        self.assertEqual(asked.settings.pop("lost"), {"seconds": whisper.LOST, "probability": whisper.SURE})
         loaded = {"device": "cuda", "compute": "float16", "seed": whisper.SEED}
         self.assertEqual({**how, **loaded}, asked.settings)  # what is sent is what is kept, and nothing else
         _, folder, how = next(c for c in self.calls if c[0] == "load")
@@ -121,11 +122,10 @@ class Adapter(unittest.TestCase):
         self.assertEqual(hello.text, " Hello")
         self.assertEqual(spoken, speech.Passage(0.1, 30.0, 0.01, 1.2, -0.2, 0.4))
 
-    def test_the_limits_are_those_that_the_library_used(self):
-        self.transcribe = lambda sound, **how: (iter([]), info(log_prob_threshold=-0.7, no_speech_threshold=None))
-        (said,) = Whisper(self.folder).hear(SAMPLES)  # a passage without text never arrives, so there is no signal
-        used = {"log_prob_threshold": -0.7, "compression_ratio_threshold": 2.4, "no_speech_threshold": None}
-        self.assertEqual(said, speech.Limits(used, "defaults of faster-whisper 1"))
+    def test_no_limit_is_recorded_because_this_way_of_hearing_uses_none(self):
+        self.transcribe = lambda sound, **how: (iter([]), info())  # it names them all the same
+        (said,) = Whisper(self.folder).hear(SAMPLES)
+        self.assertEqual(said, speech.Limits(dict.fromkeys(whisper.LIMITS), "faster-whisper 1 uses none in batches"))
 
     def test_the_limits_stay_with_the_library(self):
         named = {*whisper.SETTINGS, *Whisper(self.folder).request().settings} & {*whisper.LIMITS}
@@ -135,22 +135,48 @@ class Adapter(unittest.TestCase):
 
     def test_empty_means_none(self):
         list(Whisper(self.folder, language="").hear(SAMPLES))
-        self.assertEqual(self.calls[-1][2]["language"], None)
+        self.assertEqual((self.calls[-1][2]["language"], self.calls[-1][2]["initial_prompt"]), (None, None))
 
-    def test_long_sound_is_cut_at_a_pause_and_all_of_it_is_heard(self):
-        self.spoken = [(0, 20 * speech.RATE), (22 * speech.RATE, 40 * speech.RATE)]
-        list(Whisper(self.folder).hear(bytes(2 * 40 * speech.RATE)))
-        self.assertEqual(self.calls[-1][2]["clip_timestamps"], [0.0, 21.0, 21.0, 40.0])
+    def lose(self, *found, spoken=(1, 9), first=((" one", 1.0, 1.4), (" two", 8.0, 8.4)), probability=0.7):
+        """A first hearing with a hole, and what is found when it is heard again. The words and passages of both."""
+        self.spoken = [(int(a * speech.RATE), int(b * speech.RATE)) for a, b in [spoken]]
+        answers = [[segment([word(*w) for w in first], 1.0, 8.4)], [segment([word(*w, probability) for w in found])]]
+        self.heard = []
 
-    def test_without_names_or_a_prompt_every_window_gets_an_example_of_good_marks(self):
-        ears = Whisper(self.folder)
-        list(ears.hear(SAMPLES))
-        how, asked = self.calls[-1][2], ears.request()
-        self.assertEqual((how["hotwords"], asked.prompt), (whisper.EXAMPLE,) * 2)
-        self.assertEqual(asked.settings["prompt_as"], "example")  # "hotwords" are names, and someone reads them
-        self.assertNotIn("initial_prompt", how)
-        full = Whisper(self.folder, names=["K" * (whisper.ROOM + 1)])
-        self.assertEqual(full.request(), asked)  # no name has room
+        def transcribe(sound, **how):
+            self.heard.append(len(sound) / speech.RATE)
+            return iter(answers.pop(0)), info()
+
+        self.transcribe = transcribe
+        said = list(Whisper(self.folder).hear(bytes(2 * 10 * speech.RATE)))
+        return [w for w in said if isinstance(w, recognition.Word)], [p for p in said if isinstance(p, speech.Passage)]
+
+    def test_a_voice_without_a_word_is_heard_once_more(self):
+        words, passages = self.lose((" lost", 0.5, 0.9), (" words", 1.0, 1.5))
+        self.assertEqual(self.heard, [10.0, 6.6])  # only from the end of the one word to the start of the other
+        self.assertEqual([w.text for w in words], [" one", " lost", " words", " two"])
+        self.assertEqual([round(w.start, 3) for w in words], [1.0, 1.9, 2.4, 8.0])
+        self.assertEqual([(round(p.start, 3), round(p.end, 3)) for p in passages], [(1.0, 1.4), (1.4, 1.9), (8.0, 8.4)])
+
+    def test_what_is_found_there_counts_only_if_it_is_sure(self):
+        words, passages = self.lose((" lost", 0.5, 0.9), probability=whisper.SURE - 0.01)
+        self.assertEqual(([w.text for w in words], len(passages)), ([" one", " two"], 1))
+        self.assertEqual(len(self.lose((" lost", 0.5, 0.9), probability=whisper.SURE)[0]), 3)
+        self.assertEqual(len(self.lose()[0]), 2)  # nothing is there again
+
+    def test_a_short_voice_or_silence_without_a_word_is_left_alone(self):
+        for spoken in ((1, 4.3), (6, 9), (9.5, 9.9)):
+            with self.subTest(spoken=spoken):
+                self.lose(spoken=spoken)
+                self.assertEqual(self.heard, [10.0])
+
+    def test_a_voice_before_the_first_and_after_the_last_word_counts_too(self):
+        self.lose((" lost", 0.5, 0.9), spoken=(0, 4), first=((" two", 4.0, 4.4),))
+        self.assertEqual(self.heard, [10.0, 4.0])
+        self.lose((" lost", 0.5, 0.9), spoken=(5, 10), first=((" two", 4.0, 4.4),))
+        self.assertEqual(self.heard, [10.0, 5.0])
+        words, _ = self.lose((" lost", 0.5, 0.9), spoken=(2, 8), first=())
+        self.assertEqual((self.heard, words[0].start), ([10.0, 6.0], 2.5))
 
     def test_names_go_to_every_window_and_are_kept_as_sent(self):
         ears = Whisper(self.folder, names=["Orrin  Vale", "", "Kessa", "Orrin Vale"])
@@ -195,7 +221,7 @@ class Adapter(unittest.TestCase):
         with mock.patch.object(whisper, "_digest", side_effect=AssertionError):  # nor is the model read
             self.assertEqual(Whisper(self.folder).left_out, ())
         with mock.patch.dict("sys.modules", {"tokenizers": None}):
-            self.assertEqual((Whisper(self.folder).left_out, Whisper(self.folder).request().prompt), ((), whisper.EXAMPLE))
+            self.assertEqual((Whisper(self.folder).left_out, Whisper(self.folder).request().prompt), ((), ""))
             with self.assertRaisesRegex(Missing, "tokenizers is not installed"):
                 Whisper(self.folder, names=["Kessa"]).request()
 
