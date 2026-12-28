@@ -31,8 +31,9 @@ services:
       target: standard
     image: captionarr
     init: true
-    # It waits until you have named your folders and asked for a sample, on the dashboard or with --answer.
-    command: ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model", "/models/${CAPTIONARR_MODEL:-large-v3-turbo}"]
+    # It waits until you have named your folders and asked for a sample, on the pages of the web interface. They can
+    # choose from /media and the folders directly in it.
+    command: ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model", "/models/${CAPTIONARR_MODEL:-large-v3-turbo}", "--offer", "/media"]
     restart: unless-stopped
     # Only to hear on another computer of yours this has to be "bridge" (docs/install.md).
     network_mode: ${CAPTIONARR_NETWORK:-none}
@@ -64,7 +65,7 @@ services:
     # (or the Unraid Nvidia-Driver plugin with --runtime=nvidia; keep network_mode: none)
 
   # It never gets the media or the models, only the config folder. In the library it changes only
-  # your answers, and it writes its login and its record beside it.
+  # your answers and the folders that you name, and it writes its login and its record beside it.
   web:
     profiles: ["web"]
     build:

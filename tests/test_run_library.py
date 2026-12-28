@@ -6,7 +6,7 @@ import os
 import sqlite3
 from unittest import mock
 
-from captionarr import jobs, library, orders, remote, store as st
+from captionarr import folders, jobs, library, orders, remote, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -66,6 +66,16 @@ class Running(Case):
             self.assertEqual(self.turns(), [])  # said once
             self.assertEqual(self.turns(self.start()), ["Waiting for an answer: sample or all"])  # as after a restart
         self.assertEqual((self.listener.heard, self.out.exists()), (0, False))
+
+    def test_the_folder_list_is_not_read_while_nothing_is_to_do(self):
+        """A disk that sleeps is left asleep, apart from one look at the start."""
+        with mock.patch.object(folders, "offer") as offer:
+            self.turns()
+            self.turns()
+            self.assertEqual(offer.call_count, 1)
+            self.give("all")
+            self.turns()
+            self.assertGreater(offer.call_count, 1)
 
     def test_what_is_missing_is_said_before_a_sample_is_asked_for(self):
         self.worker.ears = mock.Mock(side_effect=tool.Missing("there is no model"))
@@ -305,25 +315,66 @@ class Answers(Case):
         with Store(self.state) as store:
             self.assertIsNone(orders.newest(store))  # so nothing starts after going back and forth
 
-    def test_it_waits_until_there_is_a_library(self):
-        state, waits, said = self.top / "later", [], io.StringIO()
+    def later(self, *steps, more=(), out=None):
+        """Starts it with an empty state folder and does one step at every wait. Gives what was said."""
+        state, todo, said = self.top / "later", list(steps), io.StringIO()
 
         def wait(seconds):
-            waits.append(seconds)
-            if len(waits) == 2:
-                with Store(state):  # as when read_library.py was stopped before it added a folder
-                    pass
-            if len(waits) == 3:
-                with Store(state) as store:
-                    library.add(store, self.anime, "anime")
-            if len(waits) == 4:
+            self.assertEqual(seconds, tool.BLINK)
+            if not todo:
                 raise KeyboardInterrupt
+            with Store(state) as store:
+                todo.pop(0)(store)
 
-        with contextlib.redirect_stdout(said), mock.patch.object(tool, "Whisper", self.recogniser):
-            self.assertEqual(tool.main([str(state), str(self.out), "--model", "made up"], wait=wait), 130)
-        self.assertEqual(said.getvalue().splitlines()[:2], [
-            "Waiting for a library. Name its folders with read_library.py --only-add", "Waiting for an answer: sample or all"])  # fmt: skip
-        self.assertEqual(waits, [tool.BLINK] * 4)
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(tool, "Whisper", self.recogniser):  # fmt: skip
+            code = tool.main([str(state), str(out or self.out), "--model", "made up", *map(str, more)], wait=wait)
+        self.assertEqual((code, todo), (130, []))
+        self.assertNotIn(str(self.top), said.getvalue())
+        return said.getvalue().splitlines()[:-1]
+
+    def test_it_makes_an_empty_library_and_counts_once_a_folder_is_named(self):
+        """So the web interface can start before there is a folder. Nothing is read without an answer."""
+        seen = []
+        said = self.later(
+            lambda store: seen.append(store.db.execute("SELECT count(*) FROM file").fetchone()[0]),
+            lambda store: library.add(store, self.anime, "anime"),
+            lambda store: seen.extend((f.reason for f in library.files(store))),
+        )
+        self.assertEqual(said, [tool.NO_FOLDER, "4 videos", "Waiting for an answer: sample or all"])
+        self.assertEqual((seen, self.listener.heard), ([0] + ["still_copying"] * 4, 0))
+
+    def test_a_page_names_one_of_the_folders_that_it_offers(self):
+        def choose(store):
+            offered = folders.folders(store).offered
+            self.assertEqual([f.name for f in offered], [str(self.anime), *(str(p) for p in sorted(self.anime.iterdir()))])
+            folders.choose(store, offered[0].number, "anime")
+
+        self.assertIn("4 videos", self.later(choose, lambda store: None, more=("--offer", self.anime)))
+
+    def test_a_folder_that_holds_the_state_or_the_subtitles_is_not_offered(self):
+        def look(store):
+            names = [f.name for f in folders.folders(store).offered]
+            self.assertEqual(names, [str(self.anime), str(self.state)])  # that is another state folder, no longer in use
+
+        self.later(look, more=("--offer", self.top))
+
+    def test_an_empty_folder_is_looked_at_again(self):
+        empty = self.top / "empty"
+        empty.mkdir()
+        library_folder = lambda store: library.add(store, empty, "anime")  # noqa: E731
+        film = lambda store: (empty / "Paper Moon - S01E01.mkv").touch()  # noqa: E731
+        rest = [lambda store: None] * int(tool.PAUSE / tool.BLINK)
+        self.assertIn("1 videos", self.later(library_folder, film, *rest))
+
+    def test_no_subtitles_go_into_a_library_folder_that_was_named_later(self):
+        said = self.later(lambda store: library.add(store, self.anime, "anime"), out=self.anime / "out")
+        self.assertIn("Waiting: the output folder must not lie in a library folder", said)
+        self.assertFalse((self.anime / "out").exists())
+
+    def test_with_an_answer_a_new_folder_is_worked_on_at_once(self):
+        said = self.later(lambda store: orders.give(store, "all", "a test"), lambda store: library.add(store, self.anime, "anime"))
+        self.assertIn("Waiting for videos that are away or still being copied", said)
 
     def test_the_command(self):
         def call(*more):

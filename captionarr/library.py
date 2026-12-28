@@ -141,13 +141,25 @@ def add(store: Store, folder, kind: str) -> int:
     if not os.path.isdir(path):
         raise StoreError("there is no such folder")
     with _writing(store.db):
-        for row in store.db.execute("SELECT id, path FROM root"):
-            other = os.fsdecode(row["path"])
-            if os.path.commonpath([other, path]) in (other, path):
-                raise StoreError("this folder is a library folder already, or one lies within the other")
-        return store.db.execute(
-            "INSERT INTO root (path, kind, created) VALUES (?, ?, ?)", (os.fsencode(path), kind, time.time())
-        ).lastrowid
+        if overlaps(path, [os.fsdecode(row["path"]) for row in store.db.execute("SELECT path FROM root")]):
+            raise StoreError("this folder is a library folder already, or one lies within the other")
+        return insert(store, path, kind)
+
+
+def overlaps(path: str, others: list[str]) -> bool:
+    """Whether it is one of them, or one lies within the other."""
+    return any(os.path.commonpath([other, path]) in (other, path) for other in others)
+
+
+def insert(store: Store, path: str, kind: str) -> int:
+    """Within a change, for a real path that overlaps with no other library folder."""
+    sql = "INSERT INTO root (path, kind, created) VALUES (?, ?, ?)"
+    return store.db.execute(sql, (os.fsencode(path), kind, time.time())).lastrowid
+
+
+def skipped(name: str) -> bool:
+    """Whether a folder with this name is never looked into."""
+    return name.casefold() in SKIPPED_FOLDERS or name[0] == "."
 
 
 def _files_below(top: str) -> tuple[dict[str, list[os.DirEntry]], list[str]]:
@@ -163,7 +175,7 @@ def _files_below(top: str) -> tuple[dict[str, list[os.DirEntry]], list[str]]:
             failed.append(folder)
             continue
         found[folder] = [e for e in here if e not in below]
-        todo += [e.path for e in below if e.name.casefold() not in SKIPPED_FOLDERS and e.name[0] != "."]
+        todo += [e.path for e in below if not skipped(e.name)]
     return found, failed
 
 

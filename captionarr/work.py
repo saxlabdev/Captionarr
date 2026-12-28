@@ -30,6 +30,7 @@ class Work:
     answer: str | None  # "sample", "all" or "stop"
     end: str | None  # of a sample: "done", "nothing_ready" or "failed"
     sample: Sample | None  # the episode that got the subtitle
+    folders: int  # that were named
     videos: int
     unread: int
     ready: int  # these get subtitles
@@ -54,6 +55,7 @@ def work(store: Store, worker: str | None, took: dict[str, float] | None = None)
     unread, there = sum(f.reason in UNREAD for f in files), sum(f.item in made for f in ready)
     return Work(
         worker, order.id if order else 0, order and order.answer, order and order.end, sample,
+        store.db.execute("SELECT count(*) FROM root").fetchone()[0],
         len(files), unread, len(ready), _hours(len(ready) - there, unread, took or {}), there,
     )  # fmt: skip
 

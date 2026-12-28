@@ -65,10 +65,10 @@ class UnraidTemplateTest(unittest.TestCase):
     def test_it_keeps_the_same_command_and_the_healthcheck_as_compose(self):
         wanted = ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model"]
         model = "/models/${CAPTIONARR_MODEL:-large-v3-turbo}"
-        self.assertIn(f"    command: {json.dumps([*wanted, model])}\n", self.main)
+        self.assertIn(f"    command: {json.dumps([*wanted, model, '--offer', '/media'])}\n", self.main)
         post = f"printf '%s\\n' {self.root.findtext('PostArgs')}"  # as the shell of the host takes it apart
         args = subprocess.run(["sh", "-c", post], capture_output=True, check=True, text=True).stdout.splitlines()
-        self.assertEqual(args, ["sh", "-c", f"exec {' '.join(wanted)} /models/$CAPTIONARR_MODEL"])
+        self.assertEqual(args, ["sh", "-c", f"exec {' '.join(wanted)} /models/$CAPTIONARR_MODEL --offer /media"])
         extra = self.root.findtext("ExtraParams")
         self.assertIn("--restart=unless-stopped", extra)
         self.assertIn("--init", extra)

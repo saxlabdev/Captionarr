@@ -394,7 +394,11 @@ UNDONE = (
     ),
 )
 
+# The folders that a page may add to the library. The worker notes them, because the web interface sees no videos.
+OFFERED = (("CREATE TABLE offered (id INTEGER PRIMARY KEY AUTOINCREMENT, path BLOB NOT NULL UNIQUE) STRICT",),
+           ("DROP TABLE offered",))  # fmt: skip
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE, OFFERED,
 )  # fmt: skip

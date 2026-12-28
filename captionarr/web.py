@@ -30,7 +30,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import answers, demo, presence, record, remote, sharing, themes, views, work
+from . import answers, demo, folders, presence, record, remote, sharing, themes, views, work
 from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -159,6 +159,12 @@ class ForLibrary:
 
     answer: Literal["sample", "all", "stop"]
     seen: int
+
+
+@dataclass(frozen=True)
+class ForFolder:
+    number: int  # of an offered one. A path is never taken from a page
+    kind: Literal["anime", "mixed"]
 
 
 class Guard:
@@ -402,6 +408,18 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
             work.answer(store, given.answer, given.seen)
         return working()
+
+    @app.get("/api/v1/folders")
+    def named() -> folders.Folders:
+        with answers.opened(folder) as store:
+            return folders.folders(store)
+
+    @app.post("/api/v1/folders")
+    def for_folder(given: ForFolder, request: Request) -> folders.Folders:
+        about = f"folder {given.number}: {given.kind}"
+        with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
+            folders.choose(store, given.number, given.kind)
+        return named()
 
     @app.get("/api/v1/events", response_class=EventSourceResponse)
     async def events(
