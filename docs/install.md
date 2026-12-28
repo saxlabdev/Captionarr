@@ -370,6 +370,13 @@ hold:
 Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
 may lie inside another, and a folder keeps its kind. The next runs need only the state folder and the model.
 
+What is counted as `asks` waits for you. `answer_questions.py` lists it by show and takes your answers, for example
+`--make 12` or `--leave 12`. The list names your shows, so keep it private:
+
+```sh
+docker compose exec captionarr python3 -B tools/answer_questions.py /config/state
+```
+
 With your [own speech service](#hear-on-another-computer), leave out `--model`. The first run then makes the library, stops and
 asks for the permission.
 

@@ -98,9 +98,20 @@ python3 -B tools/read_library.py /config/state --model /models/large-v3-turbo --
 - **`too_slow` is tried once more in every run,** after all others, because a busy drive may have been the reason. Everything else that is held waits until the file changes.
 - **`failed`** is a video that could not be noted. Nothing is kept of it, so the next run tries again, and the others go on.
 - **The state folder** must not lie in a library folder. That is checked against the folders that are named and those it knows. A new state folder inside a library folder that is not named cannot be noticed.
-- The printed lines hold no names. `--names` writes them into a private file. Questions cannot be answered with this command yet.
+- The printed lines hold no names. `--names` writes them into a private file.
 
-[`tools/make_subtitles.py`](../tools/make_subtitles.py) makes the subtitles of a few videos that are `ready` with `no_captions`, by the same steps as the [episode demo](#one-episode-from-import-to-playback-c26):
+[`tools/answer_questions.py`](../tools/answer_questions.py) lists the questions of `library.questions`, one for each show, and takes the answers. It opens no video. **The list names the library, so it is private.**
+
+```sh
+python3 -B tools/answer_questions.py /config/state
+python3 -B tools/answer_questions.py /config/state --make 12 14 --leave 3
+```
+
+- **`--make` gives the answer that says no more than it has to:** `on` if the captions are what is unclear, and `belongs` if the question is whether it is anime. `on` holds for the whole show, so also for its episodes with official captions. The list says so where it knows of some.
+- **`--leave` is `off` and `--undo` is `open`.** All answers of a call are kept, or none.
+- **Not answered here:** which sound to use, the same picture under two names, and a name that is unclear. A single episode has no answer of its own here either.
+
+[`tools/make_subtitles.py`](../tools/make_subtitles.py) makes the subtitles of a few videos that are `ready`, with `no_captions` or because of an answer, by the same steps as the [episode demo](#one-episode-from-import-to-playback-c26):
 
 ```sh
 python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /models/large-v3-turbo --each 1 --limit 5
