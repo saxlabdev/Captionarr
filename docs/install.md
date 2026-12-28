@@ -1,8 +1,7 @@
 # Install from source, the pre-release, or in a container
 
 How to get a working installation on a Linux machine, from source, from pre-release images, or from a local
-container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**. Images can be pulled from GHCR
-once the image package is public, which waits for a corrected `v0.1.0-pre.2`; until then build them locally as below.
+container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.2**, and its images can be pulled from GHCR.
 The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
 carries those under C41.
 
@@ -192,21 +191,16 @@ new folder.
 
 ## The published pre-release
 
-The first pre-release is **v0.1.0-pre.1**, listed under
-[Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images at:
+The newest pre-release is **v0.1.0-pre.2**, listed under
+[Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images, which need no login:
 
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1` — the normal image
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web` — the web interface
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2` — the normal image
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web` — the web interface
 
-Images can be pulled once the image package is public. That is a separate step from listing a release, and it waits for a
-corrected `v0.1.0-pre.2`; use that tag in the commands below when it is listed. While `docker pull` is refused (`denied`
-or `unauthorized`), the package is not public; until then build them locally as below.
-
-Images from `v0.1.0-pre.2` onward carry build provenance attestations for each image digest, made by the
-release workflow. The attestation proves the workflow and the run, not by itself which commit was built; the
+The images of `v0.1.0-pre.1` were removed. The images carry build provenance attestations, made by the release
+workflow. An attestation proves the workflow and the run, not by itself which commit was built; the
 built commit is in the image label `org.opencontainers.image.revision`. Verify a digest with
 `gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 --repo saxlabdev/Captionarr`.
-The earlier `v0.1.0-pre.1` images do not carry attestations.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
@@ -222,8 +216,6 @@ docker run -d --name captionarr --init --restart unless-stopped --network none \
   python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
 ```
 
-`v0.1.0-pre.1` does not have this program yet.
-
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
 `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web`.
 
@@ -233,8 +225,8 @@ images without pushing, and pushes the same tested image bytes only when its `pu
 push are the owner's decision. The workflow tests the images' labels and licence, runs `check_install.py` and one
 made-up episode without a network, makes a library, answers from the web image over HTTP, checks the exact files in
 both images, and keeps the file lists. It also collects the [source code](#licence-and-source) of the libraries inside
-PyAV and stops if any is missing. After a push, a person attaches the two files of the artifact `sources` to the
-release before the images become public. GitHub runs the version of the file on the branch that is chosen at the start, so
+PyAV and stops if any is missing. What is pushed is public at once. Right after a push, a person
+lists the release and attaches the two files of the artifact `sources`. GitHub runs the version of the file on the branch that is chosen at the start, so
 the first step refuses every branch but `main`. A change to it on `next` counts after the next promotion of `next` to
 `main`.
 
@@ -287,10 +279,8 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
-names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2`. **The commands with `ghcr.io` in this
-section work once the image package is public.** Until then, build from a clone (`docker build -t captionarr .` and
-`docker build -t captionarr:web --target web .`) and use `captionarr` and `captionarr:web` in the template and in the
-commands. Add the template in **Docker → Add Container** and apply it. The template mounts the
+names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2`. Add the template in
+**Docker → Add Container** and apply it. The template mounts the
 same three container paths as `compose.yaml` and the tools:
 
 | Template path | Container path | Mode | What to put there |

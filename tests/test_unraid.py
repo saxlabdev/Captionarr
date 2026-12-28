@@ -38,9 +38,7 @@ class UnraidTemplateTest(unittest.TestCase):
         self.assertEqual(self.root.get("version"), "2")
         self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2")
         self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.2")
-        self.assertIn("once the image package is public", self.text)
         self.assertNotIn("&hyphen;", self.text)
-        self.assertIn("docker build -t captionarr .", self.root.findtext("Requires"))
 
     def test_its_three_paths_are_the_three_compose_mounts_with_their_modes(self):
         mounts = {}
@@ -65,10 +63,10 @@ class UnraidTemplateTest(unittest.TestCase):
     def test_it_keeps_the_same_command_and_the_healthcheck_as_compose(self):
         wanted = ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model"]
         model = "/models/${CAPTIONARR_MODEL:-large-v3-turbo}"
-        self.assertIn(f"    command: {json.dumps([*wanted, model, '--offer', '/media'])}\n", self.main)
+        self.assertIn(f"    command: {json.dumps([*wanted, model])}\n", self.main)
         post = f"printf '%s\\n' {self.root.findtext('PostArgs')}"  # as the shell of the host takes it apart
         args = subprocess.run(["sh", "-c", post], capture_output=True, check=True, text=True).stdout.splitlines()
-        self.assertEqual(args, ["sh", "-c", f"exec {' '.join(wanted)} /models/$CAPTIONARR_MODEL --offer /media"])
+        self.assertEqual(args, ["sh", "-c", f"exec {' '.join(wanted)} /models/$CAPTIONARR_MODEL"])
         extra = self.root.findtext("ExtraParams")
         self.assertIn("--restart=unless-stopped", extra)
         self.assertIn("--init", extra)
