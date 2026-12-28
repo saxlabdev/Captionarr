@@ -254,7 +254,7 @@ class Correcting(Case):
     def test_an_allowed_lookup_corrects_a_name(self):
         self.allow()
         code, said, _ = self.run_tool()
-        self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with"))
+        self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with, 2 have no public number"))
         ends = [line.endswith(", 1 names given, 1 words corrected") for line in said]
         self.assertEqual((sum(ends), sum("names given" in line for line in said)), (1, 1))
         self.assertEqual((self.given, self.named.heard, self.listener.heard), ([["Orrin"]], 1, 5))
@@ -312,11 +312,22 @@ class Correcting(Case):
             made_now = [f.show for f in library.files(store) if "Another" in f.path]
         self.assertEqual([r["show"] for r in rows], made_now)
 
+    def test_every_reason_of_the_lookup_has_words(self):
+        for answer, words in tool.NAMELESS.items():
+            said, states = [], [lookup.State(1, answer), lookup.State(2, "found"), lookup.State(3, "unknown")]
+            with (
+                mock.patch.object(lookup, "look_up", return_value=[]),
+                mock.patch.object(lookup, "states", return_value=states),
+                mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
+            ):
+                tool._look_up(None, None, {1, 2}, said.append)
+            self.assertEqual(said, [f"1 of 2 shows have names to correct with, 1 {words}"])
+
     def test_a_service_that_does_not_answer_stops_no_subtitle(self):
         self.allow()
         self.away = True
         code, said, _ = self.run_tool()
-        self.assertEqual((code, said[1]), (0, "0 of 3 shows have names to correct with"))
+        self.assertEqual((code, said[1]), (0, f"0 of 3 shows have names to correct with, 1 {tool.NAMELESS['open']}, 2 have no public number"))
         self.assertIn("does not answer now", said[2])
         self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0]))
 

@@ -64,6 +64,13 @@ SHOWN = (
 )
 
 
+NAMELESS = {  # why a show has no names, by the answer of the lookup
+    "open": "were not answered yet",
+    "no_number": "have no public number",
+    "unknown": "are not known there",
+    "two_answers": "have more than one entry there",
+    "none": "have no names there",
+}
 OTHERS = 3  # other episodes of a show whose translations tell which of its names are ordinary words too
 
 
@@ -120,8 +127,10 @@ def _lines(path: str) -> list[str]:
 
 def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
     failed = [service for _, service, answer in lookup.look_up(store, allowed, only=shows) if answer == "failed"]
-    named = sum(bool(lookup.names(store, show)) for show in shows)
-    say(f"{named} of {len(shows)} shows have names to correct with")
+    named = {show for show in shows if lookup.names(store, show)}
+    why = collections.Counter(s.answer for s in lookup.states(store) if s.show in shows - named)
+    line = f"{len(named)} of {len(shows)} shows have names to correct with"
+    say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
     if failed:
         say("A service for names does not answer now, so names can be missing in this run")
 
