@@ -488,13 +488,14 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | `/api/v1/events` | Every change of a job once, as server-sent events |
 | `/api/v1/themes` | The themes, their creators and licences |
 | `/api/v1/work` | What a person said about the library as a whole, how far it is, and whether `run_library.py` runs. `POST` keeps a new answer |
+| `/api/v1/videos` | How many videos stand alike, by [state and reason](#which-videos-of-a-library). `/{state}/{reason}` lists them |
 | `/api/v1/folders` | The library folders, and those that can become one. `POST` adds one by its number |
 | `/api/v1/access` | `setup`, `sign_in` or `in`, and the key for changes. `POST` to `/setup` or `/session` lets a person in, `DELETE` of `/session` or `/sessions` signs out |
 | `/api/v1/openapi.json` | The description of all of these |
 
 - **From a list to the changes.** Every list names its `last_event`. A page asks for `events?after=` that number and misses nothing in between. After a lost connection the browser sends the last number it saw. A change carries the job as it is now, so a page that replaces the job by its number never shows one twice.
 - **`reset`** is sent when that number is newer than the store, as after a restored backup, or more than 1,000 behind. The page then reads the lists again.
-- **What never goes out:** a path, apart from that of a video with an unclear name, below its library folder, and those of the library folders and the ones on offer, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
+- **What never goes out:** a path, apart from that of a video without a show, such as one with an unclear name or an extra, below its library folder, and those of the library folders and the ones on offer, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
 - **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
@@ -502,6 +503,10 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 ### Naming the library folders (C45)
 
 The web process sees no videos ([decision 0014](decisions/0014-administrator-access.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is no longer on the list, or that overlaps with a library folder by then, is refused with `changed`. The list can be older than the disk, so a folder that was deleted since is taken at first and dropped by the worker at its next turn. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
+
+### Why a video has a subtitle or none (C45)
+
+The page Library shows the states and reasons of `library.files` in plain words, with the number of videos of each, and lists the videos of one when it is opened. [`captionarr/reasons.py`](../captionarr/reasons.py) only reads. `done` stands for a `ready` video whose subtitle was made, counted as on the dashboard, and does not say that the file is still there. A subtitle that failed is still `ready` here and is explained under Review. Nothing is asked for while the panel is closed.
 
 ### The work on the dashboard (C44)
 

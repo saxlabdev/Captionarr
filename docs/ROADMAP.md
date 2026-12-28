@@ -10,7 +10,7 @@
 | --- | --- |
 | M0, M1, M2 | Closed |
 | M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names. Built and off: signs and lyrics at the top. AI repair (C38) is not begun |
-| M4 | Install, login, reading pages, library and hearing on another computer are built. The container makes one sample and then goes on by itself, once a person said so on the dashboard (C44). The library folders are named on a page. Missing: most of C45 and C46 |
+| M4 | Install, login, reading pages, library and hearing on another computer are built. The container makes one sample and then goes on by itself, once a person said so on the dashboard (C44). The library folders are named on a page, which also says why a video has a subtitle or none. Missing: most of C45 and C46 |
 | M5, M6, M7 | Not begun |
 
 **Order from here.** The foundation is ahead of what a viewer sees, so words and names come first:

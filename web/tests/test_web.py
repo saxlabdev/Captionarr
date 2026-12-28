@@ -23,12 +23,13 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, answers, demo, folders, jobs, presence, record, sharing, themes, views, web, work
+from captionarr import access, answers, demo, folders, jobs, presence, reasons, record, sharing, themes, views, web, work
 from captionarr.store import Store
 
 GOOD = "a made-up password"
 PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
-         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/openapi.json")  # fmt: skip
+         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos",
+         "/api/v1/videos/asks/which_episode", "/api/v1/openapi.json")  # fmt: skip
 
 
 class Served(unittest.TestCase):
@@ -480,6 +481,17 @@ class Answers(Served):
         self.assertEqual([(line["about"], line["result"]) for line in lines],
                          [("library: stop", "done"), ("library: all", "refused"), ("library: sample", "done")])  # fmt: skip
 
+    def test_the_videos_of_a_reason_come_as_many_as_asked_for(self):
+        found = self.json("/api/v1/videos")
+        self.assertEqual(sum(g["videos"] for g in found["groups"]), found["videos"])
+        one = max(found["groups"], key=lambda g: g["videos"])
+        path = f"/api/v1/videos/{one['state']}/{one['reason']}"
+        self.assertEqual(len(self.json(path)["rows"]), one["videos"])
+        short = self.json(path + "?limit=1")
+        self.assertEqual((short["videos"], len(short["rows"])), (one["videos"], 1))
+        for limit in (0, -1, 10**9, "all"):
+            self.assertEqual(self.get(f"{path}?limit={limit}").status, 422)
+
     def test_a_folder_is_named_by_its_number_and_never_by_a_path(self):
         first = self.json("/api/v1/folders")
         self.assertEqual(([f["kind"] for f in first["named"]], first["more"]), (["mixed"], False))
@@ -621,7 +633,7 @@ class Pages(Served):
         kinds = (views.Job, views.Jobs, views.Item, views.Library, views.Place, views.Review, views.Change,
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
                  answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice,
-                 folders.Named, folders.Offered, folders.Folders,
+                 reasons.Reason, reasons.Reasons, reasons.Seen, reasons.Listed, folders.Named, folders.Offered, folders.Folders,
                  web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 

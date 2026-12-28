@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Item } from '../lib/api';
 	import Folders from './Folders.svelte';
+	import Reasons from './Reasons.svelte';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
 	import { episode, show, standing } from '../lib/words';
@@ -33,6 +34,7 @@
 
 <h1 tabindex="-1">Library</h1>
 <Folders />
+<Reasons />
 <form role="search" onsubmit={(e) => e.preventDefault()}>
 	<label>
 		<span>Find a show</span>
