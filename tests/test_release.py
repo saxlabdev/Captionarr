@@ -121,6 +121,11 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("build provenance attestations", install)
         self.assertNotIn("do not carry build provenance attestations", install)
         self.assertIn("v0.1.0-pre.2", install)
+        self.assertIn("org.opencontainers.image.revision", install)
+        self.assertIn(
+            "gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 --repo saxlabdev/Captionarr",
+            install,
+        )
 
     def test_it_attests_the_pushed_image_digests(self):
         _, push = self.text.split("\n  push:\n", 1)
@@ -132,6 +137,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("subject-name: ${{ steps.push.outputs.web_name }}", push)
         self.assertIn("subject-digest: ${{ steps.push.outputs.web_digest }}", push)
         self.assertEqual(push.count("push-to-registry: true"), 2)
+        self.assertIn("awk -v prefix=\"$normal_name@\"", push)
+        self.assertIn("awk -v prefix=\"$web_name@\"", push)
         self.assertIn('echo "normal_digest=$normal_digest" >> "$GITHUB_OUTPUT"', push)
         self.assertIn('echo "web_digest=$web_digest" >> "$GITHUB_OUTPUT"', push)
         self.assertLess(push.index('docker push "$normal"'), push.index(action))
