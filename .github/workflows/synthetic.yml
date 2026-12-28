@@ -29,7 +29,7 @@ jobs:
             # The nearest server sometimes sends 70 kB a second, so it would take a quarter of an hour. Then the next is asked.
             cat /etc/apt/apt-mirrors.txt
             if ! get 1; then
-              sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+              sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
               get 480
             fi
             sudo apt-get install --no-install-recommends -y ffmpeg
