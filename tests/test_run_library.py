@@ -220,6 +220,21 @@ class Running(Case):
                          ["service_away", "working", "nothing"])  # fmt: skip
         self.assertEqual(len(self.subtitles()), 3)
 
+    def test_a_key_or_a_clock_that_is_wrong_is_told_from_a_service_that_is_away(self):
+        self.give("all")
+        told = ((remote.NoKey("made up"), "key"), (remote.Away("refused"), "key"), (remote.Away("clock"), "clock"),
+                (remote.Away("busy"), "service_away"), (remote.Broken("made up"), "trouble"), (tool.Refused("permission"), "not_allowed"))  # fmt: skip
+        for error, word in told:
+            with self.subTest(word=word, error=type(error)), mock.patch.object(self.worker, "turn", side_effect=error), self.assertRaises(Enough):
+                self.worker.run(mock.Mock(side_effect=Enough))
+            self.assertEqual(self.words[-1], word)
+        real, self.listener.hear = self.listener.hear, mock.Mock(side_effect=remote.NoKey("made up"))  # it goes in the middle of the work
+        self.turns()
+        self.assertEqual((self.words[-1], self.worker.left), ("key", set()))
+        self.listener.hear = real
+        self.turns()
+        self.assertEqual(len(self.subtitles()), 3)
+
     def broken(self, minutes):
         """Runs with a model that breaks down for so long, and a while after that."""
         waits, real = [], self.listener.hear

@@ -59,6 +59,12 @@ class Broken(StoreError):
     """The service answered that it cannot do this, so asking again is of no use before somebody looks."""
 
 
+class NoKey(Broken):
+    """The setting for the key names no file with one, so the service cannot be asked."""
+
+    reason = "refused"  # for a person it is the same as a wrong one
+
+
 def share(address: str) -> Share:
     return Share(
         "Your own speech service", "speech", address,
@@ -106,7 +112,7 @@ def chosen(state, here: Callable[..., Recognizer], environ: Mapping[str, str] = 
         key = pathlib.Path(environ.get(KEY, "")).read_text("utf-8")
         signing.checked(key)
     except (OSError, ValueError):
-        raise Broken(f"{KEY} does not name a file with the key of the speech service") from None
+        raise NoKey(f"{KEY} does not name a file with the key of the speech service") from None
 
     @contextlib.contextmanager
     def sending():

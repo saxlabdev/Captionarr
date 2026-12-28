@@ -60,6 +60,9 @@ test('it says when nothing runs, and when something holds it up', async ({ page 
 	await page.unroute('**/api/v1/work');
 	await pretend(page, { worker: 'closed', answer: 'all' });
 	await expect(panel(page)).toContainText('cannot be written to', { timeout: 15_000 }); // it asks again by itself
+	await page.unroute('**/api/v1/work');
+	await pretend(page, { worker: 'a word of a newer version', answer: 'all' });
+	await expect(panel(page)).toContainText('It waits: the log of the Captionarr container says why', { timeout: 15_000 });
 });
 
 test('before a sample it says what is missing, and after one how long the rest takes', async ({ page }) => {
@@ -67,6 +70,9 @@ test('before a sample it says what is missing, and after one how long the rest t
 	await open(page, '/');
 	await expect(panel(page)).toContainText('Not ready yet: the speech service has to be allowed first');
 	await expect(panel(page)).not.toContainText('All that is left');
+	await page.unroute('**/api/v1/work');
+	await pretend(page, { worker: 'key' });
+	await expect(panel(page)).toContainText('Not ready yet: the key file for the speech service is missing', { timeout: 15_000 });
 	await page.unroute('**/api/v1/work');
 	await pretend(page, { hours: 61.4, unread: 900 });
 	await expect(panel(page)).toContainText('All that is left takes up to about 3 days here.', { timeout: 15_000 });

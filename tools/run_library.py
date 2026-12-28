@@ -41,6 +41,7 @@ BLINK = 5.0  # seconds between two looks for a new answer
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
 WAITS = ((Refused, "not_allowed"), (remote.Away, "service_away"), ((Missing, Changed), "model"))
+HELD = {None: "closed", "permission": "not_allowed", "another_worker": "another_run", "refused": "key", "clock": "clock"}
 BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics card, or one of its libraries is missing
 
 
@@ -174,7 +175,7 @@ class Worker:
         self.told = None
         if result is None or result in FOR_ALL:
             self.maker = None  # the speech service may have another model when it is back
-            self.shows({None: "closed", "permission": "not_allowed", "another_worker": "another_run"}.get(result, "service_away"))
+            self.shows(HELD.get(result, "service_away"))
             return False
         if result != "done":
             self._fail(key)
@@ -191,7 +192,8 @@ class Worker:
             try:
                 more = self.turn()
             except STOPS as error:
-                self.tell("Waiting: " + why(error), next((w for kind, w in WAITS if isinstance(error, kind)), "trouble"))
+                word = next((w for kind, w in WAITS if isinstance(error, kind)), "trouble")
+                self.tell("Waiting: " + why(error), HELD.get(getattr(error, "reason", ""), word))
                 more = self.maker = None  # and starts again with a model as it is then
             waited = 0.0
             while not more and waited < PAUSE:

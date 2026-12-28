@@ -126,15 +126,19 @@ const HOLDS: Record<string, string> = {
 	closed: 'the folder for the subtitles cannot be written to.',
 	not_allowed: 'the speech service has to be allowed first, on the page Access.',
 	service_away: 'the speech service does not answer or is busy.',
+	key: 'the key file for the speech service is missing or has another key. Copy speech.key from that computer into the config folder.',
+	clock: 'the clock of this computer and the one of the speech service differ.',
 	model: 'the speech model is missing or does not run here.',
 	another_run: 'another run is at work, or was stopped less than 15 minutes ago.',
 	trouble: 'the log of the Captionarr container says why.'
 };
+const QUIET = ['idle', 'working', 'nothing'];
 /** Why nothing goes on although it was asked for, or could not if it were. */
 export function holds(work: Work, going: boolean): string {
 	if (work.worker === null) return `The program that makes subtitles does not run. ${going ? 'It goes on' : 'Your answer counts'} once the Captionarr container runs, or run_library.py without one.`;
-	const why = HOLDS[work.worker];
-	return why ? `${going ? 'It waits' : 'Not ready yet'}: ${why}` : '';
+	if (QUIET.includes(work.worker)) return '';
+	const why = HOLDS[work.worker] ?? HOLDS.trouble; // a newer version may have more words
+	return `${going ? 'It waits' : 'Not ready yet'}: ${why}`;
 }
 
 /** Roughly how long all that is left takes. Longer times are said less exactly. */
