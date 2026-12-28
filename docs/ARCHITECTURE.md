@@ -501,7 +501,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 
 ### Naming the library folders (C45)
 
-The web process sees no videos ([decision 0014](decisions/0014-administrator-access.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is gone, or that overlaps with a library folder by then, is refused with `changed`. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
+The web process sees no videos ([decision 0014](decisions/0014-administrator-access.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is no longer on the list, or that overlaps with a library folder by then, is refused with `changed`. The list can be older than the disk, so a folder that was deleted since is taken at first and dropped by the worker at its next turn. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
 
 ### The work on the dashboard (C44)
 
