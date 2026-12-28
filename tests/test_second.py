@@ -5,8 +5,8 @@ import unittest
 
 from captionarr import render
 from captionarr.recognition import Word
-from captionarr.repair import Answer, Candidate, Question, Unavailable, readings, settle
-from captionarr.second import Names, doubts
+from captionarr.repair import Answer, Candidate, Line, Question, Unavailable, readings, settle
+from captionarr.second import OTHER, REASON, Names, Translated, doubts
 from tests.test_names import said
 from tests.test_recognition import Fresh
 
@@ -112,6 +112,65 @@ class Chosen(Fresh):
             with self.subTest(options=len(options)), self.assertRaises(Unavailable):
                 Names().choose(Question("", "orange", "", "", options, ()))
         self.assertIsInstance(Names().choose(Question("", "orange", "", "", (hearing,), ())), Answer)
+
+
+class ByTranslation(Fresh):
+    def read(self, first, second, *lines, sent=SENT):
+        transcript = self.heard(words=said(first))
+        found = doubts(said(first), said(second), sent, others=True)
+        self.decisions = settle(self.store, transcript, found, Translated(sent), translation=[Line(0, 99, x) for x in lines])
+        got = readings(self.store, transcript, self.decisions)
+        self.results = [self.store._one("SELECT result FROM decision WHERE id = ?", n)["result"] for n in self.decisions]
+        return " ".join(s.text.strip() for s in render.shown(said(first), readings=got))
+
+    def test_places_without_a_name_are_doubts_only_when_asked_for(self):
+        first, second = said("Go orange now, bold night"), said("Go Orrin now, old knight")
+        self.assertEqual([d.reason for d in doubts(first, second, SENT)], [REASON])
+        self.assertEqual([d.reason for d in doubts(first, second, SENT, others=True)], [REASON, OTHER])
+        for a, b in (("Go now", "Go on now"), ("Go on now", "Go now"), ("Go - now", "Go on now"), ("Go on now", "Go - now")):
+            with self.subTest(a, b=b):
+                self.assertEqual(doubts(said(a), said(b), SENT, others=True), ())
+
+    def test_the_hearing_that_shares_more_with_the_lines_wins(self):
+        line = "An old knight came."
+        self.assertEqual(self.read("The bold night came.", "The old knight came.", line), "The old knight came.")
+        self.assertEqual(self.read("The old knight came.", "The bold night came.", line), "The old knight came.")
+        self.assertEqual(self.results, ["kept"])
+        # Each word counts once, however often it is said
+        self.assertEqual(self.read("silver castle", "dragon", "Dragon, dragon! A silver castle!"), "silver castle")
+        # A simple ending is no difference, and common words say nothing
+        self.assertEqual(self.read("sheep", "ships", "The ship!"), "ships")
+        self.assertEqual(self.read("sheep", "what", "What is that?"), "sheep")
+
+    def test_where_the_lines_say_nothing_only_clearly_other_words_are_taken(self):
+        for lines in ((), ("Nothing shared",)):
+            with self.subTest(lines=lines):
+                self.assertEqual(self.read("we go home", "green elephants", *lines), "green elephants")
+                self.assertEqual(self.read("maybe later on", "may be later on", *lines), "maybe later on")
+                self.assertEqual(self.read("sheep", "elephants", *lines), "sheep")
+
+    def test_a_sent_name_that_the_lines_do_not_have_is_no_evidence(self):
+        self.assertEqual(self.read("thank you all", "Orrin Orrin", "Something else"), "thank you all")
+        self.assertEqual(self.results, ["unavailable"])  # stays open for a person
+        self.assertEqual(self.read("or in here", "Orrin here", "Orrin!"), "Orrin here")
+        # Without any line there is nothing to compare it with
+        self.assertEqual(self.read("thank you all", "Orrin Orrin"), "Orrin Orrin")
+
+    def test_a_name_that_is_also_a_common_word_is_seen_by_its_capital(self):
+        sent = ("Will", "Orrin")
+        self.assertEqual(self.read("thank you all", "Will Marrow", "Something else", sent=sent), "thank you all")
+        self.assertEqual(self.read("thank you all", "Will Marrow", "Will Marrow!", sent=sent), "Will Marrow")
+        self.assertEqual(self.read("thank you all", "it will rain", "Something else", sent=sent), "it will rain")
+
+    def test_one_word_for_one_at_a_name_is_taken_whatever_the_lines_say(self):
+        self.assertEqual(self.read("Go orange now", "Go Orrin now", "An orange!"), "Go Orrin now")
+
+    def test_the_names_are_part_of_what_decides(self):
+        self.assertEqual(Translated(SENT).name, Translated(reversed(SENT)).name)
+        self.assertNotEqual(Translated(SENT).name, Translated(SENT[:1]).name)
+        self.assertNotIn("Orrin", Translated(SENT).name)
+        with self.assertRaises(Unavailable):
+            Translated(SENT).choose(Question("", "orange", "", OTHER, (Candidate("apple", "glossary"),), ()))
 
 
 if __name__ == "__main__":

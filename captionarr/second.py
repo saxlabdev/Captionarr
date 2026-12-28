@@ -1,12 +1,16 @@
-"""Where a second hearing, which was given names, has other words at one of them. Each such place is a doubt for ``repair``.
+"""Where a second hearing, which was given names, has other words. Each such place is a doubt for ``repair``.
 
 The first hearing is the subtitle. The second one also writes names that nobody says, so nothing is taken from it but
-what stands at a sent name *in place of* words that the first one heard. Nothing is added where the first heard nothing.
+what stands *in place of* words that the first one heard: one word for one word at a sent name, and anything else only
+if the translation speaks for it. Nothing is added where the first heard nothing.
 """
 
 from __future__ import annotations
 
 import difflib
+import hashlib
+import json
+import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 
@@ -15,8 +19,19 @@ from .recognition import Word
 from .repair import Answer, Candidate, Doubt, Question, Unavailable
 
 REASON = "a second hearing that was given names has a name here"
+OTHER = "a second hearing has other words here"
 REPLACED = 4  # words of the first hearing at most
 LONGER = 1  # words more than it replaces at most
+HEARD = 2  # words at least, to take the second hearing where the translation says nothing
+ALIKE = 0.90  # and the two have to be less alike than this
+# Words that two sentences share by chance.
+COMMON = frozenset(
+    """a an the and or but so if of to in on at for from with by as is are was were be been am do does did have has had
+    will would can could should may might must not no yes i you he she it we they me him her us them my your his its our
+    their this that these those what who when where why how there here just then than too very up out all one get got go
+    going know like well right let come came now oh hey okay about into over back been really gonna wanna it's i'm you're
+    don't that's""".split()
+)
 
 
 def _key(text: str) -> str:
@@ -30,8 +45,11 @@ def _pieces(texts: Iterable[str]) -> set[str]:
     return {_key(piece) for text in texts for piece in (text, *text.split("-"))}
 
 
-def doubts(first: Sequence[Word], second: Sequence[Word], names: Iterable[str]) -> tuple[Doubt, ...]:
-    """The doubts about the words of the ``first`` hearing. ``names`` are those that the second one was given.
+def doubts(
+    first: Sequence[Word], second: Sequence[Word], names: Iterable[str], *, others: bool = False
+) -> tuple[Doubt, ...]:
+    """The doubts about the words of the ``first`` hearing. ``names`` are those that the second one was given. With
+    ``others``, places without a name are doubts too, for :class:`Translated`.
 
     This is the rule of docs/benchmarks/2026-12-25-name-corrections.md. The words come without the marks around them,
     because ``repair`` keeps the marks of the first hearing."""
@@ -44,12 +62,14 @@ def doubts(first: Sequence[Word], second: Sequence[Word], names: Iterable[str]) 
         if kind != "replace" or heard > REPLACED or other > heard + LONGER:
             continue
         # A name that the first one has too is right already. "O-Orrin" is a stammer and stays.
-        if parts.isdisjoint(_pieces(t.text for t in b[j:j_end]) - _pieces(t.text for t in a[i:i_end])):
+        named = not parts.isdisjoint(_pieces(t.text for t in b[j:j_end]) - _pieces(t.text for t in a[i:i_end]))
+        if not (named or others):
             continue
         if not any(_bare(t.text) for t in a[i:i_end]):  # only a mark, so a word would be added
             continue
         text = _bare(" ".join(t.text for t in b[j:j_end]))
-        out.append(Doubt(a[i].first, a[i_end - 1].last, REASON, (Candidate(text, "hearing"),)))
+        if text:
+            out.append(Doubt(a[i].first, a[i_end - 1].last, REASON if named else OTHER, (Candidate(text, "hearing"),)))
     return tuple(out)
 
 
@@ -68,3 +88,63 @@ class Names:
         if len(question.heard.split()) != 1 or len(options[0].text.split()) != 1:  # pieces of a word are one already
             raise Unavailable
         return Answer(0, "a sent name stands here in place of one word")
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[A-Za-z0-9']+", text.replace("’", "'"))
+
+
+def _stem(word: str) -> str:
+    """Without a simple ending, so that "ships" and "ship" are the same."""
+    word = word.lower()
+    return re.sub(r"('s|ing|ed|es|s)$", "", word) if len(word) > 4 else word
+
+
+def _telling(texts: Iterable[str]) -> set[str]:
+    """The different words that say something about the meaning."""
+    return {_stem(w) for text in texts for w in _words(text) if w.lower() not in COMMON}
+
+
+def _unlike(heard: str, other: str) -> bool:
+    a, b = ("".join(c for c in text.casefold() if c.isalnum()) for text in (heard, other))
+    return len(heard.split()) >= HEARD and difflib.SequenceMatcher(None, a, b).ratio() < ALIKE
+
+
+class Translated(Names):
+    """A ``repair.Chooser`` without a model that also decides by the translated lines of the moment.
+
+    One word for one word at a name is taken as before. Elsewhere the hearing that shares more telling words with the
+    lines wins. If neither does, two or more heard words give way to clearly other ones. ``names`` are those that the
+    second hearing was given: one that the lines do not have is no evidence, because it was told to that hearing.
+
+    This is rule R of docs/benchmarks/2026-12-28-translation-rule.md."""
+
+    def __init__(self, names: Iterable[str]):
+        parts = sorted({w for name in names for w in _words(name) if w.lower() not in SMALL})
+        self.told = {_stem(w) for w in parts}
+        self.name = "translated lines 1 " + hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
+
+    def choose(self, question: Question) -> Answer:
+        named = question.reason == REASON
+        if named:
+            try:
+                return super().choose(question)
+            except Unavailable:
+                pass
+        if len(question.candidates) != 1 or question.candidates[0].source != "hearing":
+            raise Unavailable
+        other, lines = question.candidates[0].text, question.translation
+        a, b, meant = _telling([question.heard]), _telling([other]), _telling(lines)
+        for_other, for_heard = len((b - a) & meant), len((a - b) & meant)
+        take = for_other > for_heard if for_other != for_heard else _unlike(question.heard, other)
+        if take and not (lines and self._only_told(question.heard, other, lines)):
+            return Answer(0, "the translation speaks for it" if for_other else "clearly other words were heard again")
+        if named:  # it stays open for a person, as without a translation
+            raise Unavailable
+        return Answer(None, "nothing speaks for the second hearing")
+
+    def _only_told(self, heard: str, other: str, lines: Iterable[str]) -> bool:
+        """Whether it brings a sent name that the lines do not have. A common word is one if it has a capital."""
+        new = {_stem(w) for w in _words(other) if w.lower() not in COMMON or w[0].isupper()}
+        known = {_stem(w) for text in (heard, *lines) for w in _words(text)}
+        return bool(new & self.told - known)

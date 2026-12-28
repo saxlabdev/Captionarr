@@ -89,7 +89,7 @@ class Episode:
         self.anyway, self.worker = anyway, worker
         self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
         self.trace, self.signs_too, self.top = trace, signs_too, None
-        self.terms, self.hearing, self.others = terms, hearing, others
+        self.terms, self.hearing, self.others, self.lines = terms, hearing, others, ()
         self.seen = observe(self.video)
         self.layout = layout or (render.Layout(fps=self.seen.fps) if self.seen.fps else render.Layout())
         found = store.record(self.video, self.seen)
@@ -131,6 +131,10 @@ class Episode:
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
         self.named = self.hearing([n.text for n in found.names]) if found.names else None
+        # One translation, the one that says the most. Two would only be two wordings of the same line.
+        best = max(read, key=lambda one: len(one.others), default=None)
+        said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best else ()
+        self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
         self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
                    sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
@@ -187,18 +191,22 @@ class Episode:
 
     def correct(self, position, transcript):
         """The decisions on doubtful words, of a second hearing with names and of a glossary."""
-        words, heard = recognition.words_of(self.store, transcript), ()
+        words, heard, chooser = recognition.words_of(self.store, transcript), (), second.Names()
         if self.named is not None:
             again = self.hear(position, named=True)
             asked = recognition.request_of(self.store, again)
             sent = asked.prompt.split(", ") if asked.settings.get("prompt_as") == "hotwords" else []
-            heard = second.doubts(words, recognition.words_of(self.store, again), sent)
-        decisions = repair.settle(self.store, transcript, heard, second.Names())
+            heard = second.doubts(words, recognition.words_of(self.store, again), sent, others=bool(self.lines))
+            if self.lines:
+                chooser = second.Translated(sent)
+        decisions = repair.settle(self.store, transcript, heard, chooser, translation=self.lines)
         if self.terms:
             found = names.select(self.terms, words)
             # Where both doubt a word, the one that listened again goes first. A known mishearing says only that a word
             # can be wrong, not that it is wrong here, so nobody chooses and it stays open for a person.
-            known = [d for d in found.doubts if all(d.last < h.first or h.last < d.first for h in heard)]
+            taken = repair.readings(self.store, transcript, decisions)
+            asked = [*(d for d in heard if d.reason == second.REASON), *taken]
+            known = [d for d in found.doubts if all(d.last < h.first or h.last < d.first for h in asked)]
             decisions += repair.settle(self.store, transcript, known, None)
             self.trace("glossary", heard=sum(bool(f.heard) for f in found.found), doubts=len(found.doubts),
                        listed=len(known), unknown=len(found.unknown))  # fmt: skip

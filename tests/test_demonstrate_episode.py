@@ -326,8 +326,10 @@ class Demonstration(unittest.TestCase):
         self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
         self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
                                              "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
-        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 1}])
-        self.assertEqual(self.subtitle.read_text("utf-8").count("Orrin"), 1)
+        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 2}])
+        text = self.subtitle.read_text("utf-8")
+        # The line at that moment has the name, so a word more is taken there. Elsewhere the lines do not have it.
+        self.assertEqual([text.count(w) for w in ("Orrin", "Orrin never", "indeed")], [2, 1, 0])
         # Nothing that may be sent, or no translation: no second hearing, and the usual subtitle
         weak = terms(("Orrin", "translation_evidence"), ("Vess", "suggestion"))
         for name, found in (("names", weak), ("names", terms(("Quillon", "wiki_metadata"))), ("plain", terms(*given))):
@@ -366,7 +368,7 @@ class Demonstration(unittest.TestCase):
         self.folder = self.root / "both"
         self.assertEqual(self.go("names", terms=terms(), hearing=lambda chosen: Named()), "done")
         self.assertEqual(self.of("glossary"), [{"heard": 1, "doubts": 3, "listed": 2, "unknown": 0}])
-        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 1}])
+        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 2}])
         self.assertEqual(rows()[0], (3, 3, "replaced"))
         # A name that only a suggestion or a translation has is no reason to doubt a word
         for source in ("suggestion", "translation_evidence"):
