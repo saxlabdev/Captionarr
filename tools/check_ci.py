@@ -10,7 +10,9 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -297,6 +299,41 @@ def stray_test_classes():
     return stray
 
 
+def run_module(name, report):
+    """The tests of one file, in this process. What came out goes into the report."""
+    sys.path.insert(0, str(ROOT))
+    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestLoader().loadTestsFromName(name))
+    report.write_text(
+        json.dumps(
+            {
+                "run": result.testsRun,
+                "skipped": len(result.skipped),
+                "expected": [[test.id(), reason] for test, reason in result.expectedFailures],
+                "ok": result.wasSuccessful(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def run_apart(name, folder):
+    """One test file in a process of its own: its output, and its report or None."""
+    report = Path(folder) / f"{name}.json"
+    done = subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).resolve()), "--module", name, "--report", str(report)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    try:
+        found = json.loads(report.read_text(encoding="utf-8")) if done.returncode == 0 else None
+    except (OSError, ValueError):
+        found = None
+    return done.stdout, found
+
+
 def run_tests(base=None):
     missing = missing_suite()
     if not TESTS.is_dir():
@@ -332,25 +369,45 @@ def run_tests(base=None):
     if not discovered:
         print("no tests discovered", file=sys.stderr)
         return False
-    empty = [
-        p.relative_to(ROOT)
-        for p in TESTS.rglob("test*.py")
-        if ".".join(p.relative_to(ROOT).with_suffix("").parts) not in discovered
-    ]
+    # The largest files first, so that no long one is left for the end.
+    files = {
+        ".".join(p.relative_to(ROOT).with_suffix("").parts): p.relative_to(ROOT)
+        for p in sorted(TESTS.rglob("test*.py"), key=lambda p: (-p.stat().st_size, p))
+    }
+    empty = [path for name, path in files.items() if name not in discovered]
     for path in sorted(empty):
         print(f"no tests discovered from {path}", file=sys.stderr)
     stray = stray_test_classes()
     for path in stray:
         print(f"test class in a file unittest never runs: {path}", file=sys.stderr)
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
-    expected = len(result.expectedFailures)
-    print(f"Tests: {result.testsRun} run, {len(result.skipped)} skipped, {expected} expected failures")
-    for test, reason in result.expectedFailures:
-        print(f"expected failure: {test.id()}: {reason}", file=sys.stderr)
+    reports = []
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        ThreadPoolExecutor(max(2, os.cpu_count() or 1)) as pool,
+    ):
+        waiting = {pool.submit(run_apart, name, folder): name for name in files}
+        for one in as_completed(waiting):
+            output, report = one.result()
+            print(output, end="", flush=True)
+            if report is None:
+                print(f"ended without a result: {waiting[one]}", file=sys.stderr)
+            reports.append(report)
+    complete = [r for r in reports if r is not None]
+    found = suite.countTestCases()
+    run = sum(r["run"] for r in complete)
+    skipped = sum(r["skipped"] for r in complete)
+    expected = [one for r in complete for one in r["expected"]]
+    print(f"Tests: {run} run, {skipped} skipped, {len(expected)} expected failures")
+    if run != found:
+        print(f"{found} tests found, {run} run", file=sys.stderr)
+    for test, reason in expected:
+        print(f"expected failure: {test}: {reason}", file=sys.stderr)
     return bool(
-        result.testsRun
-        and result.wasSuccessful()
-        and not result.skipped
+        run
+        and run == found
+        and len(complete) == len(reports)
+        and all(r["ok"] for r in complete)
+        and not skipped
         and not expected
         and not empty
         and not stray
@@ -363,7 +420,12 @@ def main(argv=None):
         "--base",
         help="compare test modules with this revision; a removed module must be named in the PR",
     )
+    parser.add_argument("--module", help=argparse.SUPPRESS)
+    parser.add_argument("--report", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.module:
+        run_module(args.module, args.report)
+        return 0
     print(f"SQLite runtime {sqlite3.sqlite_version}", flush=True)
     base = args.base or os.environ.get("CHECK_CI_BASE") or None
     return 0 if check_links() and check_media() and run_tests(base) else 1

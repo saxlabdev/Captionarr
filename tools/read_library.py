@@ -119,11 +119,15 @@ def slow(recognizer) -> None:
 STOPS = (Refused, StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error)
 
 
-def stopped(error) -> int:
-    """Says why a run cannot go on, without a path."""
+def why(error) -> str:
+    """Why a run cannot go on, without a path."""
     if isinstance(error, Refused):
-        error = "the speech service has to be allowed first, on the page Access of this library"
-    print(f"Stopped: {error.strerror if isinstance(error, OSError) else error}", file=sys.stderr)
+        return "the speech service has to be allowed first, on the page Access of this library"
+    return str(error.strerror if isinstance(error, OSError) else error)
+
+
+def stopped(error) -> int:
+    print(f"Stopped: {why(error)}", file=sys.stderr)
     return 1
 
 

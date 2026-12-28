@@ -252,7 +252,7 @@ with `CAPTIONARR_MODEL=large-v3-turbo` by default; set it to the model you provi
 `./models` read-only, `./config` writable and `./media` read-only (change these with `CAPTIONARR_MODELS`,
 `CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`, unless `CAPTIONARR_NETWORK` says otherwise.
 
-Nothing makes subtitles for a library by itself yet, so the container keeps a
+The container does not start `run_library.py` by itself yet, so it keeps a
 `sleep infinity` command alive for the healthcheck and for `docker compose exec`:
 
 ```sh
@@ -402,6 +402,19 @@ docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 the videos, where a player looks for them. For this the container has to see the videos without `:ro`, so give it that only
 for this command and only if you want it. `remove_subtitles.py /config/state --remove` takes back every one that nobody
 changed.
+
+**Instead of calling these two again and again**, let `run_library.py` go on by itself, in a terminal that stays open. It
+reads and makes subtitles, but only after you said so. Look at one sample first:
+
+```sh
+docker compose exec captionarr python3 -B tools/run_library.py /config/state /config/subtitles \
+    --model /models/large-v3-turbo
+docker compose exec captionarr python3 -B tools/run_library.py /config/state --answer sample   # in a second terminal
+```
+
+`--answer all` then goes on with every video that is ready and with those that you add later, and `--answer stop` ends it
+after the episode that it is at. The answer is kept: after a restart it goes on where it was. `read_library.py` has to have
+named your folders before.
 
 **Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
 [web interface](#the-web-interface), `make_subtitles.py` looks up the names for the shows it works on, hears each episode
