@@ -379,7 +379,7 @@ class Answers(Served):
         status, now = self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "belongs"})
         self.assertEqual((status, now["open"]), (200, found["open"] - 1))
         self.assertEqual(self.json("/api/v1/questions"), now)
-        self.assertEqual(self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "open"}),
+        self.assertEqual(self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "open", "seen": "belongs"}),
                          (200, found))  # fmt: skip
         given = {"number": video["number"], "answer": "is", "title": "Paper Boats", "episode": "S01E09"}
         status, now = self.said("/api/v1/questions/video", "POST", given)
