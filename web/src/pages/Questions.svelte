@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { get, type Episodes, type Show, type Video } from '../lib/api';
+	import { get, type Episodes, type Show, type Sounds, type Video } from '../lib/api';
 	import { door } from '../lib/door.svelte';
 	import { live } from '../lib/live.svelte';
-	import { asks, GIVEN, named, notKept, otherwise, place, stands } from '../lib/words';
+	import { asks, GIVEN, named, notKept, otherwise, place, sound, stands } from '../lib/words';
 
 	const found = $derived(live.questions);
 	const shows = $derived(found?.shows.filter((one) => Object.keys(one.open).length) ?? []);
 	const videos = $derived(found?.videos.filter((one) => !one.answer) ?? []);
 	const settled = $derived(found?.shows.filter((one) => !Object.keys(one.open).length) ?? []);
 	const placed = $derived(found?.videos.filter((one) => one.answer) ?? []);
+
+	const sounds = $derived(found?.sounds.filter((one) => !one.chosen.length) ?? []);
+	const heard = $derived(found?.sounds.filter((one) => one.chosen.length) ?? []);
 
 	let asked = $state(false);
 	let busy = $state(false);
@@ -18,6 +21,7 @@
 	let said: HTMLElement | undefined = $state();
 	let open = $state<Episodes | null>(null); // the show that is answered by episode
 	let form = $state<{ number: number; show: string; title: string; episode: string } | null>(null);
+	let change = $state<number | null>(null); // the choice of sound that is changed
 	const OTHER = 'other';
 
 	onMount(async () => {
@@ -25,7 +29,7 @@
 		asked = true;
 	});
 
-	async function answer(about: 'show' | 'episode' | 'video', body: object, kept: string) {
+	async function answer(about: 'show' | 'episode' | 'video' | 'sound', body: object, kept: string) {
 		if (busy) return;
 		busy = true;
 		no = done = '';
@@ -36,6 +40,7 @@
 		} else {
 			done = kept;
 			if (about === 'video') form = null;
+			if (about === 'sound') change = null;
 		}
 		if (open) await episodes(open.show);
 		busy = false;
@@ -54,6 +59,9 @@
 	const told = (what: string) => (what === 'open' ? 'the answer was taken back.' : `"${GIVEN[what as keyof typeof GIVEN]}" was kept.`);
 	const forShow = (one: Show, what: string) =>
 		answer('show', { show: one.show, answer: what, seen: one.answer }, `${named(one)}: ${told(what)}`);
+
+	const choose = (one: Sounds, position: number) =>
+		answer('sound', { number: one.number, position, seen: one.chosen }, `${named(one)}: sound ${position + 1} was chosen.`);
 
 	function begin(one: Video) {
 		// The folder it lies in is a guess that the person sees and can change.
@@ -88,7 +96,7 @@
 		Answer by episode
 	</button>
 	{#if open?.show === one.show}
-		<ul class="rows episodes">
+		<ul class="rows inner episodes">
 			{#each open.episodes as each, n (n)}
 				<li>
 					<div class="about">
@@ -109,6 +117,22 @@
 			{/each}
 		</ul>
 	{/if}
+{/snippet}
+
+{#snippet streams(one: Sounds)}
+	<ul class="rows inner">
+		{#each one.streams as each (each.position)}
+			<li>
+				<div class="about">
+					<strong>{sound(each)}</strong>
+					{#if each.title}<p class="soft">{each.title}</p>{/if}
+				</div>
+				{#if !one.chosen.includes(each.position)}
+					<button class="quiet" disabled={busy} aria-label="Use sound {each.position + 1}: {named(one)}, {one.example}" onclick={() => choose(one, each.position)}>Use this one</button>
+				{:else}<p class="soft">Chosen</p>{/if}
+			</li>
+		{/each}
+	</ul>
 {/snippet}
 
 <h1 tabindex="-1">Questions</h1>
@@ -194,7 +218,25 @@
 	</section>
 {/if}
 
-{#if settled.length || placed.length}
+{#if sounds.length}
+	<section aria-labelledby="sounds">
+		<h2 id="sounds">Which sound is the English dub?</h2>
+		<ul class="rows panel">
+			{#each sounds as one (one.number)}
+				<li>
+					<div class="about">
+						<strong>{named(one)}</strong>
+						{#each one.reasons as reason (reason)}<p>{asks(reason)}</p>{/each}
+						<p class="soft">Play {one.example} to hear which one it is.{one.videos > 1 ? ` Your choice is for ${videosOf(one.videos)} with the same sounds.` : ''}</p>
+					</div>
+					{@render streams(one)}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+{#if settled.length || placed.length || heard.length}
 	<section aria-labelledby="answered">
 		<h2 id="answered">Answered</h2>
 		<ul class="rows panel">
@@ -206,6 +248,19 @@
 					</div>
 					{@render choices(one, named(one), (what) => forShow(one, what))}
 					{@render byEpisode(one)}
+				</li>
+			{/each}
+			{#each heard as one (one.number)}
+				<li>
+					<div class="about">
+						<strong>{named(one)}</strong>
+						{#each one.streams.filter((each) => one.chosen.includes(each.position)) as each (each.position)}
+							<p class="soft">Sound {sound(each)}{each.title ? `, ${each.title}` : ''}. For {videosOf(one.videos)}, for example {one.example}.</p>
+						{/each}
+						{#if change === one.number}<p class="soft">A subtitle that was made for the sound before stays until you delete it.</p>{/if}
+					</div>
+					<button class="quiet more" aria-expanded={change === one.number} aria-label="Change the sound: {named(one)}, {one.example}" onclick={() => (change = change === one.number ? null : one.number)}>Change</button>
+					{#if change === one.number}{@render streams(one)}{/if}
 				</li>
 			{/each}
 			{#each placed as one (one.number)}
@@ -255,15 +310,15 @@
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 	}
-	.episodes,
+	.inner,
 	form {
 		flex: 1 1 100%;
 		min-width: 0;
 	}
-	.episodes {
+	.inner {
 		border-top: 1px solid var(--line);
 	}
-	.episodes li {
+	.inner li {
 		padding-inline: 0;
 	}
 	form {

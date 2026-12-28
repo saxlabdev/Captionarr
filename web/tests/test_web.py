@@ -391,6 +391,20 @@ class Answers(Served):
         now = self.json(f"/api/v1/questions/{doubt['show']}")["episodes"]
         self.assertEqual([(e["answer"], e["ready"]) for e in now if e["item"] == one["item"]], [("on", True)])
 
+    def test_a_sound_can_be_chosen_and_changed(self):
+        found, _, _ = self.asked()
+        (one,) = found["sounds"]
+        self.assertEqual([s["title"] for s in one["streams"]], ["Studio <b>A</b>", "Studio B"])
+        given = {"number": one["number"], "position": 1, "seen": one["chosen"]}
+        status, now = self.said("/api/v1/questions/sound", "POST", given)
+        self.assertEqual((status, now["open"], now["sounds"][0]["chosen"]), (200, found["open"] - 1, [1]))
+        before = self.dump()
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": 0})[0], 409)
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": "?"})[0], 422)
+        self.assertEqual(self.dump(), before)
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": 0, "seen": [1]})[0], 200)
+        self.assertIn(f"sound of {one['number']}: 1", [line["about"] for line in self.json("/api/v1/record?what=answer")["lines"]])
+
     def test_the_record_says_it_with_numbers_and_no_name(self):
         _, show, video = self.asked()
         self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "off"})
@@ -545,7 +559,7 @@ class Pages(Served):
         }
         kinds = (views.Job, views.Jobs, views.Item, views.Library, views.Place, views.Review, views.Change,
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
-                 answers.Episode, answers.Episodes, sharing.Choice, web.Shares, record.Line, record.Lines)  # fmt: skip
+                 answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, sharing.Choice, web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 
 
@@ -770,7 +784,7 @@ class Program(unittest.TestCase):
                                 cookie = answer.headers["set-cookie"].split(";")[0]
                                 answer.read()
                             connection.request("GET", "/api/v1/library", headers={"Cookie": cookie})
-                            self.assertEqual(len(json.load(connection.getresponse())["items"]), len(demo.EPISODES))
+                            self.assertEqual(len(json.load(connection.getresponse())["items"]), len(demo.EPISODES) + 1)  # and a film that asks
                             break
                         except ConnectionRefusedError:
                             self.assertLess(time.monotonic(), end)

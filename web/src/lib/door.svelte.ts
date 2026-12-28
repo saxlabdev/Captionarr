@@ -67,8 +67,8 @@ class Way {
 	share = (id: string, allow: boolean, then: (now: Shares) => void) =>
 		this.#send('POST', '/api/v1/sharing', then, { id, allow });
 
-	/** What a person says about a show, an episode or a video. */
-	answer = (about: 'show' | 'episode' | 'video', body: object) =>
+	/** What a person says about a show, an episode, a video or its sound. */
+	answer = (about: 'show' | 'episode' | 'video' | 'sound', body: object) =>
 		this.#send<Questions>('POST', `/api/v1/questions/${about}`, (now) => live.take(now), body);
 
 	/** Null if it worked. */

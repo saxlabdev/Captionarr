@@ -19,6 +19,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import hashlib
+import json
 import os
 import stat
 import time
@@ -26,7 +27,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 
 from . import captions, naming, sound
-from .observe import Audio, Unusable, labels, observe, state
+from .observe import Audio, Unusable, observe, state
 from .store import Store, StoreError, _writing
 
 SETTLED = 60.0  # seconds for which a file has to look the same. The clock of a network drive is not asked
@@ -350,11 +351,12 @@ def _note(store: Store, one: _Found, now: float, shows: dict) -> None:
         store.db.execute(sql, (one.path, one.size, one.changed, unclear))
     store.db.execute(
         "INSERT OR REPLACE INTO file (path, root, size, changed, beside, since, unclear, show, season, episode, kind,"
-        " item, state, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " item, state, reason, sounds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             *(one.path, one.root, one.size, one.changed, one.beside, row["since"] if same else now, unclear),
             *(show, season, episode, one.told.kind),
             *((row["item"], row["state"], row["reason"]) if kept else (None, None, None)),
+            row["sounds"] if same else None,
         ),
     )
 
@@ -420,34 +422,30 @@ def _order(one: Episode) -> tuple:
 
 
 def sounds(store: Store, answered: bool = False, now: float | None = None) -> tuple[tuple[Sounds, ...], int]:
-    """The videos that wait for a choice of sound or, with ``answered``, those that have one. And how many of them could
-    not be looked at, because they are away or changed. Titles are not stored, so the start of every file is read."""
+    """The videos that wait for a choice of sound or, with ``answered``, those that have one. And how many of these have
+    to be read first. No video is opened."""
     now = time.time() if now is None else now
+    alike, unread = collections.defaultdict(list), 0
     with store.reading():
         sql = (
             "SELECT f.*, s.id AS seen, s.source, w.title, w.year FROM file f JOIN show w ON w.id = f.show"
-            " JOIN sighting s ON s.path = f.path AND s.until IS NULL WHERE f.item IS NOT NULL"
+            " JOIN sighting s ON s.path = f.path AND s.until IS NULL WHERE f.sounds IS NOT NULL OR"
+            " EXISTS (SELECT 1 FROM source o JOIN cut c ON c.id = o.cut JOIN choice h ON h.item = c.item"
+            " WHERE o.id = s.source)"
         )
-        rows, todo = {os.fsdecode(row["path"]): row for row in store.db.execute(sql)}, []
-        for one in _files(store, now):
+        rows = {os.fsdecode(row["path"]): row for row in store.db.execute(sql)}
+        for one in _files(store, now) if rows else ():
             if one.path not in rows:
                 continue
             row, asks = rows[one.path], one.state == "asks" and one.reason in SOUND
             chosen = tuple(store.chosen(row["source"]))
-            if (chosen and not asks) if answered else asks:
-                todo.append((one, row, chosen, len(store.recordings(row["source"]))))
-    alike, away = collections.defaultdict(list), 0
-    for one, row, chosen, count in todo:
-        try:
-            before = state(one.path)
-            streams = labels(one.path)
-            same = state(one.path) == before and before[2:] == (row["size"], row["changed"])
-        except (OSError, Unusable):
-            same = False
-        if not same or len(streams) != count:
-            away += 1
-            continue
-        alike[row["show"], streams, chosen].append((row, one))
+            if not ((chosen and not asks) if answered else asks):
+                continue
+            if row["sounds"] is None or row["item"] is None:
+                unread += one.reason in ("not_read", "still_copying")
+                continue
+            streams = tuple(Audio("", 0.0, 0.0, (), n, *said) for n, said in enumerate(json.loads(row["sounds"])))
+            alike[row["show"], streams, chosen].append((row, one))
     found = [
         Sounds(
             *(min(row["seen"] for row, _ in videos), videos[0][0]["title"], videos[0][0]["year"]),
@@ -456,7 +454,12 @@ def sounds(store: Store, answered: bool = False, now: float | None = None) -> tu
         )
         for (_, streams, chosen), videos in alike.items()
     ]
-    return tuple(sorted(found, key=lambda s: (s.title.casefold(), s.number))), away
+    return tuple(sorted(found, key=lambda s: (s.title.casefold(), s.number))), unread
+
+
+def said(audio: tuple[Audio, ...]) -> str:
+    """What a file says about its sounds, to be kept with it."""
+    return json.dumps([(a.language, a.channels, a.title, a.default, a.comment, a.descriptive) for a in audio])
 
 
 def choose_sounds(store: Store, answers: list[tuple[Sounds, int]], by: str) -> None:
@@ -714,7 +717,7 @@ def look(
     was_read = again and row["state"] is not None and (before.state, before.reason) == (row["state"], row["reason"])
     if before.reason != "not_read" and not was_read:
         return before
-    item = choice = None
+    item = choice = told = None
     try:
         seen = observe(path)
         if (seen.state[2], seen.state[3]) != (row["size"], row["changed"]):
@@ -731,10 +734,12 @@ def look(
     with _writing(store.db):  # if the file was noted anew in the meantime, this answer is about an old one
         if _last_choice(store, item) != choice:  # and if another sound was chosen, about that of another
             state = reason = None
+        if reason in SOUND or _last_choice(store, item):
+            told = said(seen.audio)
         store.db.execute(
-            "UPDATE file SET item = ?, state = ?, reason = ? WHERE path = ? AND size = ? AND changed = ? AND beside = ?"
-            " AND show = ? AND season IS ? AND episode = ?",
-            (item, state, reason, place, *(row[k] for k in ("size", "changed", "beside", "show", "season", "episode"))),
+            "UPDATE file SET item = ?, state = ?, reason = ?, sounds = ? WHERE path = ? AND size = ? AND changed = ?"
+            " AND beside = ? AND show = ? AND season IS ? AND episode = ?",
+            (item, state, reason, told, place, *(row[k] for k in ("size", "changed", "beside", "show", "season", "episode"))),
         )
     return _file(store, path, now)
 

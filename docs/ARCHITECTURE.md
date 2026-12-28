@@ -134,7 +134,7 @@ python3 -B tools/choose_sound.py /config/state
 python3 -B tools/choose_sound.py /config/state --use 41 2
 ```
 
-- **One answer is for the videos of a show whose files say the same** about every stream: language, channels, title and marks, in the same order. A video that comes later asks again. Titles are not stored, so the start of each file is read. One that is away or changed is counted and gets no answer.
+- **One answer is for the videos of a show whose files say the same** about every stream: language, channels, title and marks, in the same order. A video that comes later asks again. What the file says is kept with the video when it is read, only where a sound is asked for or chosen, so no video is opened for the list. One that was not read since it changed is counted.
 - **The choice wins over every class,** also for a stream with the tag of another language. All answers of a call are kept, or none.
 - **The video is read once more after it,** because its captions are judged by its sound. A reading that was under way does not count.
 - **`--answered`** lists the choices and, with `--use`, changes one. A subtitle that is there stays until it is deleted or the file of the video changes. `remove_subtitles.py` deletes all that are beside their videos, not a single one.
@@ -200,7 +200,7 @@ python3 -B tools/remove_subtitles.py /config/state --remove
 - One performance is one output with every mix of it in the file. Distinct dubs get an output each: `.eng` for the one known first, `.dub-<number>.eng` for the others.
 - Questions, each without outputs: `performance_unknown` with the pairs that need a verdict, `audio_unclear`, `chosen_dub_missing`, `no_english_audio` and `no_audio`. An unclear stream beside a dub is shown and does not stop the dub.
 - A choice made with `Store.choose` wins over every class. If a later file does not carry that dub, or it is not known, that is a question and never another dub.
-- Titles are read with every observation and not stored. They identify nothing.
+- Titles are read with every observation and identify nothing. They are stored only for a video whose sound is asked for or chosen, so that a person can choose without the file.
 
 **Two mixes of one dub.** [`captionarr/sound.py`](../captionarr/sound.py) answers `performance_unknown` where the sound is clear. `settle(store, source, video, seen)` compares the levels in the band of voices over six minutes, in windows of ten seconds, at the shift of up to two seconds that fits best. Music is the same in every language, so the tenth of the windows that agree least decides.
 
@@ -493,13 +493,13 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 
 ### Answers on a page (C45)
 
-The page Questions does what [`answer_questions.py`](../tools/answer_questions.py) and [`name_videos.py`](../tools/name_videos.py) do, through the same functions of `library.py`. [`captionarr/answers.py`](../captionarr/answers.py) says what it may know and change.
+The page Questions does what [`answer_questions.py`](../tools/answer_questions.py) and [`name_videos.py`](../tools/name_videos.py) do, and [`choose_sound.py`](../tools/choose_sound.py), through the same functions of `library.py`. [`captionarr/answers.py`](../captionarr/answers.py) says what it may know and change.
 
 - **An answer names what the person saw.** "Make subtitles" goes out as `belongs` or `on`, whichever the page offered. It also says which answer was there. If the question or that answer has changed since, it is refused with `changed`, and the page reads the list again. So a yes to "is it anime?" is never one for episodes with official captions.
 - **Before it is kept,** a line goes into `record.db` with the number and the answer, and no title. Without that line nothing is changed.
 - `Store.existing` opens the library. It refuses one of another version and never makes, upgrades or copies one.
 - **An answer starts no work.** One for a show or an episode counts at once. A video with an unclear name has to be read first, which `read_library.py` does.
-- **A sound cannot be chosen there,** because that reads the video and the web process has no media. The page names `choose_sound.py`.
+- **A sound is chosen there** as with `choose_sound.py`. The web process has no media, so the page shows what was kept when the video was read, and names a file to play. The record holds the number of the videos and of the sound, and no title.
 - 200 of each kind are listed, those with an open question first. Reading the library tells no open page about new questions; the page asks when it opens.
 
 ## Administrator access (C42)

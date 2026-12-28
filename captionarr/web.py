@@ -146,6 +146,13 @@ class ForVideo:
     episode: str = field(default="", repr=False)
 
 
+@dataclass(frozen=True)
+class ForSound:
+    number: int
+    position: int
+    seen: tuple[int, ...] = ()
+
+
 class Guard:
     """Refuses a request that was not meant for this program or has no session, and adds the headers above.
 
@@ -370,6 +377,11 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         more = {"show": given.show, "title": given.title, "episode": given.episode}
         about = f"video {given.number}: {given.answer}"
         return kept(request, about, answers.for_video, given.number, given.answer, given.seen, **more)
+
+    @app.post("/api/v1/questions/sound")
+    def for_sound(given: ForSound, request: Request) -> answers.Questions:
+        about = f"sound of {given.number}: {given.position + 1}"
+        return kept(request, about, answers.for_sound, given.number, given.position, given.seen)
 
     @app.get("/api/v1/events", response_class=EventSourceResponse)
     async def events(

@@ -112,6 +112,26 @@ export interface Questions {
 	shows: Show[];
 	videos: Video[];
 	known: Known[];
+	sounds: Sounds[];
+}
+
+export interface Sound {
+	position: number;
+	language: string | null;
+	channels: number;
+	title: string;
+	kind: 'commentary' | 'descriptive' | null;
+}
+
+export interface Sounds {
+	number: number;
+	title: string;
+	year: number | null;
+	reasons: string[];
+	streams: Sound[];
+	chosen: number[];
+	videos: number;
+	example: string;
 }
 
 export interface Episode {
