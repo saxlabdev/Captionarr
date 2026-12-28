@@ -49,7 +49,7 @@ class Audio(Stream):
     position: int  # place among the audio streams of this file
     language: str | None
     channels: int
-    # What the file says about the sound. It identifies nothing, is never stored, and a title stays out of messages.
+    # What the file says about the sound. It identifies nothing, and a title stays out of messages.
     title: str = field(default="", repr=False)
     default: bool = False
     comment: bool = False
@@ -228,13 +228,6 @@ def _labelled(position: int, stream: dict, heard: Stream) -> Audio:
         comment=bool(marks.get("comment")),
         descriptive=bool(marks.get("visual_impaired") or marks.get("descriptions")),
     )
-
-
-def labels(video) -> tuple[Audio, ...]:
-    """What the file says about its sounds. They are not read, so the fingerprints are empty and match nothing."""
-    streams = _probe(os.path.abspath(video)).get("streams", [])
-    sound = [s for s in streams if s["codec_type"] == "audio"]
-    return tuple(_labelled(n, s, Stream("", 0.0, 0.0, ())) for n, s in enumerate(sound))
 
 
 def observe(video) -> Observation:

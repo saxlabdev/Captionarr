@@ -10,7 +10,7 @@ their sounds, and one that comes later asks again. Play the video that is named,
 ``--answered`` lists the choices that were made. With ``--use`` it changes one. A subtitle that was made for the other
 sound stays until you delete it or the file of the video changes.
 
-It reads the start of each of these videos and changes none. Run ``read_library.py`` after it, because whether a video has
+It opens no video. Run ``read_library.py`` after it, because whether a video has
 captions already depends on its sound. **The list names your library, so it is private.**
 """
 
@@ -48,7 +48,7 @@ def _sound(position: int, audio, chosen) -> str:
 
 
 def listed(store: Store, answered: bool) -> str:
-    groups, away = library.sounds(store, answered)
+    groups, unread = library.sounds(store, answered)
     out = ["Private: this list names your library.", ""]
     out.append(f"{'Sounds chosen' if answered else 'Sounds to choose'}: {len(groups)}")
     for one in groups:
@@ -57,8 +57,8 @@ def listed(store: Store, answered: bool) -> str:
         if not answered:
             out.append("        " + "; ".join(WHY[reason] for reason in one.reasons))
         out += ["        " + _sound(n, audio, one.chosen) for n, audio in enumerate(one.streams)]
-    if away:
-        out += ["", f"{_videos(away)} could not be looked at. Run read_library.py and list them again."]
+    if unread:
+        out += ["", f"{_videos(unread)} {'has' if unread == 1 else 'have'} to be read first. Run read_library.py and list them again."]
     return "\n".join(out)
 
 

@@ -13,16 +13,33 @@ const count = (page: Page) => page.getByRole('navigation').locator('a[href="/que
 
 test('a show is answered, and the answer is taken back', async ({ page }) => {
 	await open(page, '/questions');
-	await expect(count(page)).toHaveText('3');
+	await expect(count(page)).toHaveText('4');
 	await page.getByRole('button', { name: `Make subtitles: ${BOATS}` }).click();
 	await expect(card(page, 'answered', BOATS)).toContainText('Make subtitles');
 	await expect(card(page, 'shows', BOATS)).toHaveCount(0);
-	await expect(count(page)).toHaveText('2');
+	await expect(count(page)).toHaveText('3');
 	await page.reload();
 	await expect(card(page, 'answered', BOATS)).toContainText('Make subtitles');
 	await page.getByRole('button', { name: `Take back: ${BOATS}` }).click();
 	await expect(card(page, 'shows', BOATS)).toContainText('Is it anime?');
+	await expect(count(page)).toHaveText('4');
+});
+
+test('the sound of a film is chosen and changed', async ({ page }) => {
+	const TIDE = 'Glass Tide (2021)';
+	await open(page, '/questions');
+	const one = card(page, 'sounds', TIDE);
+	await expect(one).toContainText('1: English, stereo');
+	await expect(one).toContainText('Studio <b>A</b>'); // a title comes from a file and stays text
+	await page.getByRole('button', { name: `Use sound 2: ${TIDE}` }).click();
+	await expect(one).toHaveCount(0);
+	await expect(card(page, 'answered', TIDE)).toContainText('Sound 2: English, stereo, Studio B.');
 	await expect(count(page)).toHaveText('3');
+	await page.getByRole('button', { name: `Change the sound: ${TIDE}` }).click();
+	await expect(card(page, 'answered', TIDE)).toContainText('stays until you delete it');
+	await fits(page);
+	await page.getByRole('button', { name: `Use sound 1: ${TIDE}` }).click();
+	await expect(card(page, 'answered', TIDE)).toContainText('Sound 1: English, stereo, Studio <b>A</b>.');
 });
 
 test('one episode is answered alone', async ({ page }) => {
@@ -34,7 +51,7 @@ test('one episode is answered alone', async ({ page }) => {
 	await expect(page.locator('.episodes').getByRole('button', { name: /^Make subtitles/ })).toHaveCount(1); // the others get them anyway
 	await page.getByRole('button', { name: `Make subtitles: ${HARBOR}, Season 1, episode 5` }).click();
 	await expect(card(page, 'shows', HARBOR)).toHaveCount(0);
-	await expect(count(page)).toHaveText('2');
+	await expect(count(page)).toHaveText('3');
 });
 
 test('a video is given its episode, with the keyboard alone', async ({ page }) => {

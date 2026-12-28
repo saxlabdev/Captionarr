@@ -147,6 +147,13 @@ class ForVideo:
 
 
 @dataclass(frozen=True)
+class ForSound:
+    number: int
+    position: int
+    seen: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class ForLibrary:
     """``seen`` is the number of the order that the page showed."""
 
@@ -378,6 +385,11 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         more = {"show": given.show, "title": given.title, "episode": given.episode}
         about = f"video {given.number}: {given.answer}"
         return kept(request, about, answers.for_video, given.number, given.answer, given.seen, **more)
+
+    @app.post("/api/v1/questions/sound")
+    def for_sound(given: ForSound, request: Request) -> answers.Questions:
+        about = f"sound of {given.number}: {given.position + 1}"
+        return kept(request, about, answers.for_sound, given.number, given.position, given.seen)
 
     @app.get("/api/v1/work")
     def working() -> work.Work:
