@@ -5,7 +5,8 @@ start no work. These classes are part of the contract of ``/api/v1``. A video wi
 below the library folder, because nothing else says which one it is. No other path goes out.
 
 A page may be old when somebody answers. So an answer names what was seen there, and one that no longer fits is refused
-with ``changed``. A yes to "is it anime?" can then never become one that is also for episodes with official captions.
+with ``changed``. ``seen`` is the answer that was there, if any, so nobody replaces one that they do not know of. A yes
+to "is it anime?" can then never become one that is also for episodes with official captions.
 """
 
 from __future__ import annotations
@@ -150,29 +151,36 @@ def _of(store: Store, show: int) -> dict:
     return {e.item or (e.season, e.episode): e for e in library.episodes(store, show)}
 
 
-def _fits(one, answer: str) -> None:
-    """Whether this answer is one that the page could offer."""
-    if one is None or (answer == "open" and not one.answer) or (answer in ("belongs", "on") and answer != one.yes):
+def _fits(one, answer: str, seen: str | None) -> None:
+    """Whether this answer is one that the page could offer, and still offers."""
+    if one is None or one.answer != seen or (answer == "open" and not seen):
+        raise Refused("changed")
+    if answer in ("belongs", "on") and answer != one.yes:
         raise Refused("changed")
 
 
-def for_show(store: Store, show: int, answer: str) -> None:
-    _fits({one.show: one for one in library.questions(store)}.get(show), answer)
+def for_show(store: Store, show: int, answer: str, seen: str | None = None) -> None:
+    _fits({one.show: one for one in library.questions(store)}.get(show), answer, seen)
     library.choose(store, answer, WHO, show=show)
 
 
-def for_episode(store: Store, show: int, item: int, answer: str) -> None:
-    _fits(_of(store, show).get(item), answer)
+def for_episode(store: Store, show: int, item: int, answer: str, seen: str | None = None) -> None:
+    _fits(_of(store, show).get(item), answer, seen)
     library.choose(store, answer, WHO, item=item)
 
 
 def for_video(
-    store: Store, number: int, answer: str, *, show: int | None = None, title: str | None = None, episode: str = ""
+    store: Store,
+    number: int,
+    answer: str,
+    seen: str | None = None,
+    *,
+    show: int | None = None,
+    title: str | None = None,
+    episode: str = "",
 ) -> None:
     """``answer`` is "is", "off" or "open". For "is" there is a show that is known, or else a title, and the episode."""
-    one = {v.number: v for v in library.unnamed(store)}.get(number)
-    if one is None or (answer == "open" and not one.answer):
-        raise Refused("changed")
+    _fits({v.number: v for v in library.unnamed(store)}.get(number), answer, seen)
     what: tuple | str = answer
     if answer == "is":
         if show is None and (which := naming.title(title or "")) is None:

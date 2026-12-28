@@ -72,12 +72,23 @@ test('an answer to what somebody else answered is not kept', async ({ page, cont
 	const take = `Take back: ${BOATS}`;
 	await page.getByRole('button', { name: `Leave out: ${BOATS}` }).click();
 	await expect(card(page, 'answered', BOATS)).toContainText('Leave out');
-	await other.reload();
+	await other.getByRole('button', { name: `Leave out: ${BOATS}` }).click(); // it still shows the question
+	await expect(other.getByRole('alert')).toContainText('nothing was kept');
 	await other.getByRole('button', { name: take }).click();
 	await expect(card(other, 'shows', BOATS)).toBeVisible();
 	await page.getByRole('button', { name: take }).click();
 	await expect(page.getByRole('alert')).toContainText('nothing was kept');
 	await expect(card(page, 'shows', BOATS)).toBeVisible();
+});
+
+test('an episode with official captions says so before it is answered', async ({ page }) => {
+	const one = { season: 1, reasons: ['is_it_anime'], ready: false, yes: 'on', answer: null };
+	const episodes = [{ ...one, item: 1, episode: '1', official: true }, { ...one, item: 2, episode: '2', official: false }];
+	await page.route(/\/api\/v1\/questions\/\d+$/, (route) => route.fulfill({ json: { show: 1, episodes } }));
+	await open(page, '/questions');
+	await page.getByRole('button', { name: `Answer by episode: ${HARBOR}` }).click();
+	await expect(page.locator('.episodes li').first()).toContainText('It has official captions already');
+	await expect(page.locator('.episodes li').last()).not.toContainText('official captions');
 });
 
 test('without an answer from the server nothing is claimed', async ({ page }) => {
