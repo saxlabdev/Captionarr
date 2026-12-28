@@ -21,8 +21,7 @@ permissions:
   contents: read
   checks: read
 
-# Build provenance attestations are not generated for this pre-release workflow.
-# Add them before the image package becomes public.
+# GitHub build provenance attestations are attached to every pushed image.
 
 jobs:
   build:
@@ -204,6 +203,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the tag guard
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -236,6 +237,7 @@ jobs:
           test "$actual" = "$(cat "$RUNNER_TEMP/tested-images/image-ids.txt")"
 
       - name: Push to GHCR by tag
+        id: push
         env:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
@@ -246,11 +248,23 @@ jobs:
           owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           normal="ghcr.io/$owner/captionarr:$VERSION"
           web="ghcr.io/$owner/captionarr:$VERSION-web"
+          normal_name="ghcr.io/$owner/captionarr"
+          web_name="ghcr.io/$owner/captionarr"
           bash tools/check_release_tags.sh "$normal" "$web"
           docker tag "captionarr:$VERSION" "$normal"
           docker tag "captionarr-web:$VERSION" "$web"
           docker push "$normal"
           docker push "$web"
+          normal_digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$normal" | awk -v prefix="$normal_name@" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1) }')
+          web_digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$web" | awk -v prefix="$web_name@" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1) }')
+          test -n "$normal_digest"
+          test -n "$web_digest"
+          test "$(printf '%s\n' "$normal_digest" | wc -l)" -eq 1
+          test "$(printf '%s\n' "$web_digest" | wc -l)" -eq 1
+          echo "normal_name=$normal_name" >> "$GITHUB_OUTPUT"
+          echo "normal_digest=$normal_digest" >> "$GITHUB_OUTPUT"
+          echo "web_name=$web_name" >> "$GITHUB_OUTPUT"
+          echo "web_digest=$web_digest" >> "$GITHUB_OUTPUT"
           {
             echo "Pushed from commit $COMMIT"
             echo "- $normal"
@@ -259,3 +273,17 @@ jobs:
             echo "Digests:"
             docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$normal" "$web"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the normal image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ${{ steps.push.outputs.normal_name }}
+          subject-digest: ${{ steps.push.outputs.normal_digest }}
+          push-to-registry: true
+
+      - name: Attest the web image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ${{ steps.push.outputs.web_name }}
+          subject-digest: ${{ steps.push.outputs.web_digest }}
+          push-to-registry: true
