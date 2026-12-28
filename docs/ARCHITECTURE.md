@@ -71,7 +71,7 @@ Later records refer to a **recording**, never to a performance number, and ask f
 | `ready` | `no_captions`, `chosen` |
 | `waiting` | `still_copying`, `not_read`, `incomplete_video` |
 | `skipped` | `extra`, `not_anime`, `chosen`, `official_captions`, `no_audio`, `no_english_audio` |
-| `asks` | `which_episode`, `which_show`, `is_it_anime`, `other_episode`, and the questions about the sound and the captions |
+| `asks` | `which_episode`, `which_show`, `is_it_anime`, `other_episode`, `two_videos`, and the questions about the sound and the captions |
 | `held` | `unreadable`, `no_picture`, `too_slow`, and `failed`, which only `look_all` gives and nobody keeps |
 
 An answer is `belongs`, `on` (also with official captions), `off` or `open`, which takes it back. The newest one counts. One for an episode wins over that of its show.
@@ -109,8 +109,23 @@ python3 -B tools/answer_questions.py /config/state --make 12 14 --leave 3
 
 - **`--make` gives the answer that says no more than it has to:** `on` if the captions are what is unclear, and `belongs` if the question is whether it is anime. `on` holds for the whole show, so also for its episodes with official captions. The list says so where it knows of some.
 - **`--leave` is `off` and `--undo` is `open`.** All answers of a call are kept, or none.
-- **Not answered here:** which sound to use, for which it points to the next tool, the same picture under two names, and a name that is unclear.
+- **Not answered here:** which sound to use, and which episode a video with an unclear name is, for which it points to the next two tools, and the same picture under two names.
 - **`--show 12`** lists every episode of show 12 with what is known of it. The numbers for the answers are then those of its episodes, and an answer is for that episode alone. So one episode can get a subtitle although it, or the rest of the show, has official captions. One that was never read has no number yet. `--shows` gives the numbers of all shows.
+
+[`tools/name_videos.py`](../tools/name_videos.py) lists the videos that ask `which_episode` or `which_show`, and takes what a person says they are. It is a command of its own because its numbers are those of videos, not of shows. **This list is private too.**
+
+```sh
+python3 -B tools/name_videos.py /config/state
+python3 -B tools/name_videos.py /config/state --is 41 12 S01E05
+python3 -B tools/name_videos.py /config/state --new 41 "Paper Boats (2019)" film --leave 42
+```
+
+- **An answer is for exactly one file:** its path, size and time of change, by which a sweep knows a file. Another video at that path, or this one at another, gets a new number and asks again. So does a file whose date alone changed.
+- **`--is`** names a known show by its number, **`--new`** gives a title. A title with the same year that is known is that show, as with folders. `--leave` leaves the video out, `--undo` takes an answer back, and the newest counts. All answers of a call are kept, or none.
+- **The answer stands in for the name and for nothing else.** The video is read like any other, and in a mixed folder the show is still asked about.
+- **The picture is still checked.** One that is known as another episode asks `other_episode`. If two different videos are said to be one episode, and one of them only by an answer, the later one asks `two_videos` and is not noted. Two files whose names both say it are two versions, as before.
+- **A wrong answer can be corrected after the video was read.** The episode is free again, unless another file had it before.
+- **Limit:** the right answer after a wrong one can ask `other_episode` if an earlier file had one of the two episodes, or the file moved or got another date in between. Then only `--leave` helps.
 
 [`tools/choose_sound.py`](../tools/choose_sound.py) lists the videos that ask `performance_unknown`, `audio_unclear` or `chosen_dub_missing` with their audio streams, and keeps the choice. **This list is private too.**
 

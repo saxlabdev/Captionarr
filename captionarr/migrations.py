@@ -316,7 +316,38 @@ SHOW_NAMES = (
     ("DROP TABLE service_rest", "DROP TABLE show_name", "DROP TABLE asked"),
 )
 
+# What a person said about videos whose names are unclear. ``unnamed`` gives each a number, and another file at the same
+# path a new one. ``named`` is a history like ``wanted``: the newest row counts.
+NAMES = (
+    (
+        """CREATE TABLE unnamed (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, path BLOB NOT NULL, size INTEGER NOT NULL, changed INTEGER NOT NULL,
+            unclear TEXT NOT NULL, UNIQUE (path, size, changed)
+        ) STRICT""",
+        """INSERT INTO unnamed (path, size, changed, unclear) SELECT path, size, changed, unclear FROM file
+            WHERE unclear IN ('which_episode', 'which_show') ORDER BY path""",
+        """CREATE TABLE named (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, unnamed INTEGER NOT NULL REFERENCES unnamed (id),
+            answer TEXT NOT NULL CHECK (answer IN ('is', 'off', 'open')), show INTEGER REFERENCES show (id),
+            season INTEGER, episode TEXT, given_by TEXT NOT NULL, created REAL NOT NULL,
+            CHECK ((answer = 'is') = (show IS NOT NULL) AND (show IS NULL) = (episode IS NULL))
+        ) STRICT""",
+        "CREATE INDEX named_unnamed ON named (unnamed)",
+        *_fixed("named", "id = NEW.id"),
+    ),
+    (  # an older version knows nothing of the answers, so these videos ask again
+        """UPDATE file SET show = NULL, season = NULL, episode = NULL, item = NULL, state = NULL, reason = NULL,
+            unclear = (SELECT unclear FROM unnamed u
+                WHERE (u.path, u.size, u.changed) = (file.path, file.size, file.changed))
+            WHERE EXISTS (SELECT 1 FROM unnamed u JOIN named n
+                ON n.id = (SELECT max(id) FROM named WHERE unnamed = u.id) AND n.answer <> 'open'
+                WHERE (u.path, u.size, u.changed) = (file.path, file.size, file.changed))""",
+        "UPDATE file SET item = NULL, state = NULL, reason = NULL WHERE reason = 'two_videos'",
+        "DROP TABLE named", "DROP TABLE unnamed",
+    ),
+)  # fmt: skip
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES,
 )  # fmt: skip

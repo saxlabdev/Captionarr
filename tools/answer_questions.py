@@ -39,6 +39,9 @@ WHY = {
     "audio_unclear": "no sound says that it is English",
     "chosen_dub_missing": "the sound that was chosen is not in this file",
     "other_episode": "the same picture is known as another episode",
+    "two_videos": "two different videos are said to be this episode",
+    "which_episode": "which episode is it?",
+    "which_show": "which show is it? Its name or numbers fit more than one",
 }
 SETTLES = {"on": ("is_it_anime", "captions_beside", "captions_doubtful"), "belongs": ("is_it_anime",)}  # --make
 STATE = {  # what an episode without a question says
@@ -109,8 +112,10 @@ def listed(store: Store) -> str:
             out.append(f"        --make is also for {_videos(one.official)} of it with official captions")
         if any(reason in library.SOUND for reason in one.open):
             out.append("        choose_sound.py lists the sounds and takes your choice")
+        if "two_videos" in one.open:
+            out.append("        name_videos.py takes another answer for the one that you named")
         yes = one.yes if one.yes != one.answer else None  # one that was given already settles nothing more
-        settled = (*library.SOUND, *SETTLES.get(yes, ()))
+        settled = (*library.SOUND, "two_videos", *SETTLES.get(yes, ()))
         if still := [reason for reason in one.open if reason not in settled]:
             if yes is None:
                 out.append("        only --leave helps here, for now")
@@ -119,9 +124,9 @@ def listed(store: Store) -> str:
     if answered := [one for one in found if one.answer]:
         out += ["", "Answered"]
         out += [f"{one.show:6}  {_name(one)}: {GIVEN[one.answer]}" for one in answered]
-    names = collections.Counter(f.reason for f in library.files(store) if f.reason in ("which_episode", "which_show"))
-    if names:
-        out += ["", f"{_videos(names.total())} with an unclear name cannot be answered here. Rename the file."]
+    if names := sum(f.reason in library.UNCLEAR for f in library.files(store)):
+        out += ["", f"{_videos(names)} with an unclear name: name_videos.py lists {'it' if names == 1 else 'them'}"
+                " and takes your answer."]
     return "\n".join(out)
 
 

@@ -10,7 +10,7 @@ from unittest import mock
 from captionarr import glossary, library, lookup, names, online, sharing
 from captionarr import store as st
 from captionarr.lookup import ANN, WEEK, WIKIDATA
-from captionarr.migrations import MIGRATIONS
+from captionarr.migrations import MIGRATIONS, SHOW_NAMES
 from tests.test_access import Case as AccessCase
 from tests.test_library import Case as LibraryCase
 
@@ -315,7 +315,7 @@ class Migration(Case):
     def test_going_back_takes_only_the_names(self):
         self.video()
         self.run_it()
-        st.migrate(self.store.db, self.store.folder, len(MIGRATIONS) - 1)
+        st.migrate(self.store.db, self.store.folder, MIGRATIONS.index(SHOW_NAMES))
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM show").fetchone()[0], 1)
         st.migrate(self.store.db, self.store.folder)
         self.assertEqual((self.texts(), self.state()), ([], ["open"]))
