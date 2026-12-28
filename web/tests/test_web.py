@@ -23,12 +23,12 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, answers, demo, jobs, record, sharing, themes, views, web
+from captionarr import access, answers, demo, jobs, presence, record, sharing, themes, views, web, work
 from captionarr.store import Store
 
 GOOD = "a made-up password"
 PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
-         "/api/v1/questions/1", "/api/v1/openapi.json")  # fmt: skip
+         "/api/v1/questions/1", "/api/v1/work", "/api/v1/openapi.json")  # fmt: skip
 
 
 class Served(unittest.TestCase):
@@ -130,7 +130,7 @@ class Addresses(Served):
 
     def test_nothing_can_be_changed(self):
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            for page in (*PAGES, "/api/v1/events"):
+            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work"} if method == "POST" else set()):  # see Answers
                 self.assertEqual(self.change(page, method).status, 405, (method, page))
 
     def test_there_is_no_page_that_loads_something_from_elsewhere(self):
@@ -457,6 +457,38 @@ class Answers(Served):
         self.assertEqual((status, said["reason"]), (503, "version"))
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM wanted").fetchone()[0], 0)
 
+    def test_the_work_is_started_and_stopped_from_the_page_that_shows_it(self):
+        first = self.json("/api/v1/work")
+        self.assertEqual((first["order"], first["answer"]), (0, None))
+        status, now = self.said("/api/v1/work", "POST", {"answer": "sample", "seen": 0})
+        self.assertEqual((status, now["answer"], now["end"]), (200, "sample", None))
+        self.assertEqual(self.json("/api/v1/work"), now)
+        before = self.dump()
+        for given, expected in (({"answer": "all", "seen": 0}, (409, "changed")), ({"answer": "go", "seen": 0}, (422, "request")),
+                                ({"answer": "all"}, (422, "request"))):  # fmt: skip
+            status, said = self.said("/api/v1/work", "POST", given)
+            self.assertEqual((status, said["reason"]), expected)
+        for wrong, status in (({"Cookie": None}, 401), ({"X_Captionarr_Key": None}, 403), ({"Origin": None}, 403)):
+            self.assertEqual(self.said("/api/v1/work", "POST", {"answer": "stop", "seen": 0}, **wrong)[0], status)
+        self.assertEqual(self.dump(), before)
+        self.assertEqual(self.said("/api/v1/work", "POST", {"answer": "stop", "seen": 0})[1]["answer"], "stop")
+        lines = self.json("/api/v1/record?what=answer")["lines"]
+        self.assertEqual([(line["about"], line["result"]) for line in lines],
+                         [("library: stop", "done"), ("library: all", "refused"), ("library: sample", "done")])  # fmt: skip
+
+
+class Real(Served):
+    def make(self, folder):
+        self.folder = folder
+        return web.make(folder, made_up=False)
+
+    def test_it_says_whether_something_works_on_the_library(self):
+        self.assertIsNone(self.json("/api/v1/work")["worker"])
+        with presence.Presence(self.folder) as here:
+            here.says("closed")
+            self.assertEqual(self.json("/api/v1/work")["worker"], "closed")
+        self.assertIsNone(self.json("/api/v1/work")["worker"])
+
 
 class Safety(Served):
     def test_it_listens_on_this_computer_only(self):
@@ -559,7 +591,8 @@ class Pages(Served):
         }
         kinds = (views.Job, views.Jobs, views.Item, views.Library, views.Place, views.Review, views.Change,
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
-                 answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, sharing.Choice, web.Shares, record.Line, record.Lines)  # fmt: skip
+                 answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice,
+                 web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 
 

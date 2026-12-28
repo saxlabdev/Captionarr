@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
+from .private import Refused
 from .store import Store, StoreError, _writing
 
 ANSWERS = ("sample", "all", "stop")
@@ -37,10 +38,14 @@ def newest(store: Store) -> Order | None:
     return row and Order(row["id"], row["answer"], row["show"], row["created"], row["result"], row["item"])
 
 
-def give(store: Store, answer: str, by: str, show: int | None = None) -> Order:
+def give(store: Store, answer: str, by: str, show: int | None = None, seen: int | None = None) -> Order:
+    """``seen`` is the order that the person knew, or 0. If there is a newer one, only a stop is kept."""
     if answer not in ANSWERS or not by or (show is not None and answer != "sample"):
         raise StoreError("an answer is sample, all or stop, says who gave it, and only a sample can name a show")
     with _writing(store.db):
+        now = newest(store)
+        if seen is not None and answer != "stop" and seen != (now.id if now else 0):
+            raise Refused("changed")
         if show is not None and not store.db.execute("SELECT 1 FROM show WHERE id = ?", (show,)).fetchone():
             raise StoreError("there is no such show")
         sql = "INSERT INTO library_order (answer, show, given_by, created) VALUES (?, ?, ?, ?)"

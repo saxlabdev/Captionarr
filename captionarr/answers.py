@@ -126,7 +126,7 @@ def opened(folder, write: bool = False) -> Iterator[Store]:
         yield store
 
 
-def _shown(text: str) -> str:
+def shown(text: str) -> str:
     """A name comes from a file, so it may hold what is no text at all. That could not even be sent."""
     return "".join(c if c.isprintable() else "\ufffd" for c in text)
 
@@ -138,11 +138,11 @@ def _newest(store: Store, sql: str) -> dict[int, int]:
 def questions(store: Store) -> Questions:
     asked, named = library.questions(store), library.unnamed(store)
     shows = [
-        Show(q.show, _shown(q.title), q.year, q.open, q.official, q.yes, q.answer, q.own)
+        Show(q.show, shown(q.title), q.year, q.open, q.official, q.yes, q.answer, q.own)
         for q in asked
     ]
     videos = [
-        Video(u.number, _shown(u.name), *u.now, u.answer, u.title and _shown(u.title), u.year, u.season, u.episode)
+        Video(u.number, shown(u.name), *u.now, u.answer, u.title and shown(u.title), u.year, u.season, u.episode)
         for u in named
     ]
     last = _newest(store, "SELECT show, max(id) FROM wanted WHERE show IS NOT NULL GROUP BY show")
@@ -157,7 +157,7 @@ def questions(store: Store) -> Questions:
         "SELECT DISTINCT w.id, w.title, w.year FROM show w JOIN file f ON f.show = w.id"
         " ORDER BY w.title COLLATE NOCASE, w.year, w.id"
     )
-    known = tuple(Known(row["id"], _shown(row["title"]), row["year"]) for row in rows)
+    known = tuple(Known(row["id"], shown(row["title"]), row["year"]) for row in rows)
     parts += tuple([_sounds(one) for one in library.sounds(store, answered)[0]] for answered in (False, True))
     a, b, c, d, e, f = (tuple(part[:MOST]) for part in parts)
     return Questions(len(parts[0]) + len(parts[2]), any(len(p) > MOST for p in parts), a + b, c + d, known, e + f)
@@ -165,11 +165,11 @@ def questions(store: Store) -> Questions:
 
 def _sounds(one: library.Sounds) -> Sounds:
     streams = tuple(
-        Sound(a.position, a.language, a.channels, _shown(a.title), kind if kind in KINDS else None)
+        Sound(a.position, a.language, a.channels, shown(a.title), kind if kind in KINDS else None)
         for a, (kind, _) in ((a, classify(a)) for a in one.streams)
     )
-    example = _shown(os.path.basename(one.videos[0][1]))
-    return Sounds(one.number, _shown(one.title), one.year, one.reasons, streams, one.chosen, len(one.videos), example)
+    example = shown(os.path.basename(one.videos[0][1]))
+    return Sounds(one.number, shown(one.title), one.year, one.reasons, streams, one.chosen, len(one.videos), example)
 
 
 def episodes(store: Store, show: int) -> Episodes:

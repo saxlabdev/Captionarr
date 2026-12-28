@@ -30,6 +30,7 @@ class Running(Case):
         self.store = Store(self.state)
         self.addCleanup(self.store.close)
         self.said, self.asked = [], 0
+        self.words = []  # what the dashboard would show
         self.worker = self.start()
 
     def start(self, out="", **more):
@@ -37,7 +38,8 @@ class Running(Case):
             self.asked += 1
             return self.listener
 
-        return tool.Worker(self.store, self.state, str(self.out) if out == "" else out, ears, self.said.append, **more)
+        return tool.Worker(self.store, self.state, str(self.out) if out == "" else out, ears, self.said.append,
+                           shows=self.words.append, **more)  # fmt: skip
 
     def turns(self, worker=None, most=20):
         """As many turns as there are until it would wait. Gives what was said."""
@@ -180,6 +182,8 @@ class Running(Case):
         with mock.patch.object(library, "SETTLED", 0.0), self.assertRaises(Enough):
             self.worker.run(wait)
         self.assertEqual(self.said.count("Waiting: the speech service cannot hear now: away"), 1)
+        self.assertEqual([w for n, w in enumerate(self.words) if w != self.words[n - 1] or not n],
+                         ["service_away", "working", "nothing"])  # fmt: skip
         self.assertEqual(len(self.subtitles()), 3)
 
     def broken(self, minutes):

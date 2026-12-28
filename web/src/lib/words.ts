@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Episode, Item, Job, Sound } from './api';
+import type { Episode, Item, Job, Sound, Work } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -120,6 +120,20 @@ const NOT_KEPT: Record<string, string> = {
 	files: FILES
 };
 export const notKept = (why: string) => NOT_KEPT[why] ?? 'That did not work. Nothing was kept.';
+
+const HOLDS: Record<string, string> = {
+	videos_away: 'It waits for videos that are away or still being copied.',
+	closed: 'It waits, because the folder for the subtitles cannot be written to.',
+	not_allowed: 'It waits, because the speech service has to be allowed first, on the page Access.',
+	service_away: 'It waits, because the speech service does not answer or is busy.',
+	model: 'It waits, because the speech model is missing or does not run here.',
+	trouble: 'It waits. What run_library.py prints says why.'
+};
+/** Why nothing goes on although it was asked for, or could not if it were. */
+export function holds(work: Work, going: boolean): string {
+	if (work.worker === null) return `The program that makes subtitles does not run. ${going ? 'It goes on' : 'Your answer counts'} once run_library.py is started.`;
+	return going ? (HOLDS[work.worker] ?? '') : '';
+}
 
 const LINES: Record<string, string> = {
 	set_up: 'Set up',
