@@ -76,10 +76,27 @@ def folders(store: Store) -> Folders:
 
 
 def choose(store: Store, number: int, kind: str) -> None:
+    """The process of the page does not see the folder, so the worker finds out whether it is still there."""
     if kind not in library.KINDS:
         raise StoreError("a library folder is anime or mixed")
     with _writing(store.db):
         path = _open(store).get(number)
-        if path is None:  # it is gone, or it overlaps with one that was named since
+        if path is None:  # no longer offered, or it overlaps with one that was named since
             raise Refused("changed")
         library.insert(store, path, kind)
+
+
+def drop_gone(store: Store) -> int:
+    """Takes back the library folders that were deleted before a video was found in them. Gives how many.
+
+    Where the folder around it is away too, that may be a drive, and nothing is dropped."""
+    sql = "SELECT id, path FROM root WHERE id NOT IN (SELECT root FROM file)"
+    gone = [(row["id"],) for row in store.db.execute(sql) if _deleted(os.fsdecode(row["path"]))]
+    if gone:
+        with _writing(store.db):
+            store.db.executemany("DELETE FROM root WHERE id = ? AND id NOT IN (SELECT root FROM file)", gone)
+    return len(gone)
+
+
+def _deleted(path: str) -> bool:
+    return not os.path.lexists(path) and os.path.isdir(os.path.dirname(path))

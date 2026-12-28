@@ -352,6 +352,38 @@ class Answers(Case):
 
         self.assertIn("4 videos", self.later(choose, lambda store: None, more=("--offer", self.anime)))
 
+    def test_one_that_was_deleted_after_it_was_offered_is_dropped_again(self):
+        gone = self.top / "shelf" / "Gone"
+        gone.mkdir(parents=True)
+
+        def choose(store):
+            number = next(f.number for f in folders.folders(store).offered if f.name == str(gone))
+            gone.rmdir()
+            folders.choose(store, number, "anime")
+
+        def look(store):
+            now = folders.folders(store)
+            self.assertEqual((now.named, [f.name for f in now.offered]), ((), [str(gone.parent)]))
+
+        said = self.later(choose, look, more=("--offer", gone.parent))
+        self.assertEqual(said, [tool.NO_FOLDER, "A library folder that was just named is gone, so it was dropped", tool.NO_FOLDER])
+
+    def test_a_dropped_one_is_no_longer_offered_beside_a_library_that_stays(self):
+        gone = self.top / "shelf" / "Gone"
+        gone.mkdir(parents=True)
+
+        def choose(store):
+            number = next(f.number for f in folders.folders(store).offered if f.name == str(gone))
+            gone.rmdir()
+            folders.choose(store, number, "anime")
+
+        def look(store):
+            now = folders.folders(store)
+            self.assertEqual([f.name for f in now.named], [str(self.anime)])
+            self.assertEqual([f.name for f in now.offered], [str(gone.parent)])
+
+        self.later(lambda store: library.add(store, self.anime, "anime"), choose, look, more=("--offer", gone.parent))
+
     def test_the_image_says_which_folder_is_offered(self):
         def look(store):
             self.assertEqual(folders.folders(store).offered[0].name, str(self.anime))

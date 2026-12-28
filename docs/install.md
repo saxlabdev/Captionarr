@@ -349,6 +349,9 @@ update; a rebuild from a clone is the same stop → copy → rebuild → recreat
 
 ## Make the library
 
+**With `v0.1.0-pre.2` or older,** there is no page for step 2, and the web interface does not start before a folder is
+named. So run the command under "Without the page" below first, and then begin with step 1.
+
 1. **Start the [web interface](#the-web-interface).** It needs the library, which the Captionarr container makes when it
    starts for the first time.
 2. **Name your folders** on the page Library, under "Your folders". You can choose the folder that you gave the container
@@ -376,9 +379,7 @@ console of the Captionarr container. Both kinds can be given more than once:
 docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --anime /media/tv/anime --mixed /media/films
 ```
 
-**A new folder in `/media`** is on the list once Captionarr starts again, or while it works. The images up to
-`v0.1.0-pre.2` do not have this page. There the command above comes first, because the web interface does not start
-without it.
+**A new folder in `/media`** is on the list once Captionarr starts again, or while it works.
 
 **Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the
 `command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`.

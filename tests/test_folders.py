@@ -80,6 +80,28 @@ class Folders(unittest.TestCase):
             folders.choose(self.store, self.number("Anime"), "other")
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM root").fetchone()[0], 1)
 
+    def test_the_page_can_name_one_that_its_own_process_does_not_see(self):
+        """The web interface has no access to the videos, so it cannot ask whether a folder is there."""
+        self.offer()
+        number = self.number("Anime")
+        (self.media).rename(self.top / "only the worker sees this")
+        folders.choose(self.store, number, "anime")
+        self.assertEqual(len(folders.folders(self.store).named), 1)
+
+    def test_only_a_folder_that_is_gone_and_never_had_a_video_is_dropped(self):
+        for name in ("Gone", "Drive/Away", "Had one", "Empty"):
+            (self.media / name).mkdir(parents=True)
+            library.add(self.store, self.media / name, "anime")
+        (self.media / "Had one" / "Paper Moon (1999).mkv").touch()
+        library.sweep(self.store)
+        for name in ("Gone", "Drive/Away", "Drive", "Had one/Paper Moon (1999).mkv", "Had one"):
+            path = self.media / name
+            path.unlink() if path.is_file() else path.rmdir()
+        self.assertEqual(folders.drop_gone(self.store), 1)
+        left = [f.name.removeprefix(f"{self.media}/") for f in folders.folders(self.store).named]
+        self.assertEqual(left, ["Drive/Away", "Had one", "Empty"])
+        self.assertEqual(folders.drop_gone(self.store), 0)
+
     def test_a_long_list_is_cut_and_says_so(self):
         for n in range(folders.MOST + 5):
             (self.media / f"Show {n:03}").mkdir()
