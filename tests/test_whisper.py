@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest import mock
 
-from captionarr import recognition, speech, whisper
+from captionarr import pauses, recognition, speech, whisper
 from captionarr.store import Store
 from captionarr.whisper import Changed, Missing, Whisper
 from tests import test_speech
@@ -58,10 +58,16 @@ class Adapter(unittest.TestCase):
         library = types.SimpleNamespace(__version__="1", WhisperModel=self.load)
         numpy = types.SimpleNamespace(frombuffer=frombuffer)
         count = types.SimpleNamespace(Tokenizer=types.SimpleNamespace(from_file=self.tokenizer))
-        fakes = {"ctranslate2": self.runtime, "faster_whisper": library, "numpy": numpy, "tokenizers": count}
+        self.spoken, detector = [], types.SimpleNamespace(VadOptions=dict, get_speech_timestamps=self.detect)
+        fakes = {"ctranslate2": self.runtime, "faster_whisper": library, "numpy": numpy, "tokenizers": count,
+                 "faster_whisper.vad": detector}  # fmt: skip
         patch = mock.patch.dict("sys.modules", fakes)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def detect(self, sound, options):
+        self.assertEqual(options, whisper.PAUSES)
+        return [{"start": a, "end": b} for a, b in self.spoken]
 
     def tokenizer(self, file):  # one token for each letter
         self.assertEqual(file, str(self.folder / "tokenizer.json"))
@@ -96,6 +102,8 @@ class Adapter(unittest.TestCase):
         asked = ears.request()
         self.assertEqual((how.pop("language"), how.pop("initial_prompt")), (asked.language, asked.prompt))
         self.assertTrue(how.pop("word_timestamps"))
+        self.assertEqual(how.pop("clip_timestamps"), [0.0, 2.0])  # all of it
+        self.assertEqual(asked.settings.pop("cut"), {"most": pauses.MOST, **whisper.PAUSES})
         loaded = {"device": "cuda", "compute": "float16", "seed": whisper.SEED}
         self.assertEqual({**how, **loaded}, asked.settings)  # what is sent is what is kept, and nothing else
         _, folder, how = next(c for c in self.calls if c[0] == "load")
@@ -127,7 +135,22 @@ class Adapter(unittest.TestCase):
 
     def test_empty_means_none(self):
         list(Whisper(self.folder, language="").hear(SAMPLES))
-        self.assertEqual((self.calls[-1][2]["language"], self.calls[-1][2]["initial_prompt"]), (None, None))
+        self.assertEqual(self.calls[-1][2]["language"], None)
+
+    def test_long_sound_is_cut_at_a_pause_and_all_of_it_is_heard(self):
+        self.spoken = [(0, 20 * speech.RATE), (22 * speech.RATE, 40 * speech.RATE)]
+        list(Whisper(self.folder).hear(bytes(2 * 40 * speech.RATE)))
+        self.assertEqual(self.calls[-1][2]["clip_timestamps"], [0.0, 21.0, 21.0, 40.0])
+
+    def test_without_names_or_a_prompt_every_window_gets_an_example_of_good_marks(self):
+        ears = Whisper(self.folder)
+        list(ears.hear(SAMPLES))
+        how, asked = self.calls[-1][2], ears.request()
+        self.assertEqual((how["hotwords"], asked.prompt), (whisper.EXAMPLE,) * 2)
+        self.assertEqual(asked.settings["prompt_as"], "example")  # "hotwords" are names, and someone reads them
+        self.assertNotIn("initial_prompt", how)
+        full = Whisper(self.folder, names=["K" * (whisper.ROOM + 1)])
+        self.assertEqual(full.request(), asked)  # no name has room
 
     def test_names_go_to_every_window_and_are_kept_as_sent(self):
         ears = Whisper(self.folder, names=["Orrin  Vale", "", "Kessa", "Orrin Vale"])
@@ -172,7 +195,7 @@ class Adapter(unittest.TestCase):
         with mock.patch.object(whisper, "_digest", side_effect=AssertionError):  # nor is the model read
             self.assertEqual(Whisper(self.folder).left_out, ())
         with mock.patch.dict("sys.modules", {"tokenizers": None}):
-            self.assertEqual((Whisper(self.folder).left_out, Whisper(self.folder).request().prompt), ((), ""))
+            self.assertEqual((Whisper(self.folder).left_out, Whisper(self.folder).request().prompt), ((), whisper.EXAMPLE))
             with self.assertRaisesRegex(Missing, "tokenizers is not installed"):
                 Whisper(self.folder, names=["Kessa"]).request()
 

@@ -12,12 +12,17 @@ import os
 import pathlib
 from collections.abc import Iterable, Iterator, Mapping
 
+from . import pauses
 from .recognition import Request, Word
 from .speech import RATE, Limits, Passage
 
 NEEDED = ("config.json", "model.bin", "tokenizer.json")  # without the last one the library would go online for it
 # Every piece is heard for itself. With earlier text as context, hard passages collapse into repetition.
 SETTINGS = {"beam_size": 7, "best_of": 7, "condition_on_previous_text": False, "vad_filter": False}
+# A pause in the speech, for the detector that comes with the library. It says where to cut and leaves nothing out.
+PAUSES = {"min_silence_duration_ms": 160, "speech_pad_ms": 0}
+# Without it the model sometimes falls into a way of writing without full stops, and stays in it for minutes.
+EXAMPLE = "Hello. How are you? I'm fine, thank you. Let's go."
 # Left to the library, which tries again or leaves a passage out by them. They are recorded beside the words. Whoever
 # sets one here makes it part of the request, and all stored speech is heard again.
 LIMITS = ("log_prob_threshold", "compression_ratio_threshold", "no_speech_threshold")
@@ -88,6 +93,7 @@ def _digest(folder: pathlib.Path) -> tuple[str, dict[str, tuple]]:
 class Whisper:
     """A :class:`speech.Recognizer`. The model is loaded when a piece is heard, and not to look up old words.
 
+    Without a ``prompt`` or ``names`` every window gets a short example of good marks.
     ``prompt`` reaches only the beginning of a piece. ``names`` are given to every window of 30 seconds, the most
     important first: those from the first one without room on are left out, and the request holds what was sent."""
 
@@ -122,12 +128,14 @@ class Whisper:
     def _request(self) -> Request:
         versions = f"faster-whisper {_library('faster_whisper').__version__}, ctranslate2 {self._runtime.__version__}"
         how = {**SETTINGS, "device": self.device, "compute": self.compute, "seed": SEED}
+        how["cut"] = {"most": pauses.MOST, **PAUSES}
         revision, self._read = _digest(self.folder)
         prompt = self.prompt
         self._sent = self._fitting()  # after the digest, so that a tokenizer replaced since then is noticed
         if self._sent:
-            prompt = ", ".join(self.names[: self._sent])
-            how["prompt_as"] = "hotwords"  # only then, so that a run without names stays the same run
+            prompt, how["prompt_as"] = ", ".join(self.names[: self._sent]), "hotwords"
+        elif not prompt:
+            prompt, how["prompt_as"] = EXAMPLE, "example"
         return Request(versions, "whisper", revision, self.language, prompt, {}, how)
 
     def _fitting(self) -> int:
@@ -170,21 +178,29 @@ class Whisper:
             raise Missing(f"the model runs with {model.model.compute_type} here, not with {self.compute}")
         return model
 
+    def _windows(self, samples: bytes, sound) -> list[float]:
+        """The begin and the end of each window, one after the other."""
+        ears = _library("faster_whisper.vad")
+        spoken = ears.get_speech_timestamps(sound, ears.VadOptions(**PAUSES))
+        found = pauses.windows(samples, [(s["start"] / RATE, s["end"] / RATE) for s in spoken])
+        return [t for window in found for t in window]
+
     def hear(self, samples: bytes) -> Iterator[Word | Passage | Limits]:
         # As numbers and not as a file, which the library would decode once more with yet another library.
         sound = _library("numpy").frombuffer(samples, "<i2").astype("float32") / 32768
         length = len(samples) / 2 / RATE
         asked = self.request()
-        way = asked.settings.get("prompt_as", "initial_prompt")
+        way = "hotwords" if "prompt_as" in asked.settings else "initial_prompt"  # those reach every window
         segments, info = self._model().transcribe(
-            sound, language=self.language or None, **{way: asked.prompt or None}, word_timestamps=True, **SETTINGS
-        )
+            sound, language=self.language or None, **{way: asked.prompt}, word_timestamps=True,
+            clip_timestamps=self._windows(samples, sound), **SETTINGS,
+        )  # fmt: skip
         used = {name: getattr(info.transcription_options, name) for name in LIMITS}  # as used, not as documented
         yield Limits(used, f"defaults of faster-whisper {_library('faster_whisper').__version__}")
         for segment in segments:
             for w in segment.words or ():
                 if w.word.strip():
-                    # It listens in windows of 30 seconds, filled up with silence, so a time can lie after the end.
+                    # A window is filled up to 30 seconds with silence, so a time can lie after the end.
                     start = min(max(0.0, float(w.start)), length)
                     yield Word(w.word, start, max(start, float(w.end)), min(1.0, max(0.0, float(w.probability))))
             start = min(max(0.0, float(segment.start)), length)
