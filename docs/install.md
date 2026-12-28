@@ -225,8 +225,8 @@ The release workflow is [`.github/workflows/release.yml`](../.github/workflows/r
 images without pushing, and pushes the same tested image bytes only when its `push` input is true. The tag and the
 push are the owner's decision. The workflow tests the images' labels and licence, runs `check_install.py` and one
 made-up episode without a network, makes a library, answers from the web image over HTTP, checks the exact files in
-both images, and keeps the file lists. It also collects the [source code](#licence-and-source) of the software in the
-images and stops if any is missing. After a push, a person attaches the three files of the artifact `sources` to the
+both images, and keeps the file lists. It also collects the [source code](#licence-and-source) of the libraries inside
+PyAV and stops if any is missing. After a push, a person attaches the two files of the artifact `sources` to the
 release before the images become public. GitHub runs the version of the file on the branch that is chosen at the start, so
 the first step refuses every branch but `main`. A change to it on `next` counts after the next promotion of `next` to
 `main`.
@@ -500,19 +500,20 @@ LGPL version 3 or later, and among others `libx264` and `libx265`, which are und
   [`scripts/pkg.py`](https://github.com/PyAV-Org/pyav-ffmpeg/blob/9.1-2/scripts/pkg.py) and
   [`patches`](https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.1-2/patches)
 
-Releases after `v0.1.0-pre.1` come with copies, so they do not depend on those addresses:
-`captionarr-sources-debian.tar` (the Debian source packages of everything Debian in both images, in the installed
-version), `captionarr-sources-libraries.tar` (the archives above, all others named in `pkg.py`, the build scripts and
-PyAV itself) and `SHA256SUMS`. To make them yourself, with Docker, a network and about 2.5 GB of space:
+Releases after `v0.1.0-pre.1` come with a copy of these, so they do not depend on those addresses:
+`captionarr-sources-libraries.tar` (the archives above, all others named in `pkg.py`, the build scripts and PyAV
+itself; about 130 MB) and `SHA256SUMS`. To make it yourself:
 
 ```sh
-python3 -B tools/collect_sources.py sources captionarr captionarr:web
+python3 -B tools/collect_sources.py sources
 ```
 
-One of those archives, the LAME fork `bwlame` 4.1.0 (LGPL), is kept in [`third_party`](../third_party): its project
-was deleted. Its SHA-256 is the one that the build above names. Not included is the source of `ctranslate2`'s own build
-of GCC's `libgomp` (GPL with the runtime library exception); the Debian archive has GCC's source, but not necessarily of
-that build.
+One of the archives, the LAME fork `bwlame` 4.1.0 (LGPL), is kept in [`third_party`](../third_party): its project was
+deleted. Its SHA-256 is the one that the build above names.
+
+Not in the copy: Debian's packages in both images, whose sources Debian publishes at <https://sources.debian.org> and
+keeps in every version at <https://snapshot.debian.org>; `ctranslate2`'s own build of GCC's `libgomp` (GPL with the
+runtime library exception); and the packages of the web page.
 
 An installation from source with Python 3.11 gets an older `av` with other library versions, not the ones above.
 PyAV's Python metadata names only BSD-3-Clause, so these bundled libraries are named separately here. The web image has

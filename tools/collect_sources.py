@@ -1,22 +1,16 @@
-"""Collects the source code of the free software inside the images, to publish it with a release.
+"""Collects the source code of the libraries inside PyAV (``av``), to publish it with a release.
 
-    python3 -B tools/collect_sources.py OUT captionarr:TAG captionarr-web:TAG
+    python3 -B tools/collect_sources.py OUT
 
-It needs Docker, a network and about 2.5 GB of free space, and writes three files into the new folder OUT:
+It needs a network and about 300 MB of free space, and writes two files into the new folder OUT:
 
-* ``captionarr-sources-debian.tar``: the source packages of every Debian package in the images, in the installed
-  version. Debian's own ``apt-get source`` fetches them inside a throwaway container of each image and checks
-  Debian's signatures.
-* ``captionarr-sources-libraries.tar``: what the libraries inside PyAV (``av``) were built from, with the build
-  scripts and patches. ``library_sources.json`` names each file with its SHA-256. An entry with a ``path`` is
-  taken from this repository, because its address no longer answers.
-* ``SHA256SUMS`` for both.
+* ``captionarr-sources-libraries.tar``: what the libraries were built from, with the build scripts and patches.
+  ``library_sources.json`` names each file with its SHA-256. An entry with a ``path`` is taken from this
+  repository, because its address no longer answers.
+* ``SHA256SUMS`` for it.
 
-Anything missing, changed or of another version stops the run, and OUT is then not made. The images are not changed.
-
-Not collected: the sources of the Python and web packages other than ``av``. One of them, ``ctranslate2``, brings
-its own build of GCC's ``libgomp`` (GPL with the runtime library exception); the Debian archive holds GCC's source,
-but not necessarily of that build.
+Anything missing or changed stops the run, and OUT is then not made. Debian's packages are left out: Debian
+publishes their sources itself.
 """
 
 from __future__ import annotations
@@ -24,10 +18,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tarfile
 import tempfile
@@ -39,44 +31,14 @@ MANIFEST = pathlib.Path(__file__).with_name("library_sources.json")
 TRIES = 3
 LIMIT = 600  # seconds for one attempt; a server that only trickles would otherwise hold a release up for hours
 
-# Runs as root inside the throwaway container. The list is written first, so it can be compared with what came.
-DEBIAN = r"""
-set -eu
-sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
-apt-get update -qq
-cd /out
-dpkg-query -W -f='${source:Package}=${source:Version}\n' | LC_ALL=C sort -u > "/lists/$1"
-xargs apt-get source -qq --only-source --download-only < "/lists/$1"
-chown -R "$2" /out /lists
-"""
-AV = """
-import importlib.metadata as m
-try: print(m.version("av"))
-except m.PackageNotFoundError: print("none")
-"""
-
 
 class Refused(Exception):
     """The sources are not complete. The message says which one is missing or differs."""
 
 
-def docker(*args: str) -> str:
-    done = subprocess.run(["docker", *args], text=True, capture_output=True, check=False)
-    if done.returncode:
-        raise Refused("docker failed: " + (done.stderr.strip() or f"exit {done.returncode}")[-600:])
-    return done.stdout
-
-
 def sha256(path: pathlib.Path) -> str:
     with open(path, "rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
-
-
-def check_av(images: list[str], want: str) -> None:
-    """The named sources belong to one version of ``av``. At least one image must carry it, and none another."""
-    found = {docker("run", "--rm", "--network", "none", image, "python3", "-c", AV).strip() for image in images}
-    if found - {"none"} != {want}:
-        raise Refused(f"library_sources.json belongs to av {want}, the images carry {', '.join(sorted(found))}")
 
 
 def libraries(manifest: dict, into: pathlib.Path) -> None:
@@ -109,22 +71,6 @@ def fetch(url: str, path: pathlib.Path) -> None:
             time.sleep(2)
 
 
-def debian(images: list[str], into: pathlib.Path) -> None:
-    lists = into / "installed"
-    lists.mkdir(parents=True)
-    for number, image in enumerate(images, 1):
-        name = f"image-{number}.txt"
-        docker("run", "--rm", "--user", "0", "--entrypoint", "sh", "-v", f"{into}:/out", "-v", f"{lists}:/lists",
-               image, "-c", DEBIAN, "sh", name, f"{os.getuid()}:{os.getgid()}")
-        lines = (lists / name).read_text(encoding="utf-8").split()
-        if not lines:
-            raise Refused(f"{image} names no Debian package")
-        for line in lines:
-            package, version = line.split("=", 1)
-            if not (into / f"{package}_{version.split(':', 1)[-1]}.dsc").is_file():
-                raise Refused(f"the source of {package} {version} did not come")
-
-
 def pack(folder: pathlib.Path, target: pathlib.Path) -> None:
     """One plain archive (its files are compressed already) that holds neither local names nor times."""
     def plain(info: tarfile.TarInfo) -> tarfile.TarInfo:
@@ -136,11 +82,10 @@ def pack(folder: pathlib.Path, target: pathlib.Path) -> None:
         archive.add(folder, arcname=folder.name, filter=plain)
 
 
-def collect(out: pathlib.Path, images: list[str]) -> None:
+def collect(out: pathlib.Path) -> None:
     if out.exists():
         raise Refused("OUT exists already; name a new folder")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    check_av(images, manifest["av"])
     out = out.absolute()
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=f".{out.name}.") as work:
@@ -148,21 +93,18 @@ def collect(out: pathlib.Path, images: list[str]) -> None:
         ready = stage / "ready"
         ready.mkdir()
         libraries(manifest, stage / "libraries")
-        debian(images, stage / "debian")
-        for kind in ("debian", "libraries"):
-            pack(stage / kind, ready / f"captionarr-sources-{kind}.tar")
-        sums = "".join(f"{sha256(path)}  {path.name}\n" for path in sorted(ready.iterdir()))
-        (ready / "SHA256SUMS").write_text(sums, encoding="utf-8")
+        archive = ready / "captionarr-sources-libraries.tar"
+        pack(stage / "libraries", archive)
+        (ready / "SHA256SUMS").write_text(f"{sha256(archive)}  {archive.name}\n", encoding="utf-8")
         ready.rename(out)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Collect the source code of the free software inside the images.")
-    parser.add_argument("out", type=pathlib.Path, help="a new folder for the archives")
-    parser.add_argument("images", nargs="+", help="the images as they are published, for example captionarr:TAG")
+    parser = argparse.ArgumentParser(description="Collect the source code of the libraries inside PyAV.")
+    parser.add_argument("out", type=pathlib.Path, help="a new folder for the archive")
     said = parser.parse_args(argv)
     try:
-        collect(said.out, said.images)
+        collect(said.out)
     except Refused as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
