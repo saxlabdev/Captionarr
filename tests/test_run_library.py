@@ -283,6 +283,7 @@ class Answers(Case):
     def test_an_older_version_drops_the_answers_and_nothing_else(self):
         with Store(self.state) as store:
             orders.give(store, "all", "me")
+            st.migrate(store.db, store.folder, MIGRATIONS.index(ORDERS) + 1)  # what came later is not asked here
             before = [tuple(r) for r in store.db.execute("SELECT * FROM file")]
             st.migrate(store.db, store.folder, MIGRATIONS.index(ORDERS))
             self.assertEqual([tuple(r) for r in store.db.execute("SELECT * FROM file")], before)

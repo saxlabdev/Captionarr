@@ -366,7 +366,19 @@ ORDERS = (
     ("DROP TABLE library_order_end", "DROP TABLE library_order"),
 )
 
+# What a file says about its sounds, as JSON, where a person has to choose one or did. Nobody else reads the video for it.
+# So those that were read before are read again.
+SOUNDS = (
+    (
+        "ALTER TABLE file ADD COLUMN sounds TEXT",
+        """UPDATE file SET state = NULL, reason = NULL
+            WHERE reason IN ('performance_unknown', 'audio_unclear', 'chosen_dub_missing')
+            OR item IN (SELECT item FROM choice)""",
+    ),
+    ("ALTER TABLE file DROP COLUMN sounds",),
+)
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS,
 )  # fmt: skip

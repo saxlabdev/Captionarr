@@ -416,9 +416,9 @@ shows the list:
 docker compose exec captionarr python3 -B tools/name_videos.py /config/state
 ```
 
-Where it is unclear which sound of a video is the English dub, `choose_sound.py` lists the sounds. Play the video that it
-names, and choose with `--use 41 2`: sound 2 for the videos of number 41. It is read again after that, once Captionarr goes on with all.
-This shows the list:
+Where it is unclear which sound of a video is the English dub, the page Questions lists the sounds and takes your choice.
+`choose_sound.py` does the same. Play the video that it names, and choose with `--use 41 2`: sound 2 for the videos of
+number 41. It is read again after that, once Captionarr goes on with all. This shows the list:
 
 ```sh
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state

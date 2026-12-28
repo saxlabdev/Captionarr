@@ -64,7 +64,7 @@ test.describe('changes', () => {
 
 test('an empty library says that it is empty', async ({ page }) => {
 	const { last_event } = await (await page.request.get('/api/v1/jobs')).json(); // so that no change follows
-	const empty = { last_event, more: false, items: [], jobs: [], held: [], places: [], open: 0, shows: [], videos: [], known: [] };
+	const empty = { last_event, more: false, items: [], jobs: [], held: [], places: [], open: 0, shows: [], videos: [], known: [], sounds: [] };
 	await page.route(/\/api\/v1\/(jobs|library|questions|review)/, (route) => route.fulfill({ json: empty }));
 	await open(page, '/');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nothing needs you');

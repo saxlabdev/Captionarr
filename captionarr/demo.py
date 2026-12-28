@@ -6,6 +6,7 @@ looks like a page, an episode that nobody named yet, and what Captionarr asks ab
 
 from __future__ import annotations
 
+import os
 import pathlib
 
 from . import exports, jobs, library, planner, publish, recognition, repair
@@ -36,7 +37,9 @@ SHARES = (  # nobody is behind these names, and nothing is ever sent
 
 
 VIDEOS = (*(f"{SHOW}/{SHOW} - S01E0{n}.mkv" for n in range(1, 6)), f"{SHOW}/A <b>Door</b>.mkv",
-          "Paper Boats (2019)/Paper Boats (2019).mkv")  # fmt: skip
+          "Paper Boats (2019)/Paper Boats (2019).mkv", "Glass Tide (2021)/Glass Tide (2021).mkv")  # fmt: skip
+
+TITLES = ("Studio <b>A</b>", "Studio B")
 
 
 def _seen(n: int) -> Observation:
@@ -105,12 +108,19 @@ def _asked(store, folder) -> None:
         (media / name).parent.mkdir(parents=True, exist_ok=True)
         (media / name).touch()
     (media / SHOW / "tvshow.nfo").write_text("<tvshow><genre>Anime</genre></tvshow>", encoding="utf-8")
+    (media / VIDEOS[-1]).with_suffix(".nfo").write_text("<movie><genre>Anime</genre></movie>", encoding="utf-8")
     library.add(store, media, "mixed")
     library.sweep(store, now=0)
     for n in range(1, 6):
         found = ("asks", "captions_doubtful") if n == 5 else ("ready", "no_captions")
         sql = "UPDATE file SET item = ?, state = ?, reason = ? WHERE episode = ?"
         store.db.execute(sql, (n, *found, str(n)))
+    path = media / VIDEOS[-1]  # with two dubs, or two mixes of one
+    dubs = tuple(Audio(f"made-up dub {k}", 0.0, 1440.0, (1_440_000,), k, "eng", 2, title) for k, title in enumerate(TITLES))
+    item = store.add_item("Glass Tide", None, "Film")
+    store.record(path, Observation(Stream("made-up film", 0.0, 1440.0, (1_440_000,)), dubs), item)
+    sql = "UPDATE file SET item = ?, state = 'asks', reason = 'performance_unknown', sounds = ? WHERE path = ?"
+    store.db.execute(sql, (item, library.said(dubs), os.fsencode(path)))
 
 
 def fill(folder) -> None:

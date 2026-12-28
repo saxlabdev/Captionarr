@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import exports, library, observe
+from captionarr import exports, library, observe, store
+from captionarr.migrations import MIGRATIONS, SOUNDS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as demo
 from tests import test_library as made
@@ -50,7 +51,7 @@ class Case(made.Case):
     def chosen(self, path):
         """The titles of the sounds that this video gets subtitles for."""
         row = self.store.db.execute("SELECT source FROM sighting WHERE path = ? AND until IS NULL", (os.fsencode(path),))
-        return [observe.labels(path)[n].title for n in self.store.chosen(row.fetchone()["source"])]
+        return [observe.observe(path).audio[n].title for n in self.store.chosen(row.fetchone()["source"])]
 
 
 class Listing(Case):
@@ -103,13 +104,44 @@ class Listing(Case):
         library.choose(self.store, "off", "owner", show=self.one(path).show)
         self.assertEqual(self.groups(), ())
 
-    def test_a_video_that_is_away_or_another_one_by_now_is_counted(self):
-        away, changed = self.show(1, 1, *TWO), self.show(2, 2, *TWO)
+    def test_no_video_is_opened(self):
+        path = self.show(1, 1, *TWO)
         self.run_all()
-        away.unlink()
-        self.sounds(str(changed.relative_to(self.media)), 3, *reversed(TWO))
-        self.assertEqual(library.sounds(self.store, now=self.now), ((), 2))
-        self.assertIn("2 videos could not be looked at", self.run_tool())
+        path.unlink()  # as for the web process, which has no media
+        with mock.patch.object(observe, "_probe", side_effect=AssertionError("it was opened")):
+            (group,) = self.groups()
+        self.assertEqual([a.title for a in group.streams], ["Studio A", "Studio B"])
+
+    def test_another_file_at_the_same_place_is_not_listed_with_the_old_sounds(self):
+        path = self.show(1, 1, *TWO)
+        self.run_all()
+        self.run_tool("--use", self.groups()[0].number, 2)
+        self.sounds(str(path.relative_to(self.media)), 3, *reversed(TWO))
+        self.sweep()
+        self.assertIsNone(self.store.db.execute("SELECT sounds FROM file").fetchone()[0])
+        self.assertEqual(library.sounds(self.store, answered=True, now=self.now), ((), 1))
+        self.assertIn("1 video has to be read first", self.run_tool("--answered"))
+
+    def test_titles_are_kept_only_where_there_is_a_choice(self):
+        self.show(1, 1, ("eng", "Studio A"))
+        self.show(2, 2, *TWO)
+        self.run_all()
+        kept = [row[0] for row in self.store.db.execute("SELECT sounds FROM file ORDER BY path")]
+        self.assertIsNone(kept[0])
+        self.assertIn("Studio B", kept[1])
+
+    def test_a_library_of_the_version_before_is_read_again_where_a_sound_is_open_or_chosen(self):
+        open_, chosen, other = self.show(1, 1, *TWO), self.show(2, 2, *reversed(TWO)), self.show(3, 3, ("eng", "One"))
+        self.run_all()
+        self.run_tool("--use", next(g for g in self.groups() if g.videos[0][1] == str(chosen)).number, 1)
+        self.run_all()
+        step = MIGRATIONS.index(SOUNDS)
+        store.migrate(self.store.db, self.store.folder, step)
+        self.assertNotIn("sounds", [row["name"] for row in self.store.db.execute("PRAGMA table_info (file)")])
+        store.migrate(self.store.db, self.store.folder)
+        self.assertEqual([self.one(p).reason for p in (open_, chosen, other)], ["not_read", "not_read", "no_captions"])
+        self.run_all()
+        self.assertEqual((len(self.groups()), len(self.groups(answered=True))), (1, 1))
 
 
 class Choosing(Case):

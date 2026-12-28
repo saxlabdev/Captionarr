@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Episode, Item, Job, Work } from './api';
+import type { Episode, Item, Job, Sound, Work } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -66,7 +66,7 @@ export function otherwise(reasons: string[], yes: string | null): string[] {
 	const twice = left.includes('two_videos');
 	const rest = left.some((reason) => !SOUND.includes(reason) && reason !== 'two_videos');
 	return [
-		...(sound ? ['The sound cannot be chosen here yet. choose_sound.py lists the sounds and takes your choice.'] : []),
+		...(sound ? ['Choose its sound below, under "Which sound is the English dub?".'] : []),
 		...(twice ? ['Correct the answer for the video that you named, under Answered.'] : []),
 		...(rest ? ['For the rest, only leaving it out helps for now.'] : [])
 	];
@@ -80,6 +80,23 @@ export const GIVEN = {
 	belongs: 'Make subtitles',
 	off: 'Leave out'
 };
+const LANGUAGES = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' });
+function language(code: string): string {
+	try {
+		return LANGUAGES.of(code) ?? code;
+	} catch {
+		return code; // a file may say anything
+	}
+}
+const CHANNELS: Record<number, string> = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1' };
+/** One sound of a video: "2: English, stereo, commentary". Its title comes from the file and is shown on its own. */
+export const sound = (one: Sound) =>
+	`${one.position + 1}: ` +
+	[
+		one.language ? language(one.language) : 'no language given',
+		CHANNELS[one.channels] ?? `${one.channels} channels`,
+		...(one.kind ? [one.kind === 'commentary' ? 'a commentary' : 'describes the picture'] : [])
+	].join(', ');
 const STANDS: Record<string, string> = {
 	official_captions: 'Has official captions',
 	not_anime: 'Is not anime',
