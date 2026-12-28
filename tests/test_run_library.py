@@ -1,0 +1,270 @@
+"""C44: a library goes on by itself, as far as a person said so. Everything is made up."""
+
+import contextlib
+import io
+import os
+import sqlite3
+from unittest import mock
+
+from captionarr import library, orders, remote, store as st
+from captionarr.migrations import MIGRATIONS, ORDERS
+from captionarr.store import Store, StoreError
+from tests import test_demonstrate_episode as made
+from tests.test_make_subtitles import ONE, TWO, Case
+from tools import run_library as tool
+
+
+class Enough(Exception):
+    """The worker would wait now."""
+
+
+class Running(Case):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        for name, picture in (("d", "indigo"), ("e", "coral"), ("f", "khaki")):  # a video belongs to one episode only
+            made.episode(cls.made / f"{name}.mkv", picture=picture)
+
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.state)
+        self.addCleanup(self.store.close)
+        self.said, self.asked = [], 0
+        self.worker = self.start()
+
+    def start(self, out="", **more):
+        def ears(names=()):
+            self.asked += 1
+            return self.listener
+
+        return tool.Worker(self.store, self.state, str(self.out) if out == "" else out, ears, self.said.append, **more)
+
+    def turns(self, worker=None, most=20):
+        """As many turns as there are until it would wait. Gives what was said."""
+        self.said.clear()
+        with mock.patch.object(library, "SETTLED", 0.0), contextlib.redirect_stderr(io.StringIO()):
+            for _ in range(most):
+                if not (worker or self.worker).turn():
+                    break
+            else:
+                self.fail("it goes round in circles")
+        for private in (made.SECRET, "Lanterns", "Vacant", str(self.top)):
+            self.assertNotIn(private, "".join(self.said))
+        return self.said
+
+    def give(self, answer, show=None):
+        return orders.give(self.store, answer, "a test", show)
+
+    def show(self, title):
+        return next(f.show for f in library.files(self.store) if title in f.path)
+
+    def test_without_an_answer_nothing_happens(self):
+        with mock.patch.object(library, "sweep", side_effect=AssertionError):
+            self.assertEqual(self.turns(), ["Waiting for an answer: sample or all"])
+            self.assertEqual(self.turns(), [])  # said once
+            self.assertEqual(self.turns(self.start()), ["Waiting for an answer: sample or all"])  # as after a restart
+        self.assertEqual((self.asked, self.listener.heard, self.out.exists()), (0, 0, False))
+
+    def test_a_sample_is_one_subtitle_also_after_a_restart(self):
+        self.give("sample")
+        self.assertEqual(self.turns()[-1], "Waiting for an answer: sample or all")
+        self.assertIn("The sample is there", self.said)
+        self.assertEqual((len(self.subtitles()), self.listener.heard), (1, 1))
+        done = orders.newest(self.store)
+        made_of = next(f.item for f in library.files(self.store) if f.path == str(self.subtitles()[0]))
+        self.assertEqual((done.end, done.item, done.open), ("done", made_of, False))
+        self.turns(self.start())
+        self.assertEqual(len(self.subtitles()), 1)
+
+    def test_a_sample_of_a_show(self):
+        self.give("sample", self.show(TWO))
+        self.turns()
+        self.assertEqual(self.subtitles(), [self.videos[2]])
+
+    def test_all_goes_on_with_what_comes_later_and_stops_when_told(self):
+        self.give("all")
+        self.assertEqual(self.turns()[-1], "Nothing to do. New videos are found by themselves")
+        self.assertEqual(self.subtitles(), self.videos[:3])
+        self.put(ONE, 3, "d")
+        self.turns()
+        self.assertIn("read: ready, no_captions", self.said)
+        self.assertEqual(len(self.subtitles()), 4)
+        self.give("stop")
+        self.put(ONE, 4, "e")
+        self.assertEqual(self.turns(), ["Stopped"])
+        self.assertEqual(len(self.subtitles()), 4)
+
+    def test_a_stop_is_obeyed_before_the_next_video(self):
+        self.give("all")
+        with mock.patch.object(library, "SETTLED", 0.0):
+            self.assertTrue(self.worker.turn())
+        self.give("stop")
+        self.turns()
+        self.assertEqual(len(self.subtitles()), 1)
+
+    def test_a_video_gets_its_subtitle_before_the_next_is_read(self):
+        self.give("all")
+        self.turns()
+        self.put(ONE, 3, "d")
+        self.put(ONE, 4, "e")
+        self.turns()
+        steps = [line.split(":")[0] for line in self.said]
+        self.assertEqual(steps[:4], ["read", "4", "read", "5"])
+
+    def test_one_that_fails_waits_for_a_change_or_an_answer(self):
+        self.give("all")
+        with mock.patch.object(tool.Maker, "make", return_value="made_up") as make:
+            self.turns()
+            self.assertEqual(make.call_count, 3)
+            self.turns()
+            self.assertEqual(make.call_count, 3)
+            self.put(TWO, 1, "f")  # another file at the same path
+            self.turns()
+            self.assertEqual(make.call_count, 4)
+            self.give("all")
+            self.turns()
+            self.assertEqual(make.call_count, 7)
+
+    def test_a_sample_is_given_up_after_three_failures(self):
+        self.put(ONE, 3, "d")
+        self.give("sample")
+        with mock.patch.object(tool.Maker, "make", return_value="made_up") as make:
+            self.turns()
+        self.assertEqual((make.call_count, orders.newest(self.store).end), (tool.FAILURES, "failed"))
+
+    def test_a_sample_without_a_ready_video_says_so(self):
+        self.give("all")
+        self.turns()
+        self.give("sample")
+        self.assertIn("No video is ready for a sample", self.turns())
+        self.assertEqual(orders.newest(self.store).end, "nothing_ready")
+
+    def test_a_library_that_is_away_does_not_end_a_sample(self):
+        os.rename(self.anime, self.top / "elsewhere")
+        self.give("sample")
+        self.assertIn("Waiting for videos that are away or still being copied", self.turns())
+        self.assertTrue(orders.newest(self.store).open)
+        os.rename(self.top / "elsewhere", self.anime)
+        self.turns()
+        self.assertEqual(len(self.subtitles()), 1)
+
+    def test_a_video_that_cannot_be_read_is_not_tried_in_a_circle(self):
+        self.put(ONE, 3, "d")
+        self.give("all")
+        with mock.patch.object(library, "look", side_effect=StoreError("made up")) as look:
+            self.turns()
+            self.turns()
+        self.assertEqual(look.call_count, 1)
+
+    def test_a_folder_that_cannot_be_written_to_is_said_before_anything_is_heard(self):
+        self.give("sample")
+        for out in (str(self.out), None):
+            with mock.patch.object(tool, "_closed", return_value=True):
+                self.assertIn("cannot be written to", self.turns(self.start(out))[-1])
+            self.assertEqual((self.listener.heard, orders.newest(self.store).open), (0, True))
+        self.turns(self.start(None))
+        self.assertEqual(len(list(self.anime.rglob("*.eng.ass"))), 1)
+
+    def test_a_service_that_is_away_is_said_once_and_asked_again(self):
+        self.give("all")
+        waits, real = [], self.listener.request
+        self.listener.request = mock.Mock(side_effect=remote.Away("away"))
+
+        def wait(seconds):
+            waits.append(seconds)
+            if sum(waits) == 2 * tool.PAUSE:
+                self.listener.request = real
+            if sum(waits) > 3 * tool.PAUSE:
+                raise Enough
+
+        with mock.patch.object(library, "SETTLED", 0.0), self.assertRaises(Enough):
+            self.worker.run(wait)
+        self.assertEqual(self.said.count("Waiting: the speech service cannot hear now: away"), 1)
+        self.assertEqual(len(self.subtitles()), 3)
+
+    def broken(self, minutes):
+        """Runs with a model that breaks down for so long, and a while after that."""
+        waits, real = [], self.listener.hear
+        self.listener.hear = mock.Mock(side_effect=RuntimeError(made.SECRET))
+
+        def wait(seconds):
+            waits.append(seconds)
+            if sum(waits) == minutes * tool.PAUSE:
+                self.listener.hear = real
+            if sum(waits) > (minutes + 2) * tool.PAUSE:
+                raise Enough
+
+        with mock.patch.object(library, "SETTLED", 0.0), self.assertRaises(Enough):
+            self.worker.run(wait)
+        self.assertEqual([line for line in self.said if made.SECRET in line], [])
+
+    def test_a_model_that_breaks_down_costs_no_video(self):
+        self.give("all")
+        self.broken(minutes=2)
+        self.assertIn("Waiting: the speech model does not run here", self.said)
+        self.assertEqual(len(self.subtitles()), 3)
+        self.assertGreater(self.asked, 1)  # loaded anew
+
+    def test_a_video_that_always_breaks_the_model_does_not_hold_up_the_others(self):
+        self.give("all")
+        self.broken(minutes=3)
+        self.assertEqual(len(self.subtitles()), 2)
+
+    def test_a_new_answer_is_seen_soon(self):
+        waits = []
+
+        def wait(seconds):
+            waits.append(seconds)
+            if len(waits) == 2:
+                self.give("sample")
+            if len(waits) > 2:
+                raise Enough
+
+        with mock.patch.object(library, "SETTLED", 0.0), self.assertRaises(Enough):
+            self.worker.run(wait)
+        self.assertEqual((waits, len(self.subtitles())), ([tool.BLINK] * 3, 1))
+
+
+class Answers(Case):
+    def test_what_is_refused(self):
+        with Store(self.state) as store:
+            for wrong in (("start", "me", None), ("all", "", None), ("all", "me", 1), ("sample", "me", 99)):
+                with self.subTest(wrong), self.assertRaises(StoreError):
+                    orders.give(store, *wrong)
+            sample = orders.give(store, "sample", "me")
+            for wrong in (("done", None), ("failed", 1), ("other", None)):
+                with self.subTest(wrong), self.assertRaises(StoreError):
+                    orders.end(store, sample, *wrong)
+            orders.end(store, sample, "failed")
+            for change in ("DELETE FROM library_order_end", "UPDATE library_order SET answer = 'all'"):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    store.db.execute(change)
+            with self.assertRaises(StoreError):
+                orders.end(store, orders.give(store, "all", "me"), "failed")
+
+    def test_an_older_version_drops_the_answers_and_nothing_else(self):
+        with Store(self.state) as store:
+            orders.give(store, "all", "me")
+            before = [tuple(r) for r in store.db.execute("SELECT * FROM file")]
+            st.migrate(store.db, store.folder, MIGRATIONS.index(ORDERS))
+            self.assertEqual([tuple(r) for r in store.db.execute("SELECT * FROM file")], before)
+        with Store(self.state) as store:
+            self.assertIsNone(orders.newest(store))  # so nothing starts after going back and forth
+
+    def test_the_command(self):
+        def call(*more):
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                return tool.main([str(self.state), *more], wait=mock.Mock(side_effect=KeyboardInterrupt)), said.getvalue()
+
+        self.assertEqual(call("--answer", "sample"), (0, "noted\n"))
+        with mock.patch.object(tool, "Whisper", self.recogniser), mock.patch.object(library, "SETTLED", 0.0):
+            code, said = call(str(self.out), "--model", "made up")
+        self.assertEqual((code, len(self.subtitles())), (130, 1))
+        self.assertIn("The sample is there", said)
+        self.assertEqual(call("--answer", "sample", "--show", "99")[0], 1)
+        self.assertEqual(call(str(self.anime / "out"), "--model", "made up")[0], 1)
+        for wrong in ((), ("a", "--beside", "--model", "m"), ("a", "--answer", "all"), ("--answer", "all", "--show", "1"),
+                      ("a",)):  # fmt: skip
+            with self.subTest(wrong), self.assertRaises(SystemExit):
+                call(*wrong)
