@@ -510,12 +510,13 @@ def look(
     was_read = again and row["state"] is not None and (before.state, before.reason) == (row["state"], row["reason"])
     if before.reason != "not_read" and not was_read:
         return before
-    item = None
+    item = choice = None
     try:
         seen = observe(path)
         if (seen.state[2], seen.state[3]) != (row["size"], row["changed"]):
             raise Unusable("incomplete_video", "this is not the file that was noted")
         item, state, reason = _identify(store, path, row, seen)
+        choice = _last_choice(store, item)
         if state is None:
             source = store.record(path, seen, item).source
             state, reason = _judge(store, path, source, seen, hear, tell)
@@ -524,12 +525,18 @@ def look(
             return before
         state, reason = ("waiting" if no.reason in WAITS_FOR else "held"), no.reason
     with _writing(store.db):  # if the file was noted anew in the meantime, this answer is about an old one
+        if _last_choice(store, item) != choice:  # and if another sound was chosen, about that of another
+            state = reason = None
         store.db.execute(
             "UPDATE file SET item = ?, state = ?, reason = ? WHERE path = ? AND size = ? AND changed = ? AND beside = ?"
             " AND show = ? AND season IS ? AND episode = ?",
             (item, state, reason, place, *(row[k] for k in ("size", "changed", "beside", "show", "season", "episode"))),
         )
     return _file(store, path, now)
+
+
+def _last_choice(store: Store, item: int | None) -> int | None:
+    return store.db.execute("SELECT max(id) FROM choice WHERE item = ?", (item,)).fetchone()[0]
 
 
 def look_all(
