@@ -218,6 +218,25 @@ def state(video) -> tuple:
     return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns
 
 
+def _labelled(position: int, stream: dict, heard: Stream) -> Audio:
+    tags, marks = stream.get("tags", {}), stream.get("disposition", {})
+    return Audio(
+        *(heard.fingerprint, heard.start, heard.end, heard.marks, position),
+        *(language(tags.get("language")), int(stream.get("channels") or 0)),
+        title=str(tags.get("title") or ""),
+        default=bool(marks.get("default")),
+        comment=bool(marks.get("comment")),
+        descriptive=bool(marks.get("visual_impaired") or marks.get("descriptions")),
+    )
+
+
+def labels(video) -> tuple[Audio, ...]:
+    """What the file says about its sounds. They are not read, so the fingerprints are empty and match nothing."""
+    streams = _probe(os.path.abspath(video)).get("streams", [])
+    sound = [s for s in streams if s["codec_type"] == "audio"]
+    return tuple(_labelled(n, s, Stream("", 0.0, 0.0, ())) for n, s in enumerate(sound))
+
+
 def observe(video) -> Observation:
     """Raises :class:`Unusable` instead of describing a file that is damaged, still being copied or has no picture."""
     video = os.path.abspath(video)  # FFmpeg takes "part 1: name.mkv" for a protocol
@@ -242,17 +261,6 @@ def observe(video) -> Observation:
         raise Unusable("incomplete_video", "the file went away while it was read") from error
     if after != before:
         raise Unusable("incomplete_video", "the file changed while it was read")
-    tracks = []
-    for n, (s, a) in enumerate(zip(sound, audio, strict=True)):
-        tags, marks = s.get("tags", {}), s.get("disposition", {})
-        tracks.append(
-            Audio(
-                *(a.fingerprint, a.start, a.end, a.marks, n, language(tags.get("language")), int(s.get("channels") or 0)),
-                title=str(tags.get("title") or ""),
-                default=bool(marks.get("default")),
-                comment=bool(marks.get("comment")),
-                descriptive=bool(marks.get("visual_impaired") or marks.get("descriptions")),
-            )
-        )
+    tracks = [_labelled(n, s, a) for n, (s, a) in enumerate(zip(sound, audio, strict=True))]
     main = next(s for s in pictures if not s.get("disposition", {}).get("attached_pic"))
     return Observation(picture, tuple(tracks), before, fps=_picture_rate(main))
