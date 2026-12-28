@@ -378,7 +378,23 @@ SOUNDS = (
     ("ALTER TABLE file DROP COLUMN sounds",),
 )
 
+# A choice of sound that was taken back. An older version knows only choices, so there the item keeps none.
+UNDONE = (
+    (
+        """CREATE TABLE choice_undone (
+            choice INTEGER PRIMARY KEY REFERENCES choice (id), given_by TEXT NOT NULL, created REAL NOT NULL
+        ) STRICT""",
+    ),
+    (
+        """CREATE TEMP TABLE without AS SELECT item FROM choice
+            GROUP BY item HAVING max(id) IN (SELECT choice FROM choice_undone)""",
+        "DROP TABLE choice_undone",
+        "DELETE FROM choice WHERE item IN (SELECT item FROM without)",
+        "DROP TABLE without",
+    ),
+)
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE,
 )  # fmt: skip

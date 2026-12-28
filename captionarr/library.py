@@ -35,6 +35,7 @@ KINDS = ("anime", "mixed")
 # "belongs": it is wanted here. "on": also if it has official captions. "off": leave it out. "open" takes it back.
 ANSWERS = ("belongs", "on", "off", "open")
 OFFICIAL = ("official_captions", "captions_beside", "captions_doubtful")
+ANOTHER = '{"because": "another sound was chosen"}'  # the evidence of a verdict that only a choice made
 SOUND = ("performance_unknown", "audio_unclear", "chosen_dub_missing")  # settled by choosing a sound
 SKIPPED_FOLDERS = ("@eadir", "#recycle", "$recycle.bin", "lost+found", "system volume information")
 UNCLEAR = ("which_episode", "which_show")  # settled by saying which episode this one video is
@@ -489,14 +490,45 @@ def choose_sounds(store: Store, answers: list[tuple[Sounds, int]], by: str) -> N
                 if store.compare(old, recording) == "unknown":
                     store._add(
                         "INSERT INTO verdict (a, b, answer, given_by, evidence, created) VALUES (?, ?, ?, ?, ?, ?)",
-                        *(*sorted((old, recording)), "other", by, '{"because": "another sound was chosen"}', time.time()),
+                        *(*sorted((old, recording)), "other", by, ANOTHER, time.time()),
                     )
         for item, recording in kept:
             store._choose(item, recording, by)
-        for group, _ in answers:
-            for _, path in group.videos:  # and other files of the same episode, which the choice is for too
-                sql = "UPDATE file SET state = NULL, reason = NULL WHERE item = (SELECT item FROM file WHERE path = ?)"
-                store.db.execute(sql, (os.fsencode(path),))
+        _judge_again(store, (item for item, _ in kept))
+
+
+def undo_sounds(store: Store, groups: list[Sounds], by: str) -> None:
+    """Takes back the choice that each group lists, or nothing at all. The videos are read once more and ask again.
+
+    What a choice said about two sounds goes with it. Otherwise they would count as two known dubs, which is no question."""
+    with _writing(store.db):
+        items = {}
+        for group in groups:
+            for seen, path in group.videos:
+                row = store.db.execute(
+                    "SELECT s.source, f.item FROM file f JOIN sighting s ON s.path = f.path AND s.until IS NULL"
+                    " WHERE s.id = ? AND f.path = ? AND f.item IS NOT NULL",
+                    (seen, os.fsencode(path)),
+                ).fetchone()
+                if row is None or not group.chosen or tuple(store.chosen(row["source"])) != group.chosen:
+                    raise StoreError("a video or its sound changed in the meantime, so list them again")
+                items[row["item"]] = store._choice(row["source"])["id"]
+        for item, choice in items.items():
+            sql = "INSERT INTO choice_undone (choice, given_by, created) VALUES (?, ?, ?)"
+            store.db.execute(sql, (choice, by, time.time()))
+            store.db.execute(
+                "INSERT INTO verdict (a, b, answer, given_by, evidence, created)"
+                " SELECT a, b, 'unknown', ?, NULL, ? FROM verdict WHERE evidence = ? AND id IN (SELECT max(v.id)"
+                " FROM verdict v JOIN recording r ON r.id = v.a WHERE r.item = ? GROUP BY v.a, v.b)",
+                (by, time.time(), ANOTHER, item),
+            )
+        _judge_again(store, items)
+
+
+def _judge_again(store: Store, items) -> None:
+    """Every file of these episodes, because a choice is for all of them."""
+    sql = "UPDATE file SET state = NULL, reason = NULL WHERE item = ?"
+    store.db.executemany(sql, [(item,) for item in items])
 
 
 def _given(store: Store, path: bytes, size: int, changed: int):
@@ -734,7 +766,7 @@ def look(
     with _writing(store.db):  # if the file was noted anew in the meantime, this answer is about an old one
         if _last_choice(store, item) != choice:  # and if another sound was chosen, about that of another
             state = reason = None
-        if reason in SOUND or _last_choice(store, item):
+        if reason in SOUND or (_last_choice(store, item) or (0, 0))[1]:
             told = said(seen.audio)
         store.db.execute(
             "UPDATE file SET item = ?, state = ?, reason = ?, sounds = ? WHERE path = ? AND size = ? AND changed = ?"
@@ -744,8 +776,11 @@ def look(
     return _file(store, path, now)
 
 
-def _last_choice(store: Store, item: int | None) -> int | None:
-    return store.db.execute("SELECT max(id) FROM choice WHERE item = ?", (item,)).fetchone()[0]
+def _last_choice(store: Store, item: int | None) -> tuple[int, bool] | None:
+    """The newest choice, and whether it still stands."""
+    sql = "SELECT id, id NOT IN (SELECT choice FROM choice_undone) FROM choice WHERE item = ? ORDER BY id DESC LIMIT 1"
+    row = store.db.execute(sql, (item,)).fetchone()
+    return row and (row[0], bool(row[1]))
 
 
 def look_all(

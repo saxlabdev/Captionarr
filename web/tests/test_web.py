@@ -403,6 +403,10 @@ class Answers(Served):
         self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": "?"})[0], 422)
         self.assertEqual(self.dump(), before)
         self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": 0, "seen": [1]})[0], 200)
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {"number": one["number"], "seen": [0]})[0], 422)
+        status, now = self.said("/api/v1/questions/sound", "POST", {**given, "position": None, "seen": [0]})
+        self.assertEqual((status, now["sounds"]), (200, []))
+        self.assertIn(f"sound of {one['number']}: open", [x["about"] for x in self.json("/api/v1/record?what=answer")["lines"]])
         self.assertIn(f"sound of {one['number']}: 1", [line["about"] for line in self.json("/api/v1/record?what=answer")["lines"]])
 
     def test_the_record_says_it_with_numbers_and_no_name(self):

@@ -432,11 +432,13 @@ class Store:
         )
 
     def _choice(self, source: int):
-        return self._one(
-            "SELECT h.recording FROM choice h JOIN cut c ON c.item = h.item JOIN source s ON s.cut = c.id"
-            " WHERE s.id = ? ORDER BY h.id DESC LIMIT 1",
+        """The newest choice, or None if there is none or it was taken back. An older one never returns."""
+        row = self._one(
+            "SELECT h.id, h.recording, u.choice AS undone FROM choice h LEFT JOIN choice_undone u ON u.choice = h.id"
+            " JOIN cut c ON c.item = h.item JOIN source s ON s.cut = c.id WHERE s.id = ? ORDER BY h.id DESC LIMIT 1",
             source,
         )
+        return row if row and row["undone"] is None else None
 
     def has_choice(self, source: int) -> bool:
         """Whether a dub was chosen for this item, also when this file does not carry it."""

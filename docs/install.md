@@ -398,7 +398,7 @@ subtitle, run `read_library.py` with `--model` and without `--only-add`. It read
 each run, and says what it found.
 
 What is counted as `asks` waits for you. The page Questions of the [web interface](#the-web-interface) shows it and takes
-your answers, all but the choice of a sound. The commands below do the same. `answer_questions.py` lists it by show and
+your answers. The commands below do the same. `answer_questions.py` lists it by show and
 takes your answers, for example `--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an
 answer is for one episode, as in `--show 12 --make 41`. The lists name your shows, so keep them private:
 
@@ -418,7 +418,8 @@ docker compose exec captionarr python3 -B tools/name_videos.py /config/state
 
 Where it is unclear which sound of a video is the English dub, the page Questions lists the sounds and takes your choice.
 `choose_sound.py` does the same. Play the video that it names, and choose with `--use 41 2`: sound 2 for the videos of
-number 41. It is read again after that, once Captionarr goes on with all. This shows the list:
+number 41. `--undo 41` takes that choice back. The video is read again after either, once Captionarr goes on with all. This
+shows the list:
 
 ```sh
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
