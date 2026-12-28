@@ -60,7 +60,7 @@ class Adapter(unittest.TestCase):
         count = types.SimpleNamespace(Tokenizer=types.SimpleNamespace(from_file=self.tokenizer))
         self.spoken, detector = [], types.SimpleNamespace(VadOptions=dict, get_speech_timestamps=self.detect)
         fakes = {"ctranslate2": self.runtime, "faster_whisper": library, "numpy": numpy, "tokenizers": count,
-                 "faster_whisper.vad": detector}  # fmt: skip
+                 "faster_whisper.vad": detector, "onnxruntime": types.SimpleNamespace()}  # fmt: skip
         patch = mock.patch.dict("sys.modules", fakes)
         patch.start()
         self.addCleanup(patch.stop)
@@ -317,7 +317,7 @@ class Adapter(unittest.TestCase):
             self.assertEqual((len(heard), kept()), (2, [2, 1]))  # the first piece was not heard again
 
     def test_a_library_that_is_not_installed_is_named(self):
-        for name in ("ctranslate2", "faster_whisper"):
+        for name in ("ctranslate2", "faster_whisper", "onnxruntime"):
             with mock.patch.dict("sys.modules", {name: None}), self.assertRaisesRegex(Missing, name):
                 Whisper(self.folder).request()
 

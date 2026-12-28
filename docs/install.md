@@ -99,7 +99,7 @@ the old model and its record stay until the new ones are in place, and come back
 $ python3 -B tools/check_install.py --model models/large-v3-turbo --state state
 ok  ffprobe and ffmpeg are on the path
 ok  a model of 1547 MiB, all 5 files there
-ok  faster-whisper, ctranslate2 and tokenizers are installed
+ok  faster-whisper, ctranslate2, tokenizers and onnxruntime are installed
 ok  the state folder can be written
 ```
 

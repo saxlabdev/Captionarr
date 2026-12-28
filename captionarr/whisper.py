@@ -93,8 +93,8 @@ def _digest(folder: pathlib.Path) -> tuple[str, dict[str, tuple]]:
 class Whisper:
     """A :class:`speech.Recognizer`. The model is loaded when a piece is heard, and not to look up old words.
 
-    Without a ``prompt`` or ``names`` every window gets a short example of good marks.
-    ``prompt`` reaches only the beginning of a piece. ``names`` are given to every window of 30 seconds, the most
+    Without a ``prompt``, or ``names`` that have room, every window gets a short example of good marks.
+    ``prompt`` reaches only the beginning of a piece. ``names`` are given to every window, the most
     important first: those from the first one without room on are left out, and the request holds what was sent."""
 
     def __init__(
@@ -128,6 +128,7 @@ class Whisper:
     def _request(self) -> Request:
         versions = f"faster-whisper {_library('faster_whisper').__version__}, ctranslate2 {self._runtime.__version__}"
         how = {**SETTINGS, "device": self.device, "compute": self.compute, "seed": SEED}
+        _library("onnxruntime")  # comes with faster-whisper, and its detector fails late without it
         how["cut"] = {"most": pauses.MOST, **PAUSES}
         revision, self._read = _digest(self.folder)
         prompt = self.prompt
