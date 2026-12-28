@@ -119,23 +119,24 @@ class Episode:
         self.trace("captions", verdicts=[v.result for v in found.verdicts], result=found.action, reason=found.reason)
         if found.action != "process" and not self.anyway:
             raise Held(found.reason)
-        if self.signs_too:
-            self.signs(found.verdicts)
-        if self.terms:
-            self.names(found.verdicts)
+        if self.signs_too or self.terms:
+            tracks = captions.translated(self.video, found.verdicts)  # once, because it reads the whole file
+            if self.signs_too:
+                self.signs(tracks)
+            if self.terms:
+                self.names(tracks)
 
-    def names(self, verdicts):
+    def names(self, tracks):
         """Chooses the names for the second hearing by the translations. Without any there is no second hearing."""
-        read = [signs.read(t, self.seen.picture.start) for t in captions.translated(self.video, verdicts).values()]
+        read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
         self.named = self.hearing([n.text for n in found.names]) if found.names else None
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
         self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
                    sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
 
-    def signs(self, verdicts):
+    def signs(self, tracks):
         """Keeps the signs and lyrics of the translated track that has the most. Without any the file is as it was."""
-        tracks = captions.translated(self.video, verdicts)
         stream, found = signs.choose(tracks, self.seen.picture.start) or (None, signs.Found((), {}))
         self.top = signs.keep(self.store, self.source, stream, found) if found.lines else None
         kinds = Counter(line.kind for line in found.lines)

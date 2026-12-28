@@ -156,6 +156,18 @@ def translated(video, verdicts: Iterable[Verdict]) -> dict[int, str]:
     return texts
 
 
+def english(video) -> dict[int, str]:
+    """The text tracks inside the video that say they are English, as FFmpeg writes them. Nothing is compared, so they
+    are translations only if it is known that the video has no captions of its dub. Empty if it cannot be read."""
+    video, wanted = os.path.abspath(video), []
+    for n, stream in enumerate(_streams(video) or ()):
+        tags = stream.get("tags", {})
+        marked = str(tags.get("title") or "").strip().casefold() in MARKS
+        if language(tags.get("language")) == "eng" and stream.get("codec_name") in TEXT and not marked:
+            wanted.append(n)
+    return _texts(video, wanted)
+
+
 def beside(store: Store, video) -> tuple[Track, ...]:
     """The subtitle files that a player would offer with this video, unless their name gives another language."""
     folder, name = os.path.split(os.path.abspath(video))

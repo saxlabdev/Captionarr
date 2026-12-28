@@ -9,13 +9,13 @@
 | Milestone | State |
 | --- | --- |
 | M0, M1, M2 | Closed |
-| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line. Built and off: name correction, and signs and lyrics at the top. AI repair (C38) is not begun |
+| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names. Built and off: signs and lyrics at the top. AI repair (C38) is not begun |
 | M4 | Install, login, reading pages, library and hearing on another computer are built. Subtitles are made by command. Missing: starting work from a page, the guided first sample (C44) and most of C45 and C46 |
 | M5, M6, M7 | Not begun |
 
 **Order from here.** The foundation is ahead of what a viewer sees, so words and names come first:
 
-1. Finish the [name test on eleven shows](https://github.com/saxlabdev/captionarr/issues/261), and let library runs use name correction. It stays off by default until the owner decides.
+1. Test name correction on unused shows, before 1.0. It needs two, and [passed on used ones](benchmarks/2026-12-28-names-eleven-shows.md).
 2. Test AI repair with a free local model (C38).
 3. Then go on with C44, C45 and C60, so that a library works without commands.
 

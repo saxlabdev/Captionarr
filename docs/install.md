@@ -383,6 +383,12 @@ the videos, where a player looks for them. For this the container has to see the
 for this command and only if you want it. `remove_subtitles.py /config/state --remove` takes back every one that nobody
 changed.
 
+**Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
+[web interface](#the-web-interface), `make_subtitles.py` looks up the names for the shows it works on, hears each episode
+once more with those that its translation has, and corrects misheard ones. That takes about half a minute more for an
+episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
+there already stays as it is.
+
 With your [own speech service](#hear-on-another-computer), leave out `--model`. The first run then makes the library, stops and
 asks for the permission.
 
@@ -464,8 +470,8 @@ hour; `docker compose restart web` prints a new one until there is a password.
   another version, the log says so and the container tries again.
 - **Its login** is `access.db` in the same folder. It is not in a backup, so set it up again after a restore.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
-- **Sharing** with other services is off. Wikidata and Anime News Network can be allowed, for the names of characters,
-  but nothing asks them yet.
+- **Sharing** with other services is off. Wikidata and Anime News Network can be allowed, for the names of characters.
+  `make_subtitles.py` then [corrects misheard names](#make-the-library) too.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.
 - **Another port:** `CAPTIONARR_WEB_PORT`.
