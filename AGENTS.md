@@ -34,4 +34,4 @@ Claude Code, Codex and Hermes have the same role and permissions. Their rows are
 
 Use [development workflow](docs/DEVELOPMENT.md) for branches, tests, status and escalation. Report material findings and blockers promptly. Leave an issue handoff and consolidate progress at milestones. Challenge a settled choice through a dated [decision record](docs/decisions/README.md) with evidence, alternatives, tradeoffs and rollback. Follow the existing decision until its replacement is accepted. Escalate unresolved product, architecture and strategy disputes to the owner.
 
-This is a planning repository at inception. Never claim an application command, benchmark, CI result or release exists before it can be verified.
+The first pre-release exists, and 1.0 does not. The [roadmap](docs/ROADMAP.md#where-it-stands) says where the work stands. Never claim an application command, benchmark, CI result or release exists before it can be verified.

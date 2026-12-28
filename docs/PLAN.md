@@ -8,6 +8,8 @@ Build a dependable open-source companion for self-hosters who watch anime dubbed
 
 ## How to start
 
+The first two points are done, except that no result counts as a registered comparison yet. The [roadmap](ROADMAP.md#where-it-stands) says what comes next.
+
 - Establish synthetic test cases, a common result format and an isolated comparison with the frozen 0.9.x line. Compare identical inputs. Measure differences before porting behavior.
 - Build one complete path from import to verified local sidecar before expanding the interface or adding remote workers. Preserve known failure cases as tests. The prototype must explain what needs work, what is still playable and which evidence counts as a fresh build.
 - Once the source, job, revision and delivery contracts are stable, proceed in parallel on accuracy, presentation, editing and library automation. Integrate at each demonstration. Stop and resolve contract conflicts before parallel changes corrupt state.
