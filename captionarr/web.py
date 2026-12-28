@@ -30,7 +30,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import answers, demo, folders, presence, record, remote, sharing, themes, views, work
+from . import answers, demo, folders, presence, reasons, record, remote, sharing, themes, views, work
 from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -69,6 +69,7 @@ QUIET = {"tracing": False, "metrics": False, "logs": False, "operation_spans": F
 
 Limit = Annotated[int, Query(ge=1, le=views.MOST)]
 What = Literal[*record.WHAT]
+Rows = Annotated[int, Query(ge=1, le=reasons.MOST)]
 Number = Annotated[int, Query(ge=0, le=2**63 - 1)]
 
 
@@ -408,6 +409,16 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
             work.answer(store, given.answer, given.seen)
         return working()
+
+    @app.get("/api/v1/videos")
+    def videos() -> reasons.Reasons:
+        with answers.opened(folder) as store:
+            return reasons.reasons(store)
+
+    @app.get("/api/v1/videos/{state}/{reason}")
+    def of_reason(state: str, reason: str, limit: Rows = 200) -> reasons.Listed:
+        with answers.opened(folder) as store:
+            return reasons.listed(store, state, reason, limit)
 
     @app.get("/api/v1/folders")
     def named() -> folders.Folders:

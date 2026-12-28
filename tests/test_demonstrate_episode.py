@@ -44,9 +44,9 @@ def lines(words):
             (words[n : n + 8] for n in range(0, len(words), 8))]  # fmt: skip
 
 
-def styled(*rows):
+def styled(*rows, dialogue=True):
     """A translated track with styles: dialogue all through it, and rows of a style, two times and a text."""
-    rows = [("Default", a, b, text) for a, b, _, text in lines(script("meaning"))] + list(rows)
+    rows = [("Default", a, b, text) for a, b, _, text in lines(script("meaning")) if dialogue] + list(rows)
     return render.HEADER + "".join(
         f"Dialogue: 0,{render._clock(round(a * 100))},{render._clock(round(b * 100))},{style},,0,0,0,,{text}\n"
         for style, a, b, text in rows
@@ -140,6 +140,8 @@ class Demonstration(unittest.TestCase):
         episode(cls.made / "more-signs.mkv", text=styled(*rows, ("Signs", 30, 33, "Station")))
         episode(cls.made / "unknown.mkv", text=styled(*rows), language="und")
         episode(cls.made / "cut.mkv", OTHER, picture="maroon")
+        signs = [("Signs", n, n + 0.9, f"Orrin Street {n}") for n in range(1, 55)]
+        episode(cls.made / "only-signs.mkv", text=styled(*signs, dialogue=False))
         episode(cls.made / "names.mkv", text=styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn")))
 
     def setUp(self):
@@ -326,8 +328,14 @@ class Demonstration(unittest.TestCase):
         self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
         self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
                                              "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
+        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 2}])
+        text = self.subtitle.read_text("utf-8")
+        # The line at that moment has the name, so a word more is taken there. Elsewhere the lines do not have it.
+        self.assertEqual([text.count(w) for w in ("Orrin", "Orrin never", "indeed")], [2, 1, 0])
+        # Signs name the character, but without any dialogue they decide nothing beside the name
+        self.folder = self.root / "signs only"
+        self.assertEqual(self.go("only-signs", terms=terms(*given), hearing=hearing), "done")
         self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 1}])
-        self.assertEqual(self.subtitle.read_text("utf-8").count("Orrin"), 1)
         # Nothing that may be sent, or no translation: no second hearing, and the usual subtitle
         weak = terms(("Orrin", "translation_evidence"), ("Vess", "suggestion"))
         for name, found in (("names", weak), ("names", terms(("Quillon", "wiki_metadata"))), ("plain", terms(*given))):
@@ -366,7 +374,7 @@ class Demonstration(unittest.TestCase):
         self.folder = self.root / "both"
         self.assertEqual(self.go("names", terms=terms(), hearing=lambda chosen: Named()), "done")
         self.assertEqual(self.of("glossary"), [{"heard": 1, "doubts": 3, "listed": 2, "unknown": 0}])
-        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 1}])
+        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 2}])
         self.assertEqual(rows()[0], (3, 3, "replaced"))
         # A name that only a suggestion or a translation has is no reason to doubt a word
         for source in ("suggestion", "translation_evidence"):

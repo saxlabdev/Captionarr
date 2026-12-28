@@ -151,7 +151,7 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
 - **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard, and one that closes later stops it at that video. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
-- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
+- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). The translation then also decides [at other words that differ](#where-the-translation-decides). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
 - **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
@@ -301,6 +301,20 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 This is stricter than what was tested, where every such place was taken. On the 37 episodes of that test, counted afterwards by the captions, it takes 408 corrections that lower the word errors, 7 that change nothing and none that raise them. It leaves 58 open: 45, 11 and 2. The kept ones together still meet every limit of that test. It was written knowing those episodes, so this is a description and no new test.
 
 A failed second hearing stops the output, so that a subtitle without the corrections is never published as if they had been tried. A subtitle that is there already is left alone.
+
+#### Where the translation decides
+
+Where the names came from a translation inside the video, `second.Translated` takes the place of `second.Names`, by [decision 0017](decisions/0017-translation-decides.md). It passed [a test on eleven used shows](benchmarks/2026-12-28-translation-rule.md). One word for one word at a name is taken as before. All other places where the second hearing has up to four heard words differently are doubts too:
+
+| Step | Rule |
+| --- | --- |
+| Lines | At most two of the same moment, from the one translated track with the most dialogue, the first of equals |
+| Telling words | Every word outside a fixed list of common ones, without accents and a simple ending, each counted once |
+| Choice | The hearing that alone shares more telling words with the lines. If neither does, the second one, if two or more words were heard and the two are less than 0.90 alike |
+| Refused | A second hearing with a sent name that the lines do not have. It was told that name, so it is no evidence. Without any line at that moment this is not checked |
+| Not taken | A place at a name stays open for review. Any other counts as answered |
+
+The translation still gives no words. It only chooses between two hearings of this dub.
 
 ### Which spelling of a name holds
 
@@ -488,13 +502,14 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | `/api/v1/events` | Every change of a job once, as server-sent events |
 | `/api/v1/themes` | The themes, their creators and licences |
 | `/api/v1/work` | What a person said about the library as a whole, how far it is, and whether `run_library.py` runs. `POST` keeps a new answer |
+| `/api/v1/videos` | How many videos stand alike, by [state and reason](#which-videos-of-a-library). `/{state}/{reason}` lists them |
 | `/api/v1/folders` | The library folders, and those that can become one. `POST` adds one by its number |
 | `/api/v1/access` | `setup`, `sign_in` or `in`, and the key for changes. `POST` to `/setup` or `/session` lets a person in, `DELETE` of `/session` or `/sessions` signs out |
 | `/api/v1/openapi.json` | The description of all of these |
 
 - **From a list to the changes.** Every list names its `last_event`. A page asks for `events?after=` that number and misses nothing in between. After a lost connection the browser sends the last number it saw. A change carries the job as it is now, so a page that replaces the job by its number never shows one twice.
 - **`reset`** is sent when that number is newer than the store, as after a restored backup, or more than 1,000 behind. The page then reads the lists again.
-- **What never goes out:** a path, apart from that of a video with an unclear name, below its library folder, and those of the library folders and the ones on offer, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
+- **What never goes out:** a path, apart from that of a video without a show, such as one with an unclear name or an extra, below its library folder, and those of the library folders and the ones on offer, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
 - **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
@@ -502,6 +517,10 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 ### Naming the library folders (C45)
 
 The web process sees no videos ([decision 0014](decisions/0014-administrator-access.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is no longer on the list, or that overlaps with a library folder by then, is refused with `changed`. The list can be older than the disk, so a folder that was deleted since is taken at first and dropped by the worker at its next turn. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
+
+### Why a video has a subtitle or none (C45)
+
+The page Library shows the states and reasons of `library.files` in plain words, with the number of videos of each, and lists the videos of one when it is opened. [`captionarr/reasons.py`](../captionarr/reasons.py) only reads. `done` stands for a `ready` video whose subtitle was made, counted as on the dashboard, and does not say that the file is still there. A subtitle that failed is still `ready` here and is explained under Review. Nothing is asked for while the panel is closed.
 
 ### The work on the dashboard (C44)
 

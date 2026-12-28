@@ -9,15 +9,14 @@
 | Milestone | State |
 | --- | --- |
 | M0, M1, M2 | Closed |
-| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names. Built and off: signs and lyrics at the top. AI repair (C38) is not begun |
-| M4 | Install, login, reading pages, library and hearing on another computer are built. The container makes one sample and then goes on by itself, once a person said so on the dashboard (C44). The library folders are named on a page. Missing: most of C45 and C46 |
+| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names, where [the translation also decides](decisions/0017-translation-decides.md) between two hearings of other words. Built and off: signs and lyrics at the top. AI repair (C38) was tested with a hosted model, which missed one of its limits, so nothing was built from it. [No local model was tried](#delivery-order), by the owner's decision |
+| M4 | Install, login, reading pages, library and hearing on another computer are built. The container makes one sample and then goes on by itself, once a person said so on the dashboard (C44). The library folders are named on a page, which also says why a video has a subtitle or none. Missing: most of C45 and C46 |
 | M5, M6, M7 | Not begun |
 
 **Order from here.** The foundation is ahead of what a viewer sees, so words and names come first:
 
-1. Test name correction on unused shows, before 1.0. It needs two, and [passed on used ones](benchmarks/2026-12-28-names-eleven-shows.md).
-2. Test AI repair with a free local model (C38).
-3. Then go on with C44, C45 and C60, so that a library works without commands.
+1. Test name correction and the [translation rule](benchmarks/2026-12-28-translation-rule.md) on unused shows, before 1.0. It needs two, and both passed on used ones.
+2. Then go on with C44, C45 and C60, so that a library works without commands.
 
 **Needed for the exit test of M3, and nobody has them yet:** a [word score by ear](QUALITY.md), and shows with dub captions that nobody has looked at. A [count on 24 December](https://github.com/saxlabdev/captionarr/issues/12) found none that were labelled.
 
@@ -103,9 +102,9 @@ C04 compares against the predecessor's frozen `main` at `68154488`, which has th
 | C35 | Optimize display rhythm and test scene boundaries | C26 | Claude Code |
 | C36 | Show signs and lyrics as plain text at the top without covering dialogue | C33, C35 | Claude Code |
 | C37 | Keep useful sign position and basic styling | C36 | Claude Code |
-| C38 | Test AI repair of doubtful words, with a free local model first | C22, C31 | Claude Code |
+| C38 | Test AI repair of doubtful words, with hosted models | C22, C31 | Claude Code |
 
-**C38.** The [quality targets](QUALITY.md) apply to the setup with AI repair, and Captionarr has none. The [repair step](ARCHITECTURE.md#how-a-doubtful-place-is-settled) can already ask a chooser, but only fixed rules answer it. In the [first build](benchmarks/2026-12-24-first-build.md) DubTitlerr went from 7.31% to 6.10% word error between its stored words in our layout and its finished subtitles, which had a repair model. The layout differed too, so this is a lead and no proof.
+**C38.** This was planned with a free local model first. On 28 December 2026 the owner [decided against local repair models](https://github.com/saxlabdev/Captionarr/issues/293#issuecomment-8157814815), so the test used two hosted ones: one was chosen on other episodes, and it [did not pass](https://github.com/saxlabdev/Captionarr/issues/293). A rule without a model [passed](benchmarks/2026-12-28-translation-rule.md) on the same episodes and is on. Another test of a model needs its own plan and the owner's yes. The [quality targets](QUALITY.md) apply to the setup with AI repair, and Captionarr has none. The [repair step](ARCHITECTURE.md#how-a-doubtful-place-is-settled) can already ask a chooser, but only fixed rules answer it. In the [first build](benchmarks/2026-12-24-first-build.md) DubTitlerr went from 7.31% to 6.10% word error between its stored words in our layout and its finished subtitles, which had a repair model. The layout differed too, so this is a lead and no proof.
 
 - A model chooses between given candidates or keeps what was heard. It never writes text of its own, and a translation is no candidate.
 - Register the rule before the run. Report fixed and broken words, names, time and memory for each show. Off by default.

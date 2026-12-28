@@ -1,7 +1,7 @@
 # Install from source, the pre-release, or in a container
 
 How to get a working installation on a Linux machine, from source, from pre-release images, or from a local
-container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.2**, and its images can be pulled from GHCR.
+container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.3**, and its images can be pulled from GHCR.
 The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
 carries those under C41.
 
@@ -191,16 +191,16 @@ new folder.
 
 ## The published pre-release
 
-The newest pre-release is **v0.1.0-pre.2**, listed under
+The newest pre-release is **v0.1.0-pre.3**, listed under
 [Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images, which need no login:
 
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2` — the normal image
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web` — the web interface
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3` — the normal image
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web` — the web interface
 
 The images of `v0.1.0-pre.1` were removed. The images carry build provenance attestations, made by the release
 workflow. An attestation proves the workflow and the run, not by itself which commit was built; the
 built commit is in the image label `org.opencontainers.image.revision`. Verify a digest with
-`gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 --repo saxlabdev/Captionarr`.
+`gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 --repo saxlabdev/Captionarr`.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
@@ -208,16 +208,16 @@ and run it with the three host paths; provision a model into the Models host pat
 `CAPTIONARR_DEVICE=cpu` when the machine has no NVIDIA card and no speech service:
 
 ```sh
-docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2
+docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3
 docker run -d --name captionarr --init --restart unless-stopped --network none \
   -e CAPTIONARR_MODEL=large-v3-turbo -e CAPTIONARR_DEVICE=cpu \
   -v ./models:/models:ro -v ./config:/config -v ./media:/media:ro \
-  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 \
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 \
   python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
 ```
 
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
-`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web`.
+`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web`.
 
 The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml), on the default branch
 `main`. It is started by hand, checks that the named commit is on `next` with green checks, builds and tests both
@@ -279,7 +279,7 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
-names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2`. Add the template in
+names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3`. Add the template in
 **Docker → Add Container** and apply it. The template mounts the
 same three container paths as `compose.yaml` and the tools:
 
@@ -295,7 +295,7 @@ the container itself never fetches a model, whatever its network:
 
 ```sh
 docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
-    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 \
+    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 \
     python3 -B tools/provision_model.py large-v3-turbo --into /models
 ```
 
@@ -313,11 +313,12 @@ For an NVIDIA card, build the GPU target (`docker build -t captionarr:gpu --targ
 Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to its ExtraParams. The
 template runs as root for now, as the image does, so files it writes in the Config folder belong to root.
 
-The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web`, or build it locally with
+The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web`, or build it locally with
 `docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
 it with the same settings as `compose.yaml` — only `127.0.0.1` is published, the root filesystem is read-only, and the
-same capabilities are dropped/added. [Make the library](#make-the-library) first. Then start the web
-interface as follows. With your own speech service, allow it on the page Access:
+same capabilities are dropped/added. Start the Captionarr container first, because it makes the library, and then the web
+interface as follows. [Name your folders](#make-the-library) there. With your own speech service, allow it on the page
+Access:
 
 ```sh
 docker run -d --name captionarr-web --restart unless-stopped \
@@ -327,7 +328,7 @@ docker run -d --name captionarr-web --restart unless-stopped \
   --read-only --tmpfs /tmp \
   --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
   --security-opt no-new-privileges:true \
-  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
 ```
 
 Leave out `-e CAPTIONARR_SPEECH=...` when you have no own speech service. Reach `127.0.0.1:8686` over an SSH tunnel or a
@@ -371,6 +372,9 @@ Say what each folder holds. This cannot be taken back on the page:
   not use it for a mixed one.
 
 No library folder may lie inside another, and a folder keeps its kind.
+
+**Why a video has no subtitle:** open "Why a video has a subtitle or none" on the page Library. It counts the videos by
+reason, such as official captions or an unclear name, and lists those of each.
 
 **Without the page,** or for a folder that lies deeper, use this command. On Unraid, run the part from `python3` on in the
 console of the Captionarr container. Both kinds can be given more than once:
@@ -426,7 +430,8 @@ docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 
 **Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
 [web interface](#the-web-interface), Captionarr looks up the names for the shows it works on, hears each episode
-once more with those that its translation has, and corrects misheard ones. That takes about half a minute more for an
+once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
+too, the translation decides which one fits better. That takes about half a minute more for an
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
 there already stays as it is. The container needs a network for this: `CAPTIONARR_NETWORK=bridge` in `.env`.
 
@@ -511,7 +516,7 @@ character names online.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
 - **Sharing** with other services is off, unless you say yes to that question. The page Access changes it later: names
   need Wikidata, and Anime News Network adds more.
-  Captionarr then [corrects misheard names](#make-the-library) too.
+  Captionarr then [corrects misheard names and some other words](#make-the-library) too.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.
 - **Another port:** `CAPTIONARR_WEB_PORT`.

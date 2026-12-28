@@ -36,8 +36,8 @@ class UnraidTemplateTest(unittest.TestCase):
     def test_it_is_a_version_2_container_for_the_fixed_pre_release_image(self):
         self.assertEqual(self.root.tag, "Container")
         self.assertEqual(self.root.get("version"), "2")
-        self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2")
-        self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.2")
+        self.assertEqual(self.root.findtext("Repository"), "ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3")
+        self.assertEqual(self.root.findtext("Branch/Tag"), "v0.1.0-pre.3")
         self.assertNotIn("&hyphen;", self.text)
 
     def test_its_three_paths_are_the_three_compose_mounts_with_their_modes(self):

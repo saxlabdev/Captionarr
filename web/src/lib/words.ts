@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Episode, Item, Job, Sound, Work } from './api';
+import type { Episode, Item, Job, Reason, Seen, Sound, Work } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -106,6 +106,33 @@ const STANDS: Record<string, string> = {
 	no_audio: 'Has no sound',
 	no_english_audio: 'Has no English sound'
 };
+const WHY: Record<string, string> = {
+	'done made': 'A subtitle was made',
+	'ready no_captions': 'Gets a subtitle, not made yet',
+	'ready chosen': 'Gets a subtitle because you said so, not made yet',
+	'waiting still_copying': 'New or just changed, so Captionarr waits until the file stays the same',
+	'waiting not_read': 'Not looked at yet',
+	'waiting incomplete_video': 'The file is not complete, has no length, or changed while it was read',
+	'skipped extra': 'An extra, such as a trailer',
+	'skipped not_anime': 'Not anime',
+	'skipped chosen': 'You left it out',
+	'skipped official_captions': 'Already has official captions of its English dub',
+	'skipped no_audio': 'Has no sound',
+	'skipped no_english_audio': 'Has no English dub',
+	'held unreadable': 'The file cannot be read',
+	'held no_picture': 'The file has no picture',
+	'held too_slow': 'Reading it took too long. It is tried again after a restart'
+};
+/** Why the videos of one group have a subtitle or none. */
+export const why = (one: Reason) =>
+	WHY[`${one.state} ${one.reason}`] ??
+	(one.state === 'asks' ? asks(one.reason) : `It stopped: ${one.reason.replaceAll('_', ' ')}`).replace(/\.$/, '');
+const GROUPS: Record<Reason['state'], Mark> = {
+	done: 'done', ready: 'waiting', waiting: 'waiting', skipped: 'new', asks: 'doubt', held: 'attention'
+};
+export const groupMark = (one: Reason) => GROUPS[one.state];
+export const seen = (one: Seen) =>
+	one.title === null ? (one.name ?? '') : `${named(one)}${one.episode === null ? '' : ` · ${place(one.season, one.episode)}`}`;
 export const stands = (one: Episode) =>
 	one.reasons
 		.map((r) => (r === 'chosen' ? (one.ready ? 'Gets subtitles' : 'Left out') : r === 'no_captions' ? 'Gets subtitles' : (ASKS[r] ?? STANDS[r] ?? 'Cannot be read')))
