@@ -47,6 +47,8 @@ FOR_ALL = {
     "another_worker": "another run is at work, or was stopped less than 15 minutes ago",
 }
 
+CLOSED = "Stopped: the folder of a subtitle cannot be written to any more; what was heard is kept"
+
 SHOWN = (
     ("observe", "seconds", " for {} seconds of video"),
     ("speech", "words", ", {} words"),
@@ -82,6 +84,22 @@ def _taken(store: Store, stem: str) -> bool:
     return not store.db.execute("SELECT 1 FROM delivery WHERE installed_digest = ?", (digest,)).fetchone()
 
 
+def _renamed(store: Store, stem: str, source: int) -> bool:
+    """Whether a subtitle that was made for this very video has its name, but was put there under another one."""
+    try:
+        digest = publish.digest_file(stem + ".eng.ass")
+    except OSError:
+        return False
+    sql = "SELECT DISTINCT destination FROM delivery WHERE state = 'verified' AND installed_digest = ?"
+    old = [exports.published(store, d) for (d,) in store.db.execute(sql, (digest,))]
+    return any(o and o.digest == digest and o.track.source == source for o in old)
+
+
+def _closed(folder: str) -> bool:
+    """A folder that is there, but takes no subtitle. One that is gone is the matter of its videos alone."""
+    return os.path.isdir(folder) and not os.access(folder, os.W_OK | os.X_OK)
+
+
 def make(store: Store, recognizer, out: str | None, limit: int | None, each: int | None, say, top=False) -> bool:
     """Whether it came to its end. A video that cannot be done does not stop the others. ``out`` is None for beside."""
     library.sweep(store)
@@ -93,8 +111,12 @@ def make(store: Store, recognizer, out: str | None, limit: int | None, each: int
         now = store.db.execute(
             "SELECT source FROM sighting WHERE path = ? AND until IS NULL", (os.fsencode(one.path),)
         ).fetchone()
+        if now is None:
+            return False
         old = [exports.published(store, d) for d in there if d.startswith(stem + ".")]
-        return any(o and now and o.track.source == now["source"] for o in old)  # and not of a file it took the place of
+        if any(o and o.track.source == now["source"] for o in old):  # and not of a file it took the place of
+            return True
+        return _renamed(store, stem, now["source"])
 
     done = {f.path for f in ready if has(f)}
     of_show = collections.Counter(f.show for f in ready if f.path in done)
@@ -117,6 +139,10 @@ def make(store: Store, recognizer, out: str | None, limit: int | None, each: int
         if out is not None:
             place = os.path.dirname(_stem(out, one.path))
             os.makedirs(place, exist_ok=True)
+        folder = place or os.path.dirname(one.path)
+        if _closed(folder):
+            say(CLOSED)
+            return False
         result = run(store, one.path, recognizer, lambda step, **more: found.setdefault(step, more), into=place,
                      signs_too=top, anyway=one.reason == "chosen")  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
@@ -126,6 +152,9 @@ def make(store: Store, recognizer, out: str | None, limit: int | None, each: int
         say(line)
         if result in FOR_ALL:
             say(f"Stopped: {FOR_ALL[result]}")
+            return False
+        if result != "done" and _closed(folder):
+            say(CLOSED)
             return False
     return True
 

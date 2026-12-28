@@ -148,9 +148,9 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 ```
 
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
-- **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
+- **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard, and one that closes later stops it at that video. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
-- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder.
+- **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
 - It starts nothing by itself and has no order of its own. Those stay with C44 and C60.
