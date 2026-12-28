@@ -1,8 +1,7 @@
 # Install from source, the pre-release, or in a container
 
 How to get a working installation on a Linux machine, from source, from pre-release images, or from a local
-container, and how to tell that it works. The first pre-release is **v0.1.0-pre.1**. Images can be pulled from GHCR
-once the image package is public, which waits for a corrected `v0.1.0-pre.2`; until then build them locally as below.
+container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.2**, and its images can be pulled from GHCR.
 The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
 carries those under C41.
 
@@ -192,21 +191,16 @@ new folder.
 
 ## The published pre-release
 
-The first pre-release is **v0.1.0-pre.1**, listed under
-[Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images at:
+The newest pre-release is **v0.1.0-pre.2**, listed under
+[Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images, which need no login:
 
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1` — the normal image
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.1-web` — the web interface
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2` — the normal image
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web` — the web interface
 
-Images can be pulled once the image package is public. That is a separate step from listing a release, and it waits for a
-corrected `v0.1.0-pre.2`; use that tag in the commands below when it is listed. While `docker pull` is refused (`denied`
-or `unauthorized`), the package is not public; until then build them locally as below.
-
-Images from `v0.1.0-pre.2` onward carry build provenance attestations for each image digest, made by the
-release workflow. The attestation proves the workflow and the run, not by itself which commit was built; the
+The images of `v0.1.0-pre.1` were removed. The images carry build provenance attestations, made by the release
+workflow. An attestation proves the workflow and the run, not by itself which commit was built; the
 built commit is in the image label `org.opencontainers.image.revision`. Verify a digest with
 `gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2 --repo saxlabdev/Captionarr`.
-The earlier `v0.1.0-pre.1` images do not carry attestations.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
@@ -222,8 +216,6 @@ docker run -d --name captionarr --init --restart unless-stopped --network none \
   python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
 ```
 
-`v0.1.0-pre.1` does not have this program yet.
-
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
 `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2-web`.
 
@@ -233,8 +225,8 @@ images without pushing, and pushes the same tested image bytes only when its `pu
 push are the owner's decision. The workflow tests the images' labels and licence, runs `check_install.py` and one
 made-up episode without a network, makes a library, answers from the web image over HTTP, checks the exact files in
 both images, and keeps the file lists. It also collects the [source code](#licence-and-source) of the libraries inside
-PyAV and stops if any is missing. After a push, a person attaches the two files of the artifact `sources` to the
-release before the images become public. GitHub runs the version of the file on the branch that is chosen at the start, so
+PyAV and stops if any is missing. What is pushed is public at once. Right after a push, a person
+lists the release and attaches the two files of the artifact `sources`. GitHub runs the version of the file on the branch that is chosen at the start, so
 the first step refuses every branch but `main`. A change to it on `next` counts after the next promotion of `next` to
 `main`.
 
@@ -287,10 +279,8 @@ reached. Nothing in its code connects to anywhere, but Docker does not prevent i
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
-names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2`. **The commands with `ghcr.io` in this
-section work once the image package is public.** Until then, build from a clone (`docker build -t captionarr .` and
-`docker build -t captionarr:web --target web .`) and use `captionarr` and `captionarr:web` in the template and in the
-commands. Add the template in **Docker → Add Container** and apply it. The template mounts the
+names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.2`. Add the template in
+**Docker → Add Container** and apply it. The template mounts the
 same three container paths as `compose.yaml` and the tools:
 
 | Template path | Container path | Mode | What to put there |
@@ -359,28 +349,37 @@ update; a rebuild from a clone is the same stop → copy → rebuild → recreat
 
 ## Make the library
 
-1. **Name your folders,** once. This makes the library and counts the videos. It reads none and changes nothing in your
-   folders:
+**With `v0.1.0-pre.2` or older,** there is no page for step 2, and the web interface does not start before a folder is
+named. So run the command under "Without the page" below first, and then begin with step 1.
 
-   ```sh
-   docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --mixed /media
-   ```
-
-2. **Start the [web interface](#the-web-interface).** It does not start before there is a library.
+1. **Start the [web interface](#the-web-interface).** It needs the library, which the Captionarr container makes when it
+   starts for the first time.
+2. **Name your folders** on the page Library, under "Your folders". You can choose the folder that you gave the container
+   as `/media`, or folders directly in it. Captionarr then counts the videos. It reads none and changes nothing in your
+   folders.
 3. **"Make one sample"** on the dashboard makes one subtitle and stops. Before that, the dashboard says if something is
    missing, such as the speech model or a folder that can be written to.
 4. **Look at the sample.** It lies in `config/subtitles`, under the whole path of its video.
 5. **"Go on with all"** makes the others, also for videos that you add later. The dashboard says how long that takes at
    most, and "Stop" ends it after the episode that it is at. The answer is kept: after a restart it goes on where it was.
 
-On Unraid, run the part from `python3` on in the console of the Captionarr container. Say what your folders hold:
+Say what each folder holds. This cannot be taken back on the page:
 
-- **`--mixed FOLDER`** may hold other films and shows too. Only what is known to be anime is read. The rest is left out, or
-  counted as `asks, is_it_anime` if that is not clear.
-- **`--anime FOLDER`** holds nothing but anime. Everything in it counts as anime, so do not use it for a mixed folder.
+- **"Other films or shows too"** (`--mixed FOLDER`) is for a mixed folder. Only what is known to be anime is read. The
+  rest is left out, or counted as `asks, is_it_anime` if that is not clear.
+- **"Only anime"** (`--anime FOLDER`) is for a folder with nothing but anime. Everything in it counts as anime, so do
+  not use it for a mixed one.
 
-Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
-may lie inside another, and a folder keeps its kind.
+No library folder may lie inside another, and a folder keeps its kind.
+
+**Without the page,** or for a folder that lies deeper, use this command. On Unraid, run the part from `python3` on in the
+console of the Captionarr container. Both kinds can be given more than once:
+
+```sh
+docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --anime /media/tv/anime --mixed /media/films
+```
+
+**A new folder in `/media`** is on the list once Captionarr starts again, or while it works.
 
 **Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the
 `command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`.
@@ -398,7 +397,7 @@ subtitle, run `read_library.py` with `--model` and without `--only-add`. It read
 each run, and says what it found.
 
 What is counted as `asks` waits for you. The page Questions of the [web interface](#the-web-interface) shows it and takes
-your answers, all but the choice of a sound. The commands below do the same. `answer_questions.py` lists it by show and
+your answers. The commands below do the same. `answer_questions.py` lists it by show and
 takes your answers, for example `--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an
 answer is for one episode, as in `--show 12 --make 41`. The lists name your shows, so keep them private:
 
@@ -416,9 +415,10 @@ shows the list:
 docker compose exec captionarr python3 -B tools/name_videos.py /config/state
 ```
 
-Where it is unclear which sound of a video is the English dub, `choose_sound.py` lists the sounds. Play the video that it
-names, and choose with `--use 41 2`: sound 2 for the videos of number 41. It is read again after that, once Captionarr goes on with all.
-This shows the list:
+Where it is unclear which sound of a video is the English dub, the page Questions lists the sounds and takes your choice.
+`choose_sound.py` does the same. Play the video that it names, and choose with `--use 41 2`: sound 2 for the videos of
+number 41. `--undo 41` takes that choice back. The video is read again after either, once Captionarr goes on with all. This
+shows the list:
 
 ```sh
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
@@ -491,7 +491,7 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 
 ## The web interface
 
-It shows a library, and its page Questions takes your answers, so [name your folders](#make-the-library) first. Its
+It shows a library. You [name your folders](#make-the-library) on the page Library and answer on the page Questions. Its
 dashboard starts and stops the work of the other container. It is a container of its
 own, without media, models or speech, and it starts only when it is asked for:
 

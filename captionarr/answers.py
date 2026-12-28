@@ -12,15 +12,18 @@ to "is it anime?" can then never become one that is also for episodes with offic
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from . import library, naming
 from .private import Refused
+from .selection import classify
 from .store import Store, StoreError
 
 MOST = 200  # of each kind in one answer
 WHO = "operator"
+KINDS = ("commentary", "descriptive")
 
 
 @dataclass(frozen=True)
@@ -60,12 +63,38 @@ class Video:
 
 
 @dataclass(frozen=True)
+class Sound:
+    """One audio stream, as its file describes it."""
+
+    position: int
+    language: str | None
+    channels: int
+    title: str = field(repr=False)
+    kind: str | None  # "commentary" or "descriptive"
+
+
+@dataclass(frozen=True)
+class Sounds:
+    """Videos of one show whose files say the same about their sounds. One choice is for all of them."""
+
+    number: int
+    title: str = field(repr=False)
+    year: int | None
+    reasons: tuple[str, ...]
+    streams: tuple[Sound, ...]
+    chosen: tuple[int, ...]  # positions, and none while it asks
+    videos: int
+    example: str = field(repr=False)  # the name of one file, without its folder
+
+
+@dataclass(frozen=True)
 class Questions:
-    open: int  # shows and videos that ask, also those that are left out here
+    open: int  # shows and videos that ask, also those that are left out here. A show whose sound is unclear is one
     more: bool
     shows: tuple[Show, ...]  # those that ask, and then those with an answer, the newest first
     videos: tuple[Video, ...]  # the same
     known: tuple[Known, ...]  # the shows that a video can belong to
+    sounds: tuple[Sounds, ...]  # those that ask, and then those with a choice
 
 
 @dataclass(frozen=True)
@@ -129,8 +158,18 @@ def questions(store: Store) -> Questions:
         " ORDER BY w.title COLLATE NOCASE, w.year, w.id"
     )
     known = tuple(Known(row["id"], shown(row["title"]), row["year"]) for row in rows)
-    a, b, c, d = (tuple(part[:MOST]) for part in parts)
-    return Questions(len(parts[0]) + len(parts[2]), any(len(p) > MOST for p in parts), a + b, c + d, known)
+    parts += tuple([_sounds(one) for one in library.sounds(store, answered)[0]] for answered in (False, True))
+    a, b, c, d, e, f = (tuple(part[:MOST]) for part in parts)
+    return Questions(len(parts[0]) + len(parts[2]), any(len(p) > MOST for p in parts), a + b, c + d, known, e + f)
+
+
+def _sounds(one: library.Sounds) -> Sounds:
+    streams = tuple(
+        Sound(a.position, a.language, a.channels, shown(a.title), kind if kind in KINDS else None)
+        for a, (kind, _) in ((a, classify(a)) for a in one.streams)
+    )
+    example = shown(os.path.basename(one.videos[0][1]))
+    return Sounds(one.number, shown(one.title), one.year, one.reasons, streams, one.chosen, len(one.videos), example)
 
 
 def episodes(store: Store, show: int) -> Episodes:
@@ -196,3 +235,18 @@ def for_video(
         library.name(store, {number: what}, WHO)
     except StoreError as error:  # all else was looked at above
         raise Refused("same_title" if title and show is None else "changed") from error
+
+
+def for_sound(store: Store, number: int, position: int | None, seen: tuple[int, ...] = ()) -> None:
+    """The sound at this position, for all videos of this number. ``None`` takes the choice back."""
+    both = (one for answered in (False, True) for one in library.sounds(store, answered)[0])
+    group = next((one for one in both if one.number == number), None)
+    if group is None or _sounds(group).chosen != tuple(seen):
+        raise Refused("changed")
+    try:
+        if position is None:
+            library.undo_sounds(store, [group], WHO)
+        else:
+            library.choose_sounds(store, [(group, position)], WHO)
+    except StoreError as error:  # also if there is no such sound, or no choice
+        raise Refused("changed") from error

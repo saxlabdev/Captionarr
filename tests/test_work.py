@@ -26,7 +26,8 @@ class Work(unittest.TestCase):
     def test_it_counts_and_starts_nothing(self):
         now = work.work(self.store, None)
         self.assertEqual((now.order, now.answer, now.end, now.sample), (0, None, None, None))
-        self.assertEqual((now.videos, now.unread, now.ready, now.made), (7, 0, 4, 2))
+        self.assertEqual((now.videos, now.unread, now.ready, now.made), (8, 0, 4, 2))
+        self.assertEqual(now.folders, 1)
         self.assertIsNone(orders.newest(self.store))
 
     def test_the_answers_of_a_person_count(self):

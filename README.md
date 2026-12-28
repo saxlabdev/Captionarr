@@ -7,9 +7,8 @@ English performance, recovers uncertain lines where possible and publishes reada
 your media. The aim is to let you approve a name once, watch a season and correct an occasional line without
 reprocessing the whole show.
 
-**Status · first pre-release `v0.1.0-pre.1`.** The normal and web images can be pulled from
-`ghcr.io/saxlabdev/captionarr` once the image package is public, which waits for a corrected `v0.1.0-pre.2`; until then
-build locally. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
+**Status · pre-release `v0.1.0-pre.2`.** The normal and web images can be pulled from
+`ghcr.io/saxlabdev/captionarr`. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
 
 **What it does now:** the container works through your library once you said so on the dashboard, after one sample.
 

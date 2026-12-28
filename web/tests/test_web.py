@@ -23,12 +23,12 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, answers, demo, jobs, presence, record, sharing, themes, views, web, work
+from captionarr import access, answers, demo, folders, jobs, presence, record, sharing, themes, views, web, work
 from captionarr.store import Store
 
 GOOD = "a made-up password"
 PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
-         "/api/v1/questions/1", "/api/v1/work", "/api/v1/openapi.json")  # fmt: skip
+         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/openapi.json")  # fmt: skip
 
 
 class Served(unittest.TestCase):
@@ -130,7 +130,7 @@ class Addresses(Served):
 
     def test_nothing_can_be_changed(self):
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work"} if method == "POST" else set()):  # see Answers
+            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work", "/api/v1/folders"} if method == "POST" else set()):  # see Answers
                 self.assertEqual(self.change(page, method).status, 405, (method, page))
 
     def test_there_is_no_page_that_loads_something_from_elsewhere(self):
@@ -391,6 +391,24 @@ class Answers(Served):
         now = self.json(f"/api/v1/questions/{doubt['show']}")["episodes"]
         self.assertEqual([(e["answer"], e["ready"]) for e in now if e["item"] == one["item"]], [("on", True)])
 
+    def test_a_sound_can_be_chosen_and_changed(self):
+        found, _, _ = self.asked()
+        (one,) = found["sounds"]
+        self.assertEqual([s["title"] for s in one["streams"]], ["Studio <b>A</b>", "Studio B"])
+        given = {"number": one["number"], "position": 1, "seen": one["chosen"]}
+        status, now = self.said("/api/v1/questions/sound", "POST", given)
+        self.assertEqual((status, now["open"], now["sounds"][0]["chosen"]), (200, found["open"] - 1, [1]))
+        before = self.dump()
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": 0})[0], 409)
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": "?"})[0], 422)
+        self.assertEqual(self.dump(), before)
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {**given, "position": 0, "seen": [1]})[0], 200)
+        self.assertEqual(self.said("/api/v1/questions/sound", "POST", {"number": one["number"], "seen": [0]})[0], 422)
+        status, now = self.said("/api/v1/questions/sound", "POST", {**given, "position": None, "seen": [0]})
+        self.assertEqual((status, now["sounds"]), (200, []))
+        self.assertIn(f"sound of {one['number']}: open", [x["about"] for x in self.json("/api/v1/record?what=answer")["lines"]])
+        self.assertIn(f"sound of {one['number']}: 1", [line["about"] for line in self.json("/api/v1/record?what=answer")["lines"]])
+
     def test_the_record_says_it_with_numbers_and_no_name(self):
         _, show, video = self.asked()
         self.said("/api/v1/questions/show", "POST", {"show": show["show"], "answer": "off"})
@@ -461,6 +479,31 @@ class Answers(Served):
         lines = self.json("/api/v1/record?what=answer")["lines"]
         self.assertEqual([(line["about"], line["result"]) for line in lines],
                          [("library: stop", "done"), ("library: all", "refused"), ("library: sample", "done")])  # fmt: skip
+
+    def test_a_folder_is_named_by_its_number_and_never_by_a_path(self):
+        first = self.json("/api/v1/folders")
+        self.assertEqual(([f["kind"] for f in first["named"]], first["more"]), (["mixed"], False))
+        one, other = first["offered"][1:3]
+        before = self.dump()
+        for given, expected in (
+            ({"number": 999, "kind": "anime"}, (409, "changed")), ({"number": 10**30, "kind": "anime"}, (409, "changed")),
+            ({"number": one["number"], "kind": "all"}, (422, "request")), ({"number": "/etc", "kind": "anime"}, (422, "request")),
+            ({"path": "/etc", "kind": "anime"}, (422, "request")),
+        ):  # fmt: skip
+            status, said = self.said("/api/v1/folders", "POST", given)
+            self.assertEqual((status, said["reason"]), expected, given)
+        good = {"number": one["number"], "kind": "anime"}
+        for wrong, status in (({"Cookie": None}, 401), ({"X_Captionarr_Key": None}, 403), ({"Origin": None}, 403)):
+            self.assertEqual(self.said("/api/v1/folders", "POST", good, **wrong)[0], status)
+        self.assertEqual(self.dump(), before)
+        status, now = self.said("/api/v1/folders", "POST", good)
+        self.assertEqual((status, now), (200, self.json("/api/v1/folders")))
+        self.assertEqual(now["named"][1:], [{"name": one["name"], "kind": "anime", "videos": 0}])
+        self.assertIn(other, now["offered"])
+        self.assertEqual(self.said("/api/v1/folders", "POST", good)[1]["reason"], "changed")  # sent twice
+        lines = self.json("/api/v1/record?what=answer")["lines"]
+        self.assertEqual((lines[1]["about"], lines[1]["result"]), (f"folder {one['number']}: anime", "done"))
+        self.assertNotIn(one["name"], json.dumps(lines))
 
 
 class Real(Served):
@@ -577,7 +620,9 @@ class Pages(Served):
         }
         kinds = (views.Job, views.Jobs, views.Item, views.Library, views.Place, views.Review, views.Change,
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
-                 answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice, web.Shares, record.Line, record.Lines)  # fmt: skip
+                 answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice,
+                 folders.Named, folders.Offered, folders.Folders,
+                 web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 
 
@@ -802,7 +847,7 @@ class Program(unittest.TestCase):
                                 cookie = answer.headers["set-cookie"].split(";")[0]
                                 answer.read()
                             connection.request("GET", "/api/v1/library", headers={"Cookie": cookie})
-                            self.assertEqual(len(json.load(connection.getresponse())["items"]), len(demo.EPISODES))
+                            self.assertEqual(len(json.load(connection.getresponse())["items"]), len(demo.EPISODES) + 1)  # and a film that asks
                             break
                         except ConnectionRefusedError:
                             self.assertLess(time.monotonic(), end)

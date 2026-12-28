@@ -6,7 +6,7 @@ import os
 import sqlite3
 from unittest import mock
 
-from captionarr import jobs, library, orders, remote, store as st
+from captionarr import folders, jobs, library, orders, remote, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -66,6 +66,30 @@ class Running(Case):
             self.assertEqual(self.turns(), [])  # said once
             self.assertEqual(self.turns(self.start()), ["Waiting for an answer: sample or all"])  # as after a restart
         self.assertEqual((self.listener.heard, self.out.exists()), (0, False))
+
+    def test_the_folder_list_is_not_read_while_nothing_is_to_do(self):
+        """A disk that sleeps is left asleep, apart from one look at the start."""
+        (self.top / "empty").mkdir()
+        library.add(self.store, self.top / "empty", "anime")
+        with mock.patch.object(folders, "offer") as offer, mock.patch.object(folders, "drop_gone", return_value=0) as drop:
+            self.turns()
+            self.turns()
+            self.assertEqual((offer.call_count, drop.call_count), (1, 1))
+            self.give("all")
+            self.turns()
+            self.assertGreater(offer.call_count, 1)
+            self.assertGreater(drop.call_count, 1)
+
+    def test_a_folder_that_is_gone_does_not_keep_a_sample_waiting(self):
+        for one in self.videos[:3]:  # so nothing is ready
+            library.choose(self.store, "off", "a test", show=self.show(one.name.split(" - ")[0]))
+        gone = self.top / "gone"
+        gone.mkdir()
+        library.add(self.store, gone, "anime")
+        gone.rmdir()
+        self.give("sample")
+        self.assertIn("No video is ready for a sample", self.turns())
+        self.assertEqual(orders.newest(self.store).end, "nothing_ready")
 
     def test_what_is_missing_is_said_before_a_sample_is_asked_for(self):
         self.worker.ears = mock.Mock(side_effect=tool.Missing("there is no model"))
@@ -220,6 +244,21 @@ class Running(Case):
                          ["service_away", "working", "nothing"])  # fmt: skip
         self.assertEqual(len(self.subtitles()), 3)
 
+    def test_a_key_or_a_clock_that_is_wrong_is_told_from_a_service_that_is_away(self):
+        self.give("all")
+        told = ((remote.NoKey("made up"), "key"), (remote.Away("refused"), "key"), (remote.Away("clock"), "clock"),
+                (remote.Away("busy"), "service_away"), (remote.Broken("made up"), "trouble"), (tool.Refused("permission"), "not_allowed"))  # fmt: skip
+        for error, word in told:
+            with self.subTest(word=word, error=type(error)), mock.patch.object(self.worker, "turn", side_effect=error), self.assertRaises(Enough):
+                self.worker.run(mock.Mock(side_effect=Enough))
+            self.assertEqual(self.words[-1], word)
+        real, self.listener.hear = self.listener.hear, mock.Mock(side_effect=remote.NoKey("made up"))  # it goes in the middle of the work
+        self.turns()
+        self.assertEqual((self.words[-1], self.worker.left), ("key", set()))
+        self.listener.hear = real
+        self.turns()
+        self.assertEqual(len(self.subtitles()), 3)
+
     def broken(self, minutes):
         """Runs with a model that breaks down for so long, and a while after that."""
         waits, real = [], self.listener.hear
@@ -283,31 +322,112 @@ class Answers(Case):
     def test_an_older_version_drops_the_answers_and_nothing_else(self):
         with Store(self.state) as store:
             orders.give(store, "all", "me")
+            st.migrate(store.db, store.folder, MIGRATIONS.index(ORDERS) + 1)  # what came later is not asked here
             before = [tuple(r) for r in store.db.execute("SELECT * FROM file")]
             st.migrate(store.db, store.folder, MIGRATIONS.index(ORDERS))
             self.assertEqual([tuple(r) for r in store.db.execute("SELECT * FROM file")], before)
         with Store(self.state) as store:
             self.assertIsNone(orders.newest(store))  # so nothing starts after going back and forth
 
-    def test_it_waits_until_there_is_a_library(self):
-        state, waits, said = self.top / "later", [], io.StringIO()
+    def later(self, *steps, more=(), out=None):
+        """Starts it with an empty state folder and does one step at every wait. Gives what was said."""
+        state, todo, said = self.top / "later", list(steps), io.StringIO()
 
         def wait(seconds):
-            waits.append(seconds)
-            if len(waits) == 2:
-                with Store(state):  # as when read_library.py was stopped before it added a folder
-                    pass
-            if len(waits) == 3:
-                with Store(state) as store:
-                    library.add(store, self.anime, "anime")
-            if len(waits) == 4:
+            self.assertEqual(seconds, tool.BLINK)
+            if not todo:
                 raise KeyboardInterrupt
+            with Store(state) as store:
+                todo.pop(0)(store)
 
-        with contextlib.redirect_stdout(said), mock.patch.object(tool, "Whisper", self.recogniser):
-            self.assertEqual(tool.main([str(state), str(self.out), "--model", "made up"], wait=wait), 130)
-        self.assertEqual(said.getvalue().splitlines()[:2], [
-            "Waiting for a library. Name its folders with read_library.py --only-add", "Waiting for an answer: sample or all"])  # fmt: skip
-        self.assertEqual(waits, [tool.BLINK] * 4)
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(tool, "Whisper", self.recogniser):  # fmt: skip
+            code = tool.main([str(state), str(out or self.out), "--model", "made up", *map(str, more)], wait=wait)
+        self.assertEqual((code, todo), (130, []))
+        self.assertNotIn(str(self.top), said.getvalue())
+        return said.getvalue().splitlines()[:-1]
+
+    def test_it_makes_an_empty_library_and_counts_once_a_folder_is_named(self):
+        """So the web interface can start before there is a folder. Nothing is read without an answer."""
+        seen = []
+        said = self.later(
+            lambda store: seen.append(store.db.execute("SELECT count(*) FROM file").fetchone()[0]),
+            lambda store: library.add(store, self.anime, "anime"),
+            lambda store: seen.extend((f.reason for f in library.files(store))),
+        )
+        self.assertEqual(said, [tool.NO_FOLDER, "4 videos", "Waiting for an answer: sample or all"])
+        self.assertEqual((seen, self.listener.heard), ([0] + ["still_copying"] * 4, 0))
+
+    def test_a_page_names_one_of_the_folders_that_it_offers(self):
+        def choose(store):
+            offered = folders.folders(store).offered
+            self.assertEqual([f.name for f in offered], [str(self.anime), *(str(p) for p in sorted(self.anime.iterdir()))])
+            folders.choose(store, offered[0].number, "anime")
+
+        self.assertIn("4 videos", self.later(choose, lambda store: None, more=("--offer", self.anime)))
+
+    def test_one_that_was_deleted_after_it_was_offered_is_dropped_again(self):
+        gone = self.top / "shelf" / "Gone"
+        gone.mkdir(parents=True)
+
+        def choose(store):
+            number = next(f.number for f in folders.folders(store).offered if f.name == str(gone))
+            gone.rmdir()
+            folders.choose(store, number, "anime")
+
+        def look(store):
+            now = folders.folders(store)
+            self.assertEqual((now.named, [f.name for f in now.offered]), ((), [str(gone.parent)]))
+
+        said = self.later(choose, look, more=("--offer", gone.parent))
+        self.assertEqual(said, [tool.NO_FOLDER, "A library folder without videos is gone, so it was dropped", tool.NO_FOLDER])
+
+    def test_a_dropped_one_is_no_longer_offered_beside_a_library_that_stays(self):
+        gone = self.top / "shelf" / "Gone"
+        gone.mkdir(parents=True)
+
+        def choose(store):
+            number = next(f.number for f in folders.folders(store).offered if f.name == str(gone))
+            gone.rmdir()
+            folders.choose(store, number, "anime")
+
+        def look(store):
+            now = folders.folders(store)
+            self.assertEqual([f.name for f in now.named], [str(self.anime)])
+            self.assertEqual([f.name for f in now.offered], [str(gone.parent)])
+
+        self.later(lambda store: library.add(store, self.anime, "anime"), choose, look, more=("--offer", gone.parent))
+
+    def test_the_image_says_which_folder_is_offered(self):
+        def look(store):
+            self.assertEqual(folders.folders(store).offered[0].name, str(self.anime))
+
+        with mock.patch.dict(os.environ, {"CAPTIONARR_OFFER": str(self.anime)}):
+            self.later(look)
+
+    def test_a_folder_that_holds_the_state_or_the_subtitles_is_not_offered(self):
+        def look(store):
+            names = [f.name for f in folders.folders(store).offered]
+            self.assertEqual(names, [str(self.anime), str(self.state)])  # that is another state folder, no longer in use
+
+        self.later(look, more=("--offer", self.top))
+
+    def test_an_empty_folder_is_looked_at_again(self):
+        empty = self.top / "empty"
+        empty.mkdir()
+        library_folder = lambda store: library.add(store, empty, "anime")  # noqa: E731
+        film = lambda store: (empty / "Paper Moon - S01E01.mkv").touch()  # noqa: E731
+        rest = [lambda store: None] * int(tool.PAUSE / tool.BLINK)
+        self.assertIn("1 videos", self.later(library_folder, film, *rest))
+
+    def test_no_subtitles_go_into_a_library_folder_that_was_named_later(self):
+        said = self.later(lambda store: library.add(store, self.anime, "anime"), out=self.anime / "out")
+        self.assertIn("Waiting: the output folder must not lie in a library folder", said)
+        self.assertFalse((self.anime / "out").exists())
+
+    def test_with_an_answer_a_new_folder_is_worked_on_at_once(self):
+        said = self.later(lambda store: orders.give(store, "all", "a test"), lambda store: library.add(store, self.anime, "anime"))
+        self.assertIn("Waiting for videos that are away or still being copied", said)
 
     def test_the_command(self):
         def call(*more):

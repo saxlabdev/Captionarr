@@ -13,6 +13,13 @@ class DockerfileTest(unittest.TestCase):
     def setUp(self):
         self.text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
+    def test_the_images_that_see_the_videos_offer_them_to_the_page(self):
+        """In the image and not in the command, so that a template works with an older image too."""
+        base = self.text.split(" AS base\n")[1].split("\nFROM ")[0]
+        self.assertIn("CAPTIONARR_OFFER=/media", base)
+        self.assertNotIn("--offer", (ROOT / "compose.yaml").read_text(encoding="utf-8"))
+        self.assertNotIn("--offer", (ROOT / "unraid" / "captionarr.xml").read_text(encoding="utf-8"))
+
     def test_the_base_is_pinned_by_tag_and_digest(self):
         self.assertRegex(self.text, r"FROM python:3\.\d+-slim@sha256:[0-9a-f]{64} AS base")
 

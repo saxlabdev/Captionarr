@@ -366,7 +366,39 @@ ORDERS = (
     ("DROP TABLE library_order_end", "DROP TABLE library_order"),
 )
 
+# What a file says about its sounds, as JSON, where a person has to choose one or did. Nobody else reads the video for it.
+# So those that were read before are read again.
+SOUNDS = (
+    (
+        "ALTER TABLE file ADD COLUMN sounds TEXT",
+        """UPDATE file SET state = NULL, reason = NULL
+            WHERE reason IN ('performance_unknown', 'audio_unclear', 'chosen_dub_missing')
+            OR item IN (SELECT item FROM choice)""",
+    ),
+    ("ALTER TABLE file DROP COLUMN sounds",),
+)
+
+# A choice of sound that was taken back. An older version knows only choices, so there the item keeps none.
+UNDONE = (
+    (
+        """CREATE TABLE choice_undone (
+            choice INTEGER PRIMARY KEY REFERENCES choice (id), given_by TEXT NOT NULL, created REAL NOT NULL
+        ) STRICT""",
+    ),
+    (
+        """CREATE TEMP TABLE without AS SELECT item FROM choice
+            GROUP BY item HAVING max(id) IN (SELECT choice FROM choice_undone)""",
+        "DROP TABLE choice_undone",
+        "DELETE FROM choice WHERE item IN (SELECT item FROM without)",
+        "DROP TABLE without",
+    ),
+)
+
+# The folders that a page may add to the library. The worker notes them, because the web interface sees no videos.
+OFFERED = (("CREATE TABLE offered (id INTEGER PRIMARY KEY AUTOINCREMENT, path BLOB NOT NULL UNIQUE) STRICT",),
+           ("DROP TABLE offered",))  # fmt: skip
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE, OFFERED,
 )  # fmt: skip

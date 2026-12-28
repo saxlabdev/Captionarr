@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import exports, library, observe
+from captionarr import exports, library, observe, store
+from captionarr.migrations import MIGRATIONS, SOUNDS, UNDONE
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as demo
 from tests import test_library as made
@@ -50,7 +51,7 @@ class Case(made.Case):
     def chosen(self, path):
         """The titles of the sounds that this video gets subtitles for."""
         row = self.store.db.execute("SELECT source FROM sighting WHERE path = ? AND until IS NULL", (os.fsencode(path),))
-        return [observe.labels(path)[n].title for n in self.store.chosen(row.fetchone()["source"])]
+        return [observe.observe(path).audio[n].title for n in self.store.chosen(row.fetchone()["source"])]
 
 
 class Listing(Case):
@@ -103,13 +104,44 @@ class Listing(Case):
         library.choose(self.store, "off", "owner", show=self.one(path).show)
         self.assertEqual(self.groups(), ())
 
-    def test_a_video_that_is_away_or_another_one_by_now_is_counted(self):
-        away, changed = self.show(1, 1, *TWO), self.show(2, 2, *TWO)
+    def test_no_video_is_opened(self):
+        path = self.show(1, 1, *TWO)
         self.run_all()
-        away.unlink()
-        self.sounds(str(changed.relative_to(self.media)), 3, *reversed(TWO))
-        self.assertEqual(library.sounds(self.store, now=self.now), ((), 2))
-        self.assertIn("2 videos could not be looked at", self.run_tool())
+        path.unlink()  # as for the web process, which has no media
+        with mock.patch.object(observe, "_probe", side_effect=AssertionError("it was opened")):
+            (group,) = self.groups()
+        self.assertEqual([a.title for a in group.streams], ["Studio A", "Studio B"])
+
+    def test_another_file_at_the_same_place_is_not_listed_with_the_old_sounds(self):
+        path = self.show(1, 1, *TWO)
+        self.run_all()
+        self.run_tool("--use", self.groups()[0].number, 2)
+        self.sounds(str(path.relative_to(self.media)), 3, *reversed(TWO))
+        self.sweep()
+        self.assertIsNone(self.store.db.execute("SELECT sounds FROM file").fetchone()[0])
+        self.assertEqual(library.sounds(self.store, answered=True, now=self.now), ((), 1))
+        self.assertIn("1 video has to be read first", self.run_tool("--answered"))
+
+    def test_titles_are_kept_only_where_there_is_a_choice(self):
+        self.show(1, 1, ("eng", "Studio A"))
+        self.show(2, 2, *TWO)
+        self.run_all()
+        kept = [row[0] for row in self.store.db.execute("SELECT sounds FROM file ORDER BY path")]
+        self.assertIsNone(kept[0])
+        self.assertIn("Studio B", kept[1])
+
+    def test_a_library_of_the_version_before_is_read_again_where_a_sound_is_open_or_chosen(self):
+        open_, chosen, other = self.show(1, 1, *TWO), self.show(2, 2, *reversed(TWO)), self.show(3, 3, ("eng", "One"))
+        self.run_all()
+        self.run_tool("--use", next(g for g in self.groups() if g.videos[0][1] == str(chosen)).number, 1)
+        self.run_all()
+        step = MIGRATIONS.index(SOUNDS)
+        store.migrate(self.store.db, self.store.folder, step)
+        self.assertNotIn("sounds", [row["name"] for row in self.store.db.execute("PRAGMA table_info (file)")])
+        store.migrate(self.store.db, self.store.folder)
+        self.assertEqual([self.one(p).reason for p in (open_, chosen, other)], ["not_read", "not_read", "no_captions"])
+        self.run_all()
+        self.assertEqual((len(self.groups()), len(self.groups(answered=True))), (1, 1))
 
 
 class Choosing(Case):
@@ -203,6 +235,108 @@ class Choosing(Case):
         self.assertNotEqual(new, old)
         self.run_tool("--use", new, 1)
         self.assertEqual(list(self.run_all().values()), [("ready", "no_captions")])
+
+
+class Undoing(Case):
+    def test_a_choice_is_taken_back_and_it_asks_again(self):
+        paths = [self.show(number, number, *TWO) for number in (1, 2)]
+        self.run_all()
+        number = self.groups()[0].number
+        self.assertIn("is not in the list", self.run_tool("--undo", number, code=1))  # nothing was chosen yet
+        self.run_tool("--use", number, 2)
+        self.run_all()
+        said = self.run_tool("--undo", number)
+        self.assertIn("read_library.py", said)
+        self.assertEqual([self.chosen(p) for p in paths], [[], []])
+        self.assertEqual(self.groups(answered=True), ())
+        self.assertEqual({self.one(p).reason for p in paths}, {"not_read"})
+        self.assertEqual(set(self.run_all().values()), {("asks", "performance_unknown")})
+        (group,) = self.groups()
+        self.assertEqual((group.number, len(group.videos), group.chosen), (number, 2, ()))
+        self.run_tool("--use", number, 1)
+        self.assertEqual(set(self.run_all().values()), {("ready", "no_captions")})
+        self.assertEqual(self.chosen(paths[0]), ["Studio A"])
+
+    def test_it_also_asks_again_after_the_choice_was_changed(self):
+        """To change it says that the two are different dubs. Nobody meant that any more once the choice is gone."""
+        self.show(1, 1, *TWO)
+        self.run_all()
+        number = self.groups()[0].number
+        self.run_tool("--use", number, 2)
+        self.run_tool("--answered", "--use", number, 1)
+        self.run_tool("--undo", number)
+        self.assertEqual(list(self.run_all().values()), [("asks", "performance_unknown")])
+
+    def test_what_somebody_else_said_about_two_sounds_stays(self):
+        path = self.show(1, 1, *TWO, ("eng", "Studio C"))
+        self.run_all()
+        number = self.groups()[0].number
+        source = self.store.db.execute("SELECT source FROM sighting WHERE path = ?", (os.fsencode(path),)).fetchone()[0]
+        a, b, c = self.store.recordings(source)
+        self.store.answer(a, b, "other", "owner")
+        self.run_tool("--use", number, 1)
+        self.run_tool("--answered", "--use", number, 3)
+        self.assertEqual(self.store.compare(a, c), "other")
+        self.run_tool("--undo", number)
+        self.assertEqual((self.store.compare(a, b), self.store.compare(a, c)), ("other", "unknown"))
+
+    def test_the_other_file_of_the_episode_is_judged_again(self):
+        self.show(1, 1, *TWO)
+        self.sounds(f"{SHOW}/Season 1/{SHOW} - S01E01 [again].mkv", 2, ("eng", "Studio C"))
+        self.run_all()
+        number = self.groups()[0].number
+        self.run_tool("--use", number, 2)
+        self.assertIn(("asks", "chosen_dub_missing"), self.run_all().values())
+        self.run_tool("--undo", number)
+        self.assertEqual(sorted(self.run_all().values()), [("asks", "performance_unknown"), ("ready", "no_captions")])
+        kept = self.store.db.execute("SELECT count(*) FROM file WHERE sounds IS NOT NULL").fetchone()[0]
+        self.assertEqual(kept, 1)  # a title is only kept where there is something to choose
+
+    def test_one_that_is_taken_back_while_the_video_is_read_counts(self):
+        self.show(1, 1, *TWO)
+        self.run_all()
+        number = self.groups()[0].number
+        self.run_tool("--use", number, 1)
+        real = library.captions.inside
+
+        def meanwhile(*given):
+            self.run_tool("--undo", number)
+            return real(*given)
+
+        with mock.patch.object(library.captions, "inside", meanwhile):
+            self.assertEqual(list(self.run_all().values()), [("waiting", "not_read")])
+        self.assertEqual(list(self.run_all().values()), [("asks", "performance_unknown")])
+
+    def test_all_or_nothing_and_only_what_was_seen(self):
+        self.show(1, 1, *TWO)
+        self.run_all()
+        number = self.groups()[0].number
+        self.run_tool("--use", number, 1)
+        self.assertIn("999 is not in the list", self.run_tool("--undo", number, 999, code=1))
+        (old,) = self.groups(answered=True)
+        self.run_tool("--answered", "--use", number, 2)
+        with self.assertRaises(StoreError):  # another choice than the one that was listed
+            library.undo_sounds(self.store, [old], "owner")
+        self.assertEqual(self.count("choice_undone"), 0)
+        (now,) = self.groups(answered=True)
+        library.undo_sounds(self.store, [now], "owner")
+        with self.assertRaises(StoreError):  # twice
+            library.undo_sounds(self.store, [now], "owner")
+        self.assertEqual(self.count("choice_undone"), 1)
+
+    def test_an_older_version_does_not_take_up_the_choice_again(self):
+        paths = [self.show(1, 1, *TWO), self.show(2, 2, *reversed(TWO))]
+        self.run_all()
+        for group in self.groups():
+            self.run_tool("--use", group.number, 1)
+        first = next(g for g in self.groups(answered=True) if g.videos[0][1] == str(paths[0]))
+        self.run_tool("--answered", "--use", first.number, 2)
+        self.run_tool("--undo", first.number)
+        store.migrate(self.store.db, self.store.folder, MIGRATIONS.index(UNDONE))
+        items = [row[0] for row in self.store.db.execute("SELECT item FROM choice")]
+        self.assertEqual(len(items), 1)  # that of the other video
+        store.migrate(self.store.db, self.store.folder)
+        self.assertEqual([self.chosen(p) for p in paths], [[], ["Studio B"]])
 
 
 class Hint(Case):

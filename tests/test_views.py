@@ -40,6 +40,7 @@ class Views(unittest.TestCase):
         self.assertEqual(found, [
             ("idle", True, 0), ("idle", True, 2), ("attention", False, 0), ("working", False, 0),
             ("waiting", False, 0), ("waiting", False, 0), ("idle", False, 0),
+            ("idle", False, 0),
         ])  # fmt: skip
         self.assertEqual(self.items()[7].work, None)
 
@@ -143,8 +144,8 @@ class Views(unittest.TestCase):
                 break
             before = part.jobs[-1].id
         self.assertEqual(tuple(parts), whole)
-        first = self.ask(views.library, 0, 7)
-        self.assertEqual((len(first.items), first.more), (7, False))
+        first = self.ask(views.library, 0, 8)
+        self.assertEqual((len(first.items), first.more), (8, False))
         part = self.ask(views.library, 2, 3)
         self.assertEqual(([i.id for i in part.items], part.more), ([3, 4, 5], True))
         self.assertTrue(self.ask(views.review, 1).more)

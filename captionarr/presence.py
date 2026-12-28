@@ -27,6 +27,8 @@ WORDS = (
     "closed",  # a folder for subtitles cannot be written to
     "not_allowed",  # the speech service was not allowed
     "service_away",
+    "key",  # there is no key for the speech service, or it has another one
+    "clock",  # the clock here and the one of the speech service differ
     "model",  # there is no model that fits, or it does not run here
     "another_run",  # another program has work that is not finished
     "trouble",  # what the program itself says

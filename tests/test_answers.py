@@ -10,6 +10,7 @@ from captionarr import answers, library
 from captionarr.migrations import MIGRATIONS
 from captionarr.private import Refused
 from captionarr.store import Store, StoreError
+from tests import test_choose_sound
 from tests import test_library as made
 from tests.test_library import SHOW, setUpModule, tearDownModule, video  # noqa: F401 - unittest looks for them
 
@@ -199,3 +200,62 @@ class Asked(made.Case):
         for title in ("Paper Boats", SHOW):
             answers.for_show(self.store, self.show(title).show, "off")
         self.assertEqual([one.title for one in self.ask().shows], [SHOW, "Paper Boats"])
+
+
+class Sound(test_choose_sound.Case):
+    """Which sound a video gets subtitles for, answered on the page."""
+
+    def ask(self):
+        with answers.opened(self.top / "state") as store:
+            return answers.questions(store).sounds
+
+    def test_a_sound_is_chosen_and_changed(self):
+        paths = [self.show(n, n, *test_choose_sound.TWO) for n in (1, 2)]
+        self.run_all()
+        (one,) = self.ask()
+        self.assertEqual((one.title, one.videos, one.example, one.chosen), (SHOW, 2, f"{SHOW} - S01E01.mkv", ()))
+        self.assertEqual([(s.position, s.language, s.channels, s.title, s.kind) for s in one.streams],
+                         [(0, "eng", 1, "Studio A", None), (1, "eng", 1, "Studio B", None)])  # fmt: skip
+        self.assertNotIn(str(self.top), json.dumps(asdict(one)))
+        answers.for_sound(self.store, one.number, 1, ())
+        self.assertEqual([self.chosen(p) for p in paths], [["Studio B"]] * 2)
+        (now,) = self.ask()
+        self.assertEqual((now.number, now.chosen), (one.number, (1,)))
+        self.run_all()
+        answers.for_sound(self.store, one.number, 0, (1,))
+        self.assertEqual(self.chosen(paths[0]), ["Studio A"])
+        self.assertEqual({r[0] for r in self.store.db.execute("SELECT given_by FROM choice")}, {answers.WHO})
+
+    def test_what_does_not_fit_any_more_is_refused(self):
+        self.show(1, 1, *test_choose_sound.TWO)
+        self.run_all()
+        number = self.ask()[0].number
+        for given in ((999, 0, ()), (number, 2, ()), (number, -1, ()), (number, 0, (1,))):
+            with self.assertRaises(Refused) as no:
+                answers.for_sound(self.store, *given)
+            self.assertEqual(no.exception.reason, "changed")
+        answers.for_sound(self.store, number, 1, ())
+        with self.assertRaises(Refused):  # from a window that still shows the question
+            answers.for_sound(self.store, number, 0, ())
+        self.assertEqual(self.count("choice"), 1)
+
+    def test_a_choice_is_taken_back(self):
+        path = self.show(1, 1, *test_choose_sound.TWO)
+        self.run_all()
+        number = self.ask()[0].number
+        for seen in ((), (1,)):  # there is none to take back
+            with self.assertRaises(Refused):
+                answers.for_sound(self.store, number, None, seen)
+        answers.for_sound(self.store, number, 1, ())
+        for seen in ((), (0,)):  # from a window that shows no choice, or another one
+            with self.assertRaises(Refused):
+                answers.for_sound(self.store, number, None, seen)
+        answers.for_sound(self.store, number, None, (1,))
+        self.assertEqual((self.chosen(path), self.ask()), ([], ()))
+        self.run_all()
+        self.assertEqual([(one.number, one.chosen) for one in self.ask()], [(number, ())])
+
+    def test_a_title_that_is_no_text_can_be_sent(self):
+        self.show(1, 1, ("eng", "One\x1b[2J"), ("eng", "Two"))
+        self.run_all()
+        self.assertEqual(self.ask()[0].streams[0].title, "One\ufffd[2J")

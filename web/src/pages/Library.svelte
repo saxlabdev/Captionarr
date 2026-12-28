@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Item } from '../lib/api';
+	import Folders from './Folders.svelte';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
 	import { episode, show, standing } from '../lib/words';
@@ -31,6 +32,7 @@
 </script>
 
 <h1 tabindex="-1">Library</h1>
+<Folders />
 <form role="search" onsubmit={(e) => e.preventDefault()}>
 	<label>
 		<span>Find a show</span>
@@ -60,7 +62,7 @@
 	</section>
 {:else}
 	<p class="panel empty">
-		{!live.loaded ? 'Reading the library' : live.items.size ? 'No episode fits this search.' : 'There are no episodes yet.'}
+		{!live.loaded ? 'Reading the library' : live.items.size ? 'No episode fits this search.' : 'There are no episodes yet. They appear once Captionarr looked at a video.'}
 	</p>
 {/each}
 

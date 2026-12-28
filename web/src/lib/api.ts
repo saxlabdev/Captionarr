@@ -112,6 +112,26 @@ export interface Questions {
 	shows: Show[];
 	videos: Video[];
 	known: Known[];
+	sounds: Sounds[];
+}
+
+export interface Sound {
+	position: number;
+	language: string | null;
+	channels: number;
+	title: string;
+	kind: 'commentary' | 'descriptive' | null;
+}
+
+export interface Sounds {
+	number: number;
+	title: string;
+	year: number | null;
+	reasons: string[];
+	streams: Sound[];
+	chosen: number[];
+	videos: number;
+	example: string;
 }
 
 export interface Episode {
@@ -137,17 +157,36 @@ export interface Sample {
 }
 
 export interface Work {
-	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'model' | 'another_run' | 'trouble' | null;
+	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'key' | 'clock' | 'model' | 'another_run' | 'trouble' | null;
 	order: number;
 	answer: 'sample' | 'all' | 'stop' | null;
 	end: 'done' | 'nothing_ready' | 'failed' | null;
 	sample: Sample | null;
+	folders: number;
 	videos: number;
 	unread: number;
 	ready: number;
 	/** At most, for all that is left. Null while it is not known how long one takes. */
 	hours: number | null;
 	made: number;
+}
+
+/** A library folder. The name is its whole path, as Captionarr sees it. */
+export interface Named {
+	name: string;
+	kind: 'anime' | 'mixed';
+	videos: number;
+}
+
+export interface Offered {
+	number: number;
+	name: string;
+}
+
+export interface Folders {
+	named: Named[];
+	offered: Offered[];
+	more: boolean;
 }
 
 export interface Choice {
