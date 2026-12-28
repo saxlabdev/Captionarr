@@ -15,7 +15,7 @@ loaded through `captionarr/whisper.py` and given audio; the third was fetched an
 
 | Thing | Why | Checked by |
 | --- | --- | --- |
-| Python 3.11 or later | the package uses `strict=` and `hashlib.file_digest` | `python3 --version` |
+| Python 3.12 or later | the pinned `av` needs it | `python3 --version` |
 | `ffmpeg` and `ffprobe` | the episode suite and every audio decode | `tools/check_install.py` |
 | `requirements-speech.txt` | speech recognition only; everything else is the standard library | `tools/check_install.py` |
 | a model folder | `captionarr/whisper.py` reads a local folder and never downloads | `tools/check_install.py` |
@@ -514,7 +514,6 @@ was deleted. Its SHA-256 is the one that the build above names. Not included is 
 of GCC's `libgomp` (GPL with the runtime library exception); the Debian archive has GCC's source, but not necessarily of
 that build.
 
-An installation from source with Python 3.11 gets an older `av` with other library versions, not the ones above.
 PyAV's Python metadata names only BSD-3-Clause, so these bundled libraries are named separately here. The web image has
 neither FFmpeg nor the speech packages. The local GPU target additionally installs NVIDIA's cuBLAS and cuDNN wheels,
 whose licences remain with NVIDIA; the GPU image is not published in the first pre-release pending a written licence
