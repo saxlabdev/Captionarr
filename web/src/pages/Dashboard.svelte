@@ -19,9 +19,12 @@
 	const waiting = $derived(all.filter((j) => j.state === 'queued' || j.state === 'paused'));
 	const done = $derived(all.filter((j) => j.state === 'done' && j.action !== 'speech').slice(0, 6));
 	const doubtful = $derived(new Set(live.places.map((p) => p.item)).size);
+	const asked = $derived(live.questions?.open ?? 0);
 	const headline = $derived(
 		live.held.length
 			? `${live.held.length} ${live.held.length === 1 ? 'episode needs' : 'episodes need'} you`
+			: asked
+				? `${asked} ${asked === 1 ? 'question' : 'questions'} for you`
 			: working.length
 				? `Working on ${working.length} ${working.length === 1 ? 'episode' : 'episodes'}`
 				: 'Nothing needs you'
@@ -54,6 +57,9 @@
 			{doubtful} finished {doubtful === 1 ? 'episode has' : 'episodes have'} words <a href="/review">you may want to check</a>.
 		{:else}
 			No finished episode has words to check.
+		{/if}
+		{#if asked}
+			Captionarr has <a href="/questions">{asked} {asked === 1 ? 'question' : 'questions'} about your videos</a>.
 		{/if}
 	</p>
 

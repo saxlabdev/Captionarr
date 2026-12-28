@@ -1,4 +1,4 @@
-"""What was done with the login and with sharing, in ``record.db`` beside ``state.db``. See decision 0014.
+"""What was done with the login, with sharing and with the questions about the library, in ``record.db`` beside ``state.db``. See decision 0014.
 
 A line is written before the thing is done, and its result afterwards. A line without a result means that the program
 ended in between, so nobody knows. Lines are only ever added. They hold no password, code, session or title. Whoever may
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from .private import AccessError, Refused, opened
 
 NAME = "record.db"
-WHAT = ("set_up", "sign_in", "prove", "sign_out", "sign_out_everywhere", "reset", "allow", "forbid", "send")
+WHAT = ("set_up", "sign_in", "prove", "sign_out", "sign_out_everywhere", "reset", "allow", "forbid", "send", "answer")
 MOST = 200  # lines in one answer
 SELDOM = 60  # seconds between two lines about something that anybody can cause without end
 
@@ -41,7 +41,7 @@ class Line:
     at: float
     what: str  # one of WHAT
     who: str | None  # a short name of the session, which cannot be used to sign in
-    about: str | None  # for sharing: with whom and for what
+    about: str | None  # for sharing: with whom and for what. For an answer: the number and what was said
     result: str | None  # "done", "refused", "failed", or None if nobody knows
 
 

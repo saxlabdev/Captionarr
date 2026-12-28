@@ -54,7 +54,8 @@ The core is [`captionarr/access.py`](../../captionarr/access.py), with nothing b
 - **In a container** the interface listens on the container's address, and `compose.yaml` publishes the port on
   `127.0.0.1`. The container has the whole `/config` folder, with whatever else lies there, but not `/media` and
   `/models`. No address serves a file from it.
-- **The record**, `record.db`, has a line for each setup, sign-in, wrong password, sign-out, reset and change to sharing.
+- **The record**, `record.db`, has a line for each setup, sign-in, wrong password, sign-out, reset, change to sharing
+  and, since 28 December 2026, answer to a question about the library, with its number and no title.
   It is written before the thing is done, and the result follows. If it cannot be written, the thing is not done, and the
   page says that a file cannot be used, also instead of "wrong code". The log names the file. It
   holds no password, code, session or title. A backup takes it along, as [0010](0010-web-ui-threat-model.md) asks.

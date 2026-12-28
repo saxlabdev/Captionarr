@@ -77,6 +77,59 @@ export interface Door {
 	key: string | null;
 }
 
+export interface Known {
+	show: number;
+	title: string;
+	year: number | null;
+}
+
+export interface Show {
+	show: number;
+	title: string;
+	year: number | null;
+	open: Record<string, number>;
+	official: number;
+	yes: 'belongs' | 'on' | null;
+	answer: 'belongs' | 'on' | 'off' | null;
+	own: number;
+}
+
+export interface Video {
+	number: number;
+	name: string;
+	state: string;
+	reason: string;
+	answer: 'is' | 'off' | null;
+	title: string | null;
+	year: number | null;
+	season: number | null;
+	episode: string | null;
+}
+
+export interface Questions {
+	open: number;
+	more: boolean;
+	shows: Show[];
+	videos: Video[];
+	known: Known[];
+}
+
+export interface Episode {
+	item: number | null;
+	season: number | null;
+	episode: string;
+	reasons: string[];
+	ready: boolean;
+	official: boolean;
+	yes: 'belongs' | 'on' | null;
+	answer: 'belongs' | 'on' | 'off' | null;
+}
+
+export interface Episodes {
+	show: number;
+	episodes: Episode[];
+}
+
 export interface Choice {
 	id: string;
 	recipient: string;

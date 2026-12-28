@@ -20,7 +20,6 @@ and an answer is for that episode alone. It wins over the answer for the show. `
 from __future__ import annotations
 
 import argparse
-import collections
 import os
 import pathlib
 import sqlite3

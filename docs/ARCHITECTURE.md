@@ -463,7 +463,7 @@ The option `--names` hears the episode once more with a list of names and passes
 
 ## The web interface (C40)
 
-[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are four pages to look at, dashboard, library, review and appearance, and one to sign out. Nothing in the library can be changed yet. [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
+[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are five pages to look at, dashboard, library, questions, review and appearance, and one to sign out. All that a page can change in the library are the [answers to its questions](#answers-on-a-page-c45). [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
 
 ```sh
 pip install -r requirements-web.txt
@@ -478,6 +478,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | `/api/v1/jobs` | Pieces of work, newest first. `before` continues a long list |
 | `/api/v1/library` | Every episode: `working`, `attention`, `waiting` or `idle`, whether a subtitle was verified, and how many places are open. `after` continues |
 | `/api/v1/review` | Failed work that was not asked for again, and the places that [the check](#before-offering-ass-to-the-publisher-c24) marks |
+| `/api/v1/questions` | What is asked about shows and videos, and what was answered. `/{show}` lists its episodes. `POST` to `/show`, `/episode` or `/video` keeps an answer or takes it back |
 | `/api/v1/events` | Every change of a job once, as server-sent events |
 | `/api/v1/themes` | The themes, their creators and licences |
 | `/api/v1/access` | `setup`, `sign_in` or `in`, and the key for changes. `POST` to `/setup` or `/session` lets a person in, `DELETE` of `/session` or `/sessions` signs out |
@@ -485,10 +486,21 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 
 - **From a list to the changes.** Every list names its `last_event`. A page asks for `events?after=` that number and misses nothing in between. After a lost connection the browser sends the last number it saw. A change carries the job as it is now, so a page that replaces the job by its number never shows one twice.
 - **`reset`** is sent when that number is newer than the store, as after a restored backup, or more than 1,000 behind. The page then reads the lists again.
-- **What never goes out:** a path, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
+- **What never goes out:** a path, apart from that of a video with an unclear name, below its library folder, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
 - **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
+
+### Answers on a page (C45)
+
+The page Questions does what [`answer_questions.py`](../tools/answer_questions.py) and [`name_videos.py`](../tools/name_videos.py) do, through the same functions of `library.py`. [`captionarr/answers.py`](../captionarr/answers.py) says what it may know and change.
+
+- **An answer names what the person saw.** "Make subtitles" goes out as `belongs` or `on`, whichever the page offered. If the question has changed since, the answer is refused with `changed`, and the page reads the list again. So a yes to "is it anime?" is never one for episodes with official captions.
+- **Before it is kept,** a line goes into `record.db` with the number and the answer, and no title. Without that line nothing is changed.
+- `Store.existing` opens the library. It refuses one of another version and never makes, upgrades or copies one.
+- **An answer starts no work.** One for a show or an episode counts at once. A video with an unclear name has to be read first, which `read_library.py` does.
+- **A sound cannot be chosen there,** because that reads the video and the web process has no media. The page names `choose_sound.py`.
+- 200 of each kind are listed, those with an open question first. Reading the library tells no open page about new questions; the page asks when it opens.
 
 ## Administrator access (C42)
 
@@ -498,7 +510,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 - **After `set_up`** the page asks one question, by [decision 0015](decisions/0015-name-lookup.md): may character names be looked up online? A yes allows every service with the purpose `character names`, and no other. It needs no password, because that was typed just now. The question is not kept: a page that is loaded again does not ask, and then the page Access has the same choice.
 - `prove` takes the password once more before a sensitive change, and `may_change` looks at the key that has to come along with any change.
 - **Every address needs a session** except those in `OPEN` in [`captionarr/web.py`](../captionarr/web.py): the empty page with its files, and the three ways in. A new address is closed from the start. The page itself holds nothing about the library; it asks for that after signing in.
-- **Which library.** Without an option `captionarr.web` makes one up. `--state` opens a real one read-only, and only if it has the same version. It never makes or upgrades one.
+- **Which library.** Without an option `captionarr.web` makes one up. `--state` opens a real one, and only if it has the same version. It reads it on a connection that cannot write, except for the one that keeps an answer. It never makes or upgrades one.
 - **From where.** `127.0.0.1`, or also the `https://` name in `--address`, which a proxy has to pass on as `Host`. Headers such as `X-Forwarded-For` are never believed. With `https` the cookie is called `__Host-captionarr` and is `Secure`.
 - A change needs the session, the `Origin` of the page and the key. What was typed never comes back in an answer, also not when it could not be read.
 - Opening a page, coming back to it and any change are a use of the session. Reading the lists again is none. An open page is told when its session ends, and it then forgets what it showed.

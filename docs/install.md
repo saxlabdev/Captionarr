@@ -371,9 +371,10 @@ hold:
 Both can be given more than once, for example `--anime /media/anime --mixed /media/films`. The folders have to exist, none
 may lie inside another, and a folder keeps its kind. The next runs need only the state folder and the model.
 
-What is counted as `asks` waits for you. `answer_questions.py` lists it by show and takes your answers, for example
-`--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an answer is for one episode, as in
-`--show 12 --make 41`. The lists name your shows, so keep them private:
+What is counted as `asks` waits for you. The page Questions of the [web interface](#the-web-interface) shows it and takes
+your answers, all but the choice of a sound. The commands below do the same. `answer_questions.py` lists it by show and
+takes your answers, for example `--make 12` or `--leave 12`. With `--show 12` it lists the episodes of that show, and an
+answer is for one episode, as in `--show 12 --make 41`. The lists name your shows, so keep them private:
 
 ```sh
 docker compose exec captionarr python3 -B tools/answer_questions.py /config/state
@@ -382,14 +383,16 @@ docker compose exec captionarr python3 -B tools/answer_questions.py /config/stat
 A video whose name does not say which episode it is, or whose name or numbers fit more than one show, is listed
 by `name_videos.py`. You need not rename it. With `--is 41 12 S01E05` video 41 is that episode of show 12, whose number
 `answer_questions.py --shows` lists. With `--new 41 "Paper Boats (2019)" film` it is a film or show that is not known yet,
-`--leave 41` leaves it out, and `--undo 41` takes the answer back. Then run `read_library.py` again:
+`--leave 41` leaves it out, and `--undo 41` takes the answer back. Run `read_library.py` again after an answer. This
+shows the list:
 
 ```sh
 docker compose exec captionarr python3 -B tools/name_videos.py /config/state
 ```
 
 Where it is unclear which sound of a video is the English dub, `choose_sound.py` lists the sounds. Play the video that it
-names, and choose with `--use 41 2`: sound 2 for the videos of number 41. Then run `read_library.py` again:
+names, and choose with `--use 41 2`: sound 2 for the videos of number 41. Run `read_library.py` again after a choice.
+This shows the list:
 
 ```sh
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
@@ -484,7 +487,7 @@ container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the 
 
 ## The web interface
 
-It shows a library and changes nothing in it, so [make the library](#make-the-library) first. It is a container of its
+It shows a library, and its page Questions takes your answers, so [make the library](#make-the-library) first. It starts no work. It is a container of its
 own, without media, models or speech, and it starts only when it is asked for:
 
 ```sh
