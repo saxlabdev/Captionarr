@@ -3,7 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import { door } from '../lib/door.svelte';
 	import { live } from '../lib/live.svelte';
-	import { holds, notKept, place } from '../lib/words';
+	import { holds, lasts, notKept, place } from '../lib/words';
 
 	const EVERY = 5000;
 	const now = $derived(live.work);
@@ -49,7 +49,7 @@
 		<h2 id="work">Your library</h2>
 		<div class="panel">
 			<p class="stand" aria-live="polite" tabindex="-1" bind:this={said}>
-				{#if !now.videos}No videos are known yet. Name your library folders with read_library.py first.
+				{#if !now.videos}No videos are known yet. Name your library folders with read_library.py --only-add first.
 				{:else if now.answer === 'all'}Making subtitles for everything that is ready, also for videos that come later.
 				{:else if now.answer === 'sample' && !now.end}Making one sample.
 				{:else if now.end === 'done' && now.sample}
@@ -60,21 +60,22 @@
 				{:else}Nothing is made until you say so. Begin with one sample.{/if}
 			</p>
 			{#if now.end === 'done'}
-				<p class="soft">The file has the name of the video and lies in your folder for subtitles, or beside the video.</p>
+				<p class="soft">The file has the name of the video. It lies in your folder for subtitles, under the whole path of the video, or beside the video.</p>
 			{/if}
 			{#if now.answer === 'stop' && now.worker === 'working'}<p class="soft">The episode that it is at is still finished.</p>{/if}
 			{#if holds(now, going)}<p class="holds">{holds(now, going)}</p>{/if}
 			{#if now.videos}
 				<p class="soft">
-					{videos(now.videos)}. {now.ready} get subtitles, and {now.made} of these have them.
+					{videos(now.videos)}: {now.ready} for subtitles, {now.made} of them done.
 					{#if now.unread}{now.unread} not looked at yet.{/if}
+					{#if now.hours && now.answer !== 'stop'}All that is left takes up to about {lasts(now.hours)} here.{/if}
 				</p>
 				<div class="choices">
 					{#if going}
 						<button class="quiet" disabled={busy} onclick={() => answer('stop')}>Stop</button>
 					{:else if sure === now.order}
 						<p class="sure">
-							Make subtitles for {videos(left)}{now.unread ? `, for what fits of the ${now.unread} not looked at yet` : ''} and for new ones later?
+							Make subtitles for {[left && videos(left), now.unread && `what fits of the ${now.unread} not looked at yet`, 'new ones later'].filter(Boolean).join(' and for ')}?
 						</p>
 						<button disabled={busy} bind:this={yes} onclick={() => answer('all')}>Yes, go on</button>
 						<button class="quiet" onclick={leave}>Cancel</button>

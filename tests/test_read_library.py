@@ -139,6 +139,17 @@ class Reading(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("cannot hear now: away", err)
 
+    def test_folders_can_only_be_added(self):
+        before = Ears.asked
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):  # without a model
+            self.assertEqual(tool.main([str(self.state), "--anime", str(self.anime), "--only-add"]), 0)
+        self.assertRegex(said.getvalue(), r"^\d+ videos, 0 library folders away, 0 folders cannot be read\n$")
+        self.assertEqual(Ears.asked, before)
+        with library.Store(self.state) as store:
+            self.assertEqual({f.reason for f in library.files(store)} - {"still_copying", "not_read"}, set())
+            self.assertTrue(library.files(store))
+
     def test_a_result_can_be_read_again(self):
         with mock.patch.object(library, "observe", side_effect=library.Unusable("unreadable", "made up")):
             self.run_tool("--limit", 1)

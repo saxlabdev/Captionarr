@@ -56,10 +56,20 @@ test('a sample that is there is named, and what comes next is offered', async ({
 test('it says when nothing runs, and when something holds it up', async ({ page }) => {
 	await pretend(page, { worker: null });
 	await open(page, '/');
-	await expect(panel(page)).toContainText('does not run. Your answer counts once run_library.py is started.');
+	await expect(panel(page)).toContainText('does not run. Your answer counts once the Captionarr container runs');
 	await page.unroute('**/api/v1/work');
 	await pretend(page, { worker: 'closed', answer: 'all' });
 	await expect(panel(page)).toContainText('cannot be written to', { timeout: 15_000 }); // it asks again by itself
+});
+
+test('before a sample it says what is missing, and after one how long the rest takes', async ({ page }) => {
+	await pretend(page, { worker: 'not_allowed' });
+	await open(page, '/');
+	await expect(panel(page)).toContainText('Not ready yet: the speech service has to be allowed first');
+	await expect(panel(page)).not.toContainText('All that is left');
+	await page.unroute('**/api/v1/work');
+	await pretend(page, { hours: 61.4, unread: 900 });
+	await expect(panel(page)).toContainText('All that is left takes up to about 3 days here.', { timeout: 15_000 });
 });
 
 test('an old page does not start what somebody else stopped', async ({ page, context }) => {

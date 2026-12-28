@@ -33,19 +33,28 @@ class Work:
     videos: int
     unread: int
     ready: int  # these get subtitles
+    hours: float | None  # at most, for all that is left, from what one video took. None while that is not known
     made: int  # of the ready ones, those that have one. This does not say that the file is still there
 
 
-def work(store: Store, worker: str | None) -> Work:
+def _hours(ready: int, unread: int, took: dict[str, float]) -> float | None:
+    """As if every video that was not looked at yet got a subtitle."""
+    if "make" not in took or (unread and "read" not in took):
+        return None
+    return round(((ready + unread) * took["make"] + unread * took.get("read", 0.0)) / 3600, 2)
+
+
+def work(store: Store, worker: str | None, took: dict[str, float] | None = None) -> Work:
     order, sample = orders.newest(store), None
     files, made = library.files(store), {row[0] for row in store.db.execute(MADE)}  # with the answers of a person
     ready = [f for f in files if f.state == "ready"]
     if order and order.item is not None:
         row = store.db.execute("SELECT work, season, episode FROM item WHERE id = ?", (order.item,)).fetchone()
         sample = Sample(shown(row["work"] or ""), row["season"], row["episode"])
+    unread, there = sum(f.reason in UNREAD for f in files), sum(f.item in made for f in ready)
     return Work(
         worker, order.id if order else 0, order and order.answer, order and order.end, sample,
-        len(files), sum(f.reason in UNREAD for f in files), len(ready), sum(f.item in made for f in ready),
+        len(files), unread, len(ready), _hours(len(ready) - there, unread, took or {}), there,
     )  # fmt: skip
 
 

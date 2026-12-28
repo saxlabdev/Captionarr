@@ -422,8 +422,10 @@ def resume(store, *, job_id, now=None):
         return get(store, job_id)
 
 
-def recover(store, *, now=None):
+def recover(store, *, now=None, gone=None):
     """Re-queue active jobs whose claim lease ran out, as after a coordinator restart.
+
+    ``gone`` is the name of a worker that certainly runs no more. Its claims do not have to run out first.
 
     Returns the ids that were returned to the queue. The old attempt stays
     recorded and remains fenced out. Pending publication records are kept.
@@ -434,8 +436,8 @@ def recover(store, *, now=None):
         expired = [
             (row["id"], row["fence"])
             for row in db.execute(
-                "SELECT id, fence FROM job WHERE state = 'claimed' AND lease_until < ? ORDER BY id",
-                (at,),
+                "SELECT id, fence FROM job WHERE state = 'claimed' AND (lease_until < ? OR worker = ?) ORDER BY id",
+                (at, gone),
             )
         ]
         recovered = []

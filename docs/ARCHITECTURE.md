@@ -163,14 +163,17 @@ python3 -B tools/run_library.py /config/state /config/subtitles --model /models/
 python3 -B tools/run_library.py /config/state --answer sample
 ```
 
-- **The answers** are in `library_order`, a history like the answers for a show, and the newest counts ([`captionarr/orders.py`](../captionarr/orders.py)). Without one nothing is swept, read, heard or written. A migration adds the empty table, so an update starts nothing. A restored backup has the answer of its time, so give `--answer stop` before starting it on one if it should rest.
+- **The answers** are in `library_order`, a history like the answers for a show, and the newest counts ([`captionarr/orders.py`](../captionarr/orders.py)). Without one no video is swept, read or heard, and no subtitle written. A migration adds the empty table, so an update starts nothing. A restored backup has the answer of its time, so give `--answer stop` before starting it on one if it should rest.
 - **`sample`** makes one subtitle, of a show with `--show`, and ends. The end is noted in `library_order_end` with the episode, so a restart makes no second one. After three failures it is given up. While videos are away or still being copied it waits.
 - **`all`** goes on, also with videos that come later. **`stop`** is obeyed before the next video, not within one.
 - **A video gets its subtitle as soon as it was read,** before the next one is read.
 - **What fails** is left until the file changes, there is a new answer, or the program starts again. If the speech model itself breaks down, as with a full graphics card, the same video is tried again after a minute with the model loaded anew, three times in all.
 - **Said before anything is heard:** a model that is not there, a speech service that is not allowed or away, and a folder that cannot be written to. It says each once and looks again every minute.
 - **Only one runs for each library.** It holds a lock on the file `worker` in the state folder ([`captionarr/presence.py`](../captionarr/presence.py)), which the system releases when the program ends, also after a crash. The file holds one fixed word, such as `working` or `closed`, for the dashboard.
-- **Limit:** it lives in a terminal. The container does not start it yet. That comes with the next part of C44.
+- **Ended in the middle of an episode,** also by `docker stop` or a crash, it goes on with it at the next start. It claims work under a name of its own, and the lock proves that no other one of it runs, so those claims need not run out first. The work of another program, such as `make_subtitles.py`, is waited for.
+- **The container runs it** as its command. Without a library it waits for one; `read_library.py --only-add` names the folders and reads nothing.
+- **Before anyone asks for a sample** it looks for the model, or asks the speech service if that is allowed, and whether the folder for the subtitles can be written to. The dashboard shows what is missing. With `--beside` the folders are looked at only when their turn comes.
+- **How long one video takes** is measured in the same file, on average, for looking at a video and for making its subtitle. The dashboard says how long the rest takes at most, as if every video not looked at yet got a subtitle. After a new graphics card or model it is wrong at first.
 
 [`tools/remove_subtitles.py`](../tools/remove_subtitles.py) takes back what `--beside` put into the library folders. Without `--remove` it only counts:
 
