@@ -145,6 +145,8 @@ export interface Work {
 	videos: number;
 	unread: number;
 	ready: number;
+	/** At most, for all that is left. Null while it is not known how long one takes. */
+	hours: number | null;
 	made: number;
 }
 

@@ -7,8 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from captionarr import demo, library, orders, presence, work
+from captionarr import store as store_module
 from captionarr.private import Refused
 from captionarr.store import Store, StoreError
 
@@ -35,6 +37,12 @@ class Work(unittest.TestCase):
         now = work.work(self.store, None)
         self.assertEqual((now.ready, now.made), (0, 0))
 
+    def test_the_time_for_the_rest(self):
+        self.assertIsNone(work.work(self.store, None).hours)
+        self.assertEqual(work.work(self.store, None, {"make": 90.0}).hours, 0.05)  # two are left
+        self.assertIsNone(work._hours(2, 5, {"make": 90.0}))  # nobody knows how long the unread ones take
+        self.assertEqual(work._hours(2, 5, {"read": 60.0, "make": 180.0}), round((7 * 180 + 5 * 60) / 3600, 2))
+
     def test_the_sample_is_named_when_it_is_there(self):
         work.answer(self.store, "sample", 0)
         orders.end(self.store, orders.newest(self.store), "done", 2)
@@ -52,6 +60,19 @@ class Work(unittest.TestCase):
         work.answer(self.store, "all", orders.newest(self.store).id)
         self.assertEqual(orders.newest(self.store).answer, "all")
 
+    def test_a_stop_at_the_same_moment_is_not_missed(self):
+        """The order is compared while nobody else can write, and not before."""
+        real = store_module._writing
+
+        def stopped_just_before(db):
+            with Store(self.folder) as other, mock.patch.object(orders, "_writing", real):
+                orders.give(other, "stop", "a test")
+            return real(db)
+
+        with mock.patch.object(orders, "_writing", stopped_just_before), self.assertRaises(Refused):
+            work.answer(self.store, "all", 0)
+        self.assertEqual(orders.newest(self.store).answer, "stop")
+
 
 class Presence(unittest.TestCase):
     def setUp(self):
@@ -66,6 +87,25 @@ class Presence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 here.says("a name")
         self.assertIsNone(presence.seen(self.folder))
+
+    def test_one_that_has_only_just_started_is_no_trouble(self):
+        with presence.Presence(self.folder) as here:
+            os.ftruncate(here.file, 0)
+            self.assertEqual(presence.seen(self.folder), "idle")
+
+    def test_how_long_a_video_takes_is_kept(self):
+        self.assertEqual(presence.took(self.folder), {})
+        with presence.Presence(self.folder) as here:
+            self.assertEqual(presence.took(self.folder), {})
+            here.timed("make", 100.0)
+            self.assertEqual(presence.took(self.folder), {"make": 100.0})
+            here.timed("read", 40.0)
+            here.says("videos_away")
+        with presence.Presence(self.folder) as here:
+            here.timed("make", 200.0)
+            here.timed("read", 1e12)  # too long for its place
+            self.assertEqual(presence.took(self.folder)["make"], 120.0)
+            self.assertEqual(presence.seen(self.folder), "idle")
 
     def test_a_second_one_does_not_start(self):
         with presence.Presence(self.folder) as here:

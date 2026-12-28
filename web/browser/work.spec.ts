@@ -25,7 +25,22 @@ test('a sample is asked for and stopped, with the keyboard alone', async ({ page
 	await button(page, 'Stop').click();
 	await expect(panel(page)).toContainText('You stopped the work');
 	await button(page, 'Go on with all').click();
+	await button(page, 'Yes, go on').click();
 	await expect(panel(page)).toContainText('for everything that is ready');
+});
+
+test('going on with all is asked about once more', async ({ page }) => {
+	await open(page, '/');
+	const sent: string[] = [];
+	page.on('request', (one) => one.method() === 'POST' && one.url().endsWith('/work') && sent.push(one.postData() ?? ''));
+	await button(page, 'Go on with all').focus();
+	await page.keyboard.press('Enter');
+	await expect(panel(page)).toContainText('Make subtitles for 2 videos and for new ones later?');
+	await expect(button(page, 'Yes, go on')).toBeFocused();
+	await button(page, 'Cancel').click();
+	await expect(button(page, 'Go on with all')).toBeVisible();
+	await expect(panel(page).locator('.stand')).toBeFocused();
+	expect(sent).toEqual([]);
 });
 
 test('a sample that is there is named, and what comes next is offered', async ({ page }) => {
@@ -41,10 +56,20 @@ test('a sample that is there is named, and what comes next is offered', async ({
 test('it says when nothing runs, and when something holds it up', async ({ page }) => {
 	await pretend(page, { worker: null });
 	await open(page, '/');
-	await expect(panel(page)).toContainText('does not run. Your answer counts once run_library.py is started.');
+	await expect(panel(page)).toContainText('does not run. Your answer counts once the Captionarr container runs');
 	await page.unroute('**/api/v1/work');
 	await pretend(page, { worker: 'closed', answer: 'all' });
 	await expect(panel(page)).toContainText('cannot be written to', { timeout: 15_000 }); // it asks again by itself
+});
+
+test('before a sample it says what is missing, and after one how long the rest takes', async ({ page }) => {
+	await pretend(page, { worker: 'not_allowed' });
+	await open(page, '/');
+	await expect(panel(page)).toContainText('Not ready yet: the speech service has to be allowed first');
+	await expect(panel(page)).not.toContainText('All that is left');
+	await page.unroute('**/api/v1/work');
+	await pretend(page, { hours: 61.4, unread: 900 });
+	await expect(panel(page)).toContainText('All that is left takes up to about 3 days here.', { timeout: 15_000 });
 });
 
 test('an old page does not start what somebody else stopped', async ({ page, context }) => {
@@ -60,6 +85,7 @@ test('an old page does not start what somebody else stopped', async ({ page, con
 		await route.continue({ postData: JSON.stringify({ ...sent.postDataJSON(), seen: 0 }) }); // as if it had not asked since
 	});
 	await button(page, 'Go on with all').click();
+	await button(page, 'Yes, go on').click();
 	await expect(panel(page).getByRole('alert')).toContainText('nothing was kept');
 	await expect(panel(page)).toContainText('You stopped the work');
 });

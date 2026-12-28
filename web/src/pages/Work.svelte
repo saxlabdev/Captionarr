@@ -3,7 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import { door } from '../lib/door.svelte';
 	import { live } from '../lib/live.svelte';
-	import { holds, notKept, place } from '../lib/words';
+	import { holds, lasts, notKept, place } from '../lib/words';
 
 	const EVERY = 5000;
 	const now = $derived(live.work);
@@ -11,6 +11,8 @@
 	const left = $derived(now ? now.ready - now.made : 0);
 	let busy = $state(false);
 	let no = $state('');
+	let sure = $state(-1); // the order at which "all" was chosen. It is asked about once more
+	let yes: HTMLElement | undefined = $state();
 	let said: HTMLElement | undefined = $state();
 
 	onMount(() => {
@@ -21,12 +23,23 @@
 	async function answer(what: 'sample' | 'all' | 'stop') {
 		if (busy || !now) return;
 		busy = true;
+		sure = -1;
 		const why = await door.work(what, now.order);
 		no = why ? notKept(why.reason) : '';
 		if (why) await live.look();
 		busy = false;
 		await tick();
 		if (!document.activeElement || document.activeElement === document.body) said?.focus();
+	}
+	async function ask() {
+		sure = now?.order ?? -1;
+		await tick();
+		yes?.focus();
+	}
+	async function leave() {
+		sure = -1;
+		await tick();
+		said?.focus();
 	}
 	const videos = (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`;
 </script>
@@ -36,7 +49,7 @@
 		<h2 id="work">Your library</h2>
 		<div class="panel">
 			<p class="stand" aria-live="polite" tabindex="-1" bind:this={said}>
-				{#if !now.videos}No videos are known yet. Name your library folders with read_library.py first.
+				{#if !now.videos}No videos are known yet. Name your library folders with read_library.py --only-add first.
 				{:else if now.answer === 'all'}Making subtitles for everything that is ready, also for videos that come later.
 				{:else if now.answer === 'sample' && !now.end}Making one sample.
 				{:else if now.end === 'done' && now.sample}
@@ -55,17 +68,24 @@
 				<p class="soft">
 					{videos(now.videos)}. {now.ready} get subtitles, and {now.made} of these have them.
 					{#if now.unread}{now.unread} not looked at yet.{/if}
+					{#if now.hours && now.answer !== 'stop'}All that is left takes up to about {lasts(now.hours)} here.{/if}
 				</p>
 				<div class="choices">
 					{#if going}
 						<button class="quiet" disabled={busy} onclick={() => answer('stop')}>Stop</button>
+					{:else if sure === now.order}
+						<p class="sure">
+							Make subtitles for {videos(left)}{now.unread ? `, for what fits of the ${now.unread} not looked at yet` : ''} and for new ones later?
+						</p>
+						<button disabled={busy} bind:this={yes} onclick={() => answer('all')}>Yes, go on</button>
+						<button class="quiet" onclick={leave}>Cancel</button>
 					{:else}
 						{#if left || now.unread}
 							<button class={{ quiet: now.end === 'done' }} disabled={busy} onclick={() => answer('sample')}>
 								{now.end === 'done' ? 'Make another sample' : 'Make one sample'}
 							</button>
 						{/if}
-						<button class={{ quiet: now.end !== 'done' }} disabled={busy} onclick={() => answer('all')}>Go on with all</button>
+						<button class={{ quiet: now.end !== 'done' }} disabled={busy} onclick={ask}>Go on with all</button>
 					{/if}
 				</div>
 			{/if}
@@ -94,6 +114,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.6rem;
+	}
+	.sure {
+		flex-basis: 100%;
 	}
 	.no:empty {
 		display: none;

@@ -65,7 +65,24 @@ class Running(Case):
             self.assertEqual(self.turns(), ["Waiting for an answer: sample or all"])
             self.assertEqual(self.turns(), [])  # said once
             self.assertEqual(self.turns(self.start()), ["Waiting for an answer: sample or all"])  # as after a restart
-        self.assertEqual((self.asked, self.listener.heard, self.out.exists()), (0, 0, False))
+        self.assertEqual((self.listener.heard, self.out.exists()), (0, False))
+
+    def test_what_is_missing_is_said_before_a_sample_is_asked_for(self):
+        self.worker.ears = mock.Mock(side_effect=tool.Missing("there is no model"))
+        with self.assertRaises(KeyboardInterrupt):
+            self.worker.run(mock.Mock(side_effect=KeyboardInterrupt))
+        self.assertEqual((self.said, self.words), (["Waiting: there is no model"], ["model"]))
+        self.words.clear()
+        with mock.patch.object(tool, "_closed", lambda folder: folder == str(self.top)):  # it would be made in there
+            self.turns(self.start())
+        self.assertEqual((self.words, self.out.exists()), (["closed"], False))
+
+    def test_it_measures_what_a_video_takes(self):
+        times = []
+        self.worker.timed = lambda step, seconds: times.append((step, seconds >= 0))
+        self.give("sample")
+        self.turns()
+        self.assertEqual(times, [("make", True)])
 
     def test_a_sample_is_one_subtitle_also_after_a_restart(self):
         self.give("sample")
@@ -254,6 +271,26 @@ class Answers(Case):
             self.assertEqual([tuple(r) for r in store.db.execute("SELECT * FROM file")], before)
         with Store(self.state) as store:
             self.assertIsNone(orders.newest(store))  # so nothing starts after going back and forth
+
+    def test_it_waits_until_there_is_a_library(self):
+        state, waits, said = self.top / "later", [], io.StringIO()
+
+        def wait(seconds):
+            waits.append(seconds)
+            if len(waits) == 2:
+                with Store(state):  # as when read_library.py was stopped before it added a folder
+                    pass
+            if len(waits) == 3:
+                with Store(state) as store:
+                    library.add(store, self.anime, "anime")
+            if len(waits) == 4:
+                raise KeyboardInterrupt
+
+        with contextlib.redirect_stdout(said), mock.patch.object(tool, "Whisper", self.recogniser):
+            self.assertEqual(tool.main([str(state), str(self.out), "--model", "made up"], wait=wait), 130)
+        self.assertEqual(said.getvalue().splitlines()[:2], [
+            "Waiting for a library. Name its folders with read_library.py --only-add", "Waiting for an answer: sample or all"])  # fmt: skip
+        self.assertEqual(waits, [tool.BLINK] * 4)
 
     def test_the_command(self):
         def call(*more):

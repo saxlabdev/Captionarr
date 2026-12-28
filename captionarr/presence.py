@@ -34,7 +34,7 @@ WORDS = (
 
 class Presence:
     def __init__(self, folder):
-        self.file = os.open(pathlib.Path(folder) / NAME, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+        self.file = os.open(pathlib.Path(folder) / NAME, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o644)  # another user may show it
         for again in range(10):  # a page that looks holds the lock for a moment
             try:
                 fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -101,6 +101,6 @@ def seen(folder) -> str | None:
         return None
     except BlockingIOError:
         word = os.pread(file, WORD, 0).decode("ascii", "replace").strip()
-        return word if word in WORDS else "trouble"
+        return word if word in WORDS else "trouble" if word else "idle"  # it has only just started
     finally:
         os.close(file)
