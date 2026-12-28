@@ -96,7 +96,7 @@ class Asked(made.Case):
         answers.for_show(self.store, one.show, "belongs")
         found = self.show("Paper Boats")
         self.assertEqual((found.open, found.answer, self.ask().open), ({}, "belongs", 2))
-        answers.for_show(self.store, one.show, "open")
+        answers.for_show(self.store, one.show, "open", "belongs")
         self.assertEqual(self.show("Paper Boats").open, {"is_it_anime": 1})
         answers.for_show(self.store, one.show, "off")
         self.assertEqual(self.show("Paper Boats").answer, "off")
@@ -129,7 +129,7 @@ class Asked(made.Case):
         self.refused("changed", answers.for_episode, one.show, item, "open")
         answers.for_episode(self.store, one.show, item, "belongs")
         self.assertEqual(self.show(SHOW).open, {"is_it_anime": 1})
-        answers.for_episode(self.store, one.show, item, "open")
+        answers.for_episode(self.store, one.show, item, "open", "belongs")
         self.assertEqual(self.show(SHOW).open, {"is_it_anime": 2})
 
     def test_a_video_is_an_episode_of_a_known_or_a_new_show(self):
@@ -137,10 +137,10 @@ class Asked(made.Case):
         answers.for_video(self.store, number, "is", show=self.show(SHOW).show, episode="s1e7")
         found = self.ask().videos[0]
         self.assertEqual((found.answer, found.title, found.season, found.episode), ("is", SHOW, 1, "7"))
-        answers.for_video(self.store, number, "is", title="The Tin Comet (2021)", episode="film")
+        answers.for_video(self.store, number, "is", "is", title="The Tin Comet (2021)", episode="film")
         found = self.ask().videos[0]
         self.assertEqual((found.title, found.year, found.season, found.episode), ("The Tin Comet", 2021, None, "Film"))
-        answers.for_video(self.store, number, "open")
+        answers.for_video(self.store, number, "open", "is")
         self.assertEqual(self.ask().videos[0].reason, "which_episode")
         answers.for_video(self.store, number, "off")
         self.assertEqual(self.ask().videos[0].answer, "off")
@@ -160,6 +160,21 @@ class Asked(made.Case):
         self.assertEqual(no.exception.reason, "title")
         self.refused("changed", lambda store: answers.for_video(store, number, "is", show=2**70, episode="film"))
         self.refused("changed", answers.for_video, number, "open")
+
+    def test_an_answer_of_somebody_else_is_not_replaced_unseen(self):
+        show, number = self.show(SHOW).show, self.ask().videos[0].number
+        item = self.store.add_item(SHOW, 1, "1")
+        self.noted("S01E01.mkv", "ready", "no_captions", item)
+        answers.for_show(self.store, show, "belongs")
+        answers.for_episode(self.store, show, item, "off")
+        answers.for_video(self.store, number, "is", show=show, episode="S01E09")
+        self.refused("changed", answers.for_show, show, "off")
+        self.refused("changed", answers.for_episode, show, item, "off")
+        self.refused("changed", answers.for_video, number, "off")
+        answers.for_show(self.store, show, "off", "belongs")
+        answers.for_episode(self.store, show, item, "open", "off")
+        answers.for_video(self.store, number, "off", "is")
+        self.assertEqual((self.show(SHOW).answer, self.ask().videos[0].answer), ("off", "off"))
 
     def test_a_title_that_two_shows_have_is_said(self):
         for _ in range(2):

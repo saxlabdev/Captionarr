@@ -116,12 +116,14 @@ class Beginning:
 
 
 Answer = Literal["belongs", "on", "off", "open"]  # as in captionarr/library.py
+Given = Literal["belongs", "on", "off"] | None  # the answer that the page showed
 
 
 @dataclass(frozen=True)
 class ForShow:
     show: int
     answer: Answer
+    seen: Given = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,7 @@ class ForEpisode:
     show: int
     item: int
     answer: Answer
+    seen: Given = None
 
 
 @dataclass(frozen=True)
@@ -137,6 +140,7 @@ class ForVideo:
 
     number: int
     answer: Literal["is", "off", "open"]
+    seen: Literal["is", "off"] | None = None
     show: int | None = None
     title: str | None = field(default=None, repr=False)
     episode: str = field(default="", repr=False)
@@ -362,18 +366,18 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
 
     @app.post("/api/v1/questions/show")
     def for_show(given: ForShow, request: Request) -> answers.Questions:
-        return kept(request, f"show {given.show}: {given.answer}", answers.for_show, given.show, given.answer)
+        return kept(request, f"show {given.show}: {given.answer}", answers.for_show, given.show, given.answer, given.seen)
 
     @app.post("/api/v1/questions/episode")
     def for_episode(given: ForEpisode, request: Request) -> answers.Questions:
         about = f"episode {given.item}: {given.answer}"
-        return kept(request, about, answers.for_episode, given.show, given.item, given.answer)
+        return kept(request, about, answers.for_episode, given.show, given.item, given.answer, given.seen)
 
     @app.post("/api/v1/questions/video")
     def for_video(given: ForVideo, request: Request) -> answers.Questions:
         more = {"show": given.show, "title": given.title, "episode": given.episode}
         about = f"video {given.number}: {given.answer}"
-        return kept(request, about, answers.for_video, given.number, given.answer, **more)
+        return kept(request, about, answers.for_video, given.number, given.answer, given.seen, **more)
 
     @app.get("/api/v1/work")
     def working() -> work.Work:

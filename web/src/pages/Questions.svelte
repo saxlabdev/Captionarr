@@ -53,7 +53,7 @@
 	const videosOf = (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`;
 	const told = (what: string) => (what === 'open' ? 'the answer was taken back.' : `"${GIVEN[what as keyof typeof GIVEN]}" was kept.`);
 	const forShow = (one: Show, what: string) =>
-		answer('show', { show: one.show, answer: what }, `${named(one)}: ${told(what)}`);
+		answer('show', { show: one.show, answer: what, seen: one.answer }, `${named(one)}: ${told(what)}`);
 
 	function begin(one: Video) {
 		// The folder it lies in is a guess that the person sees and can change.
@@ -95,13 +95,14 @@
 						<strong>{place(each.season, each.episode)}</strong>
 						<p class="soft">
 							{stands(each)}
+							{#if each.official && each.yes === 'on' && each.answer !== 'on' && !each.reasons.includes('official_captions')}It has official captions already; "Make subtitles" is for it too.{/if}
 							{#if each.answer}Your answer: {GIVEN[each.answer]}.{/if}
 							{#if each.item === null}Answer for the show first.{/if}
 						</p>
 					</div>
 					{#if each.item !== null}
 						{@render choices(each, `${named(one)}, ${place(each.season, each.episode)}`, (what) =>
-							answer('episode', { show: one.show, item: each.item, answer: what }, `${place(each.season, each.episode)}: ${told(what)}`)
+							answer('episode', { show: one.show, item: each.item, answer: what, seen: each.answer }, `${place(each.season, each.episode)}: ${told(what)}`)
 						)}
 					{/if}
 				</li>
@@ -219,7 +220,7 @@
 						</p>
 					</div>
 					<div class="choices">
-						<button class="quiet" disabled={busy} aria-label="Take back: {one.name}" onclick={() => answer('video', { number: one.number, answer: 'open' }, `${one.name}: ${told('open')}`)}>Take back</button>
+						<button class="quiet" disabled={busy} aria-label="Take back: {one.name}" onclick={() => answer('video', { number: one.number, answer: 'open', seen: one.answer }, `${one.name}: ${told('open')}`)}>Take back</button>
 					</div>
 				</li>
 			{/each}
