@@ -352,6 +352,13 @@ class Answers(Case):
 
         self.assertIn("4 videos", self.later(choose, lambda store: None, more=("--offer", self.anime)))
 
+    def test_the_image_says_which_folder_is_offered(self):
+        def look(store):
+            self.assertEqual(folders.folders(store).offered[0].name, str(self.anime))
+
+        with mock.patch.dict(os.environ, {"CAPTIONARR_OFFER": str(self.anime)}):
+            self.later(look)
+
     def test_a_folder_that_holds_the_state_or_the_subtitles_is_not_offered(self):
         def look(store):
             names = [f.name for f in folders.folders(store).offered]

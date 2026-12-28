@@ -248,8 +248,8 @@ def main(argv=None, wait=time.sleep) -> int:
     parser.add_argument("out", nargs="?", help="the folder for the subtitles, outside every library folder")
     parser.add_argument("--beside", action="store_true", help="put each next to its video, in place of such a folder")
     parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
-    parser.add_argument("--offer", action="append", default=[], metavar="FOLDER",
-                        help="the web interface may add this folder, or one directly in it, to the library")  # fmt: skip
+    parser.add_argument("--offer", action="append", metavar="FOLDER", help="the web interface may add this folder, or"
+                        " one directly in it, to the library. Without it, CAPTIONARR_OFFER names one")  # fmt: skip
     parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
     parser.add_argument("--answer", choices=orders.ANSWERS, help="only give this answer, for the one that runs")
     parser.add_argument("--show", type=int, metavar="N", help="with --answer sample: a video of this show")
@@ -280,13 +280,15 @@ def main(argv=None, wait=time.sleep) -> int:
             if out:
                 _outside(args.state, [], out)
 
+        offers = args.offer or [f for f in [os.environ.get("CAPTIONARR_OFFER")] if f]
+
         def ears(**how):
             return remote.chosen(args.state, lambda **here: Whisper(args.model, **here))(**how)
 
         with Store(args.state) as store, presence.Presence(args.state) as here:
             jobs.recover(store, gone=WORKER)  # of one that was ended in the middle of an episode
             Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed,
-                   args.offer).run(wait)  # fmt: skip
+                   offers).run(wait)  # fmt: skip
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)
         return 130

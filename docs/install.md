@@ -376,9 +376,9 @@ console of the Captionarr container. Both kinds can be given more than once:
 docker compose exec captionarr python3 -B tools/read_library.py /config/state --only-add --anime /media/tv/anime --mixed /media/films
 ```
 
-**A new folder in `/media`** is on the list once Captionarr starts again, or while it works. An older `compose.yaml` or
-Unraid template needs `--offer /media` at the end of the command (on Unraid in "Post Arguments"). Without it the page
-lists nothing.
+**A new folder in `/media`** is on the list once Captionarr starts again, or while it works. The images up to
+`v0.1.0-pre.2` do not have this page. There the command above comes first, because the web interface does not start
+without it.
 
 **Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the
 `command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`.
