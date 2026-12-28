@@ -1,7 +1,7 @@
 // What the pages show, kept up to date by the changes that the server sends.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { get, sayOut, type Change, type Item, type Job, type Jobs, type Library, type Place, type Questions, type Review } from './api';
+import { get, sayOut, type Change, type Item, type Job, type Jobs, type Library, type Place, type Questions, type Review, type Work } from './api';
 
 const SOON = 250; // milliseconds. Several changes at once are one reason to read the lists again
 const AGAIN = 3000;
@@ -16,10 +16,13 @@ class Live {
 	moreToReview = $state(false);
 	/** Null if they cannot be read. The other lists do not depend on them. */
 	questions: Questions | null = $state(null);
+	/** What the work on the library does. Null if it cannot be read. */
+	work: Work | null = $state(null);
 
 	#seen = 0; // the last change that is in these lists
 	#asked = 0;
 	#told = 0; // rises when the questions are newer than an answer that is still on its way
+	#looked = 0; // the same for the work
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#feed: EventSource | undefined;
 	#life = 0; // rises when a person signs out, and whatever began before then is dropped
@@ -47,6 +50,8 @@ class Live {
 		this.places = [];
 		this.questions = null;
 		this.#told++;
+		this.work = null;
+		this.#looked++;
 		this.moreToReview = this.loaded = false;
 		this.link = 'starting';
 		this.#seen = 0;
@@ -63,6 +68,19 @@ class Live {
 		const told = ++this.#told;
 		const found = await get<Questions>('questions').catch(() => null);
 		if (told === this.#told) this.questions = found;
+	}
+
+	/** The work as it is after an answer. */
+	see(work: Work) {
+		this.#looked++;
+		this.work = work;
+	}
+
+	/** Whether it runs is no change in the library, so the dashboard asks again and again. */
+	async look() {
+		const looked = ++this.#looked;
+		const found = await get<Work>('work').catch(() => null);
+		if (looked === this.#looked) this.work = found;
 	}
 
 	#later(then: () => void) {
@@ -87,7 +105,8 @@ class Live {
 		const [review, jobs] = await Promise.all([
 			get<Review>('review'),
 			everything ? get<Jobs>('jobs') : undefined,
-			this.ask()
+			this.ask(),
+			this.look()
 		]);
 		if (turn !== this.#asked) return;
 		this.items.clear();
