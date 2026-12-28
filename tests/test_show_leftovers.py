@@ -79,13 +79,52 @@ class ShowLeftovers(unittest.TestCase):
         self.assertEqual([one[1:] for one in self.found()], [("gone", None)])
         self.assertTrue(self.said()[1].startswith("1 recorded copy has no file at the place."))  # and no "0 bytes" before it
 
-    def test_a_copy_that_recovery_stopped_recording_is_not_denied(self):
+    def test_a_kept_copy_stays_recorded_when_its_delivery_is_verified(self):
         _, _, marker = self.killed(lambda path: path.write_bytes(FOREIGN))
         self.dest.write_bytes(staged.NEW)
         self.assertEqual(self.recover(), "verified")
-        self.assertEqual((marker.read_bytes(), self.found()), (FOREIGN, []))
-        for more in ((), ("--places",)):
-            self.assertIn("A file that recovery no longer records can still be there.", self.said(*more)[1])
+        self.assertEqual((self.t.delivery()["state"], marker.read_bytes()), ("verified", FOREIGN))
+        self.assertEqual(self.found(), [(str(marker), "kept", len(FOREIGN))])
+
+    def test_it_stays_recorded_when_it_cannot_be_read_or_removed(self):
+        for broken in ("_remove_if_ours", "_look"):
+            with self.subTest(broken=broken):
+                _, _, marker = self.killed(lambda path: path.write_bytes(FOREIGN))
+                self.dest.write_bytes(staged.NEW)
+                unread = {"return_value": ("unknown", None)}
+                how = unread if broken == "_look" else {"side_effect": PermissionError(13, "no")}
+                with mock.patch.object(publish, broken, **how):
+                    self.assertEqual(self.recover(), "verified")
+                self.assertEqual(self.t.delivery()["marker"], str(marker))
+                self.assertEqual(marker.read_bytes(), FOREIGN)
+
+    def test_a_retry_that_finds_another_file_keeps_it_recorded(self):
+        job, attempt, marker = self.killed(lambda path: path.write_bytes(FOREIGN))
+        with self.assertRaises(FileExistsError):
+            self.t.put(job, attempt, staged.NEW)
+        self.assertEqual(self.t.delivery()["state"], "failed")
+        self.assertEqual(self.found(), [(str(marker), "kept", len(FOREIGN))])
+
+    def test_a_stop_while_a_refused_copy_is_removed_does_not_lose_it(self):
+        job, attempt = self.reserve()
+        advance = publish._advance
+
+        def edited(store, delivery_id, at, from_state, **fields):
+            if from_state == "pending":
+                self.dest.write_bytes(b"edited by a person")
+            return advance(store, delivery_id, at, from_state, **fields)
+
+        with mock.patch.object(publish, "_advance", edited), \
+                mock.patch.object(publish, "_remove", side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            self.t.put(job, attempt, staged.NEW)
+        marker = Path(self.t.delivery()["marker"])
+        self.assertEqual(marker.read_bytes(), staged.NEW)
+        self.recover()  # it finds the file by its record, and nothing is forgotten
+        self.assertEqual([one[0] for one in self.found()], [str(marker)] if marker.exists() else [])
+
+    def test_the_output_says_that_an_earlier_version_could_forget_one(self):
+        self.assertIn("An earlier version could forget such a file", self.said()[1])
 
     def test_a_folder_that_is_away_does_not_make_the_file_gone(self):
         self.leave()
