@@ -58,8 +58,13 @@ jobs:
           npm run build
       - name: Ask the addresses over a real connection
         run: '"$RUNNER_TEMP/web/bin/python" -B -m unittest discover -v -s web/tests'
+      # This image holds the browsers and all that they need. Its version is that of @playwright/test in web/package.json.
+      # Installing them here took from 5 seconds to more than 19 minutes, as fast as the package server was.
       - name: Use the pages in Chromium, Firefox and WebKit
         working-directory: web
+        env:
+          PLAYWRIGHT: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
         run: |
-          npx playwright install --with-deps chromium firefox webkit
-          PYTHON="$RUNNER_TEMP/web/bin/python" npm test
+          docker run --rm --init --ipc=host --network none --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" \
+            -e HOME=/tmp -e CI -e PYTHON="$RUNNER_TEMP/web/bin/python" "$PLAYWRIGHT" npm test
