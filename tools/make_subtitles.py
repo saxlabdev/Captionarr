@@ -52,6 +52,8 @@ FOR_ALL = {
     "away": "the speech service does not answer",
     "busy": "the speech service is busy",
     "changed": "the speech service has another version or model now",
+    "refused": "the speech service has another key",
+    "clock": "the clock of this computer and the one of the speech service differ",
     "permission": "the speech service has to be allowed first, on the page Access of this library",
     "another_worker": "another run is at work, or was stopped less than 15 minutes ago",
 }

@@ -68,6 +68,9 @@ test('before a sample it says what is missing, and after one how long the rest t
 	await expect(panel(page)).toContainText('Not ready yet: the speech service has to be allowed first');
 	await expect(panel(page)).not.toContainText('All that is left');
 	await page.unroute('**/api/v1/work');
+	await pretend(page, { worker: 'key' });
+	await expect(panel(page)).toContainText('Not ready yet: the key file for the speech service is missing', { timeout: 15_000 });
+	await page.unroute('**/api/v1/work');
 	await pretend(page, { hours: 61.4, unread: 900 });
 	await expect(panel(page)).toContainText('All that is left takes up to about 3 days here.', { timeout: 15_000 });
 });
