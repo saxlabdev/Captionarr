@@ -96,6 +96,8 @@ def of_show(store: Store, show: int) -> str:
     for one in found:
         line = "; ".join(dict.fromkeys(_now(*state) for state in one.now))
         line += f" (your answer: {GIVEN[one.answer]})" if one.answer else ""
+        if one.official and one.answer != "on" and all(reason != "official_captions" for _, reason in one.now):
+            line += "; has official captions already"  # --make is for these too
         out.append(f"{one.item or '-':>6}  {_place(one)}: {line}")
     if any(one.item is None for one in found):
         out += ["", "Without a number it was not read yet. If there is a question about the show, answer that first."]
@@ -144,7 +146,7 @@ def answer(store: Store, make, leave, undo, show: int | None = None) -> None:
         about, known = "show", {one.show: one for one in library.questions(store)}
     else:
         _title(store, show)
-        about, known = "item", {one.item: one for one in library.episodes(store, show)}
+        about, known = "item", {one.item: one for one in library.episodes(store, show) if one.item}
     given = {}
     for numbers, what in ((make, "make"), (leave, "off"), (undo, "open")):
         for number in numbers:

@@ -77,6 +77,7 @@ class Episode:
     now: tuple[tuple[str, str], ...]  # state and reason of each of its files
     yes: str | None
     answer: str | None
+    official: bool  # one of its files has official captions, also where another reason comes first
 
 
 @dataclass(frozen=True)
@@ -407,7 +408,8 @@ def episodes(store: Store, show: int, now: float | None = None) -> tuple[Episode
                 if then[0] == "ready" or then != _why(row, row["root_kind"], of_show, now):
                     yes = "belongs"
         states = tuple((one.state, one.reason) for _, one in found)
-        out.append(Episode(item, season, episode, states, yes, answers.get(item)))
+        official = any(row["reason"] == "official_captions" for row, _ in found)
+        out.append(Episode(item, season, episode, states, yes, answers.get(item), official))
     return tuple(sorted(out, key=_order))
 
 

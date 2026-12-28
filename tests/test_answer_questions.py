@@ -164,6 +164,21 @@ class Captions(Asking):
 class Mixed(Asking):
     kind = "mixed"
 
+    def test_official_captions_are_named_before_the_answer(self):
+        official = self.episode(1, 1, texts=("",))
+        self.run_all()
+        show = self.number(official)
+        self.assertNotIn("has official captions already", self.run_tool("--show", show))  # not read yet
+        library.choose(self.store, "belongs", "owner", show=show)
+        self.run_all()
+        self.assertEqual(self.one(official).reason, "official_captions")
+        for answer in ("open", "off"):
+            library.choose(self.store, answer, "owner", show=show)
+            self.assertIn("; has official captions already\n", self.run_tool("--show", show) + "\n")
+        said = self.run_tool("--show", show, "--make", self.one(official).item)
+        self.assertNotIn("has official captions already", said)
+        self.assertIn("make subtitles, also with official captions", said)
+
     def test_whether_it_is_anime_gives_no_more_than_that(self):
         path = self.episode(1, 1, texts=("",))
         self.put("Someone Without A Number.mkv")
