@@ -201,6 +201,9 @@ The first pre-release is **v0.1.0-pre.1**, listed under
 They can be pulled once the image package is public, which is a separate step from listing the release. While
 `docker pull` is refused (`denied` or `unauthorized`), it is not; until then build them locally as below.
 
+The pre-release images do not carry build provenance attestations; adding them is required before the image
+package becomes public or before the first stable release.
+
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
 and run it with the three host paths; provision a model into the Models host path first (step 2 above), and set

@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+TAG_GUARD = ROOT / "tools" / "check_release_tags.sh"
 INSTALL = ROOT / "docs" / "install.md"
 TEMPLATE = ROOT / "unraid" / "captionarr.xml"
 README = ROOT / "README.md"
@@ -32,8 +33,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("docker logs release-web", self.text)
 
     def test_it_refuses_an_existing_tag_and_checks_web_labels_and_ids(self):
-        self.assertIn("docker manifest inspect", self.text)
-        self.assertIn("refusing to overwrite", self.text)
+        self.assertIn("docker manifest inspect", TAG_GUARD.read_text(encoding="utf-8"))
+        self.assertIn("refusing to overwrite", TAG_GUARD.read_text(encoding="utf-8"))
         self.assertIn("image-ids.txt", self.text)
         self.assertIn("org.opencontainers.image.revision", self.text)
         self.assertIn("tools/check_image_files.py", self.text)
@@ -87,6 +88,14 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_every_action_is_pinned_by_commit(self):
         for uses in re.findall(r"^\s*uses: (.+)$", self.text, flags=re.M):
             self.assertRegex(uses, r"^[^@\s]+@[0-9a-f]{40}$")
+
+    def test_the_push_job_uses_the_fail_closed_tag_guard(self):
+        self.assertIn('bash tools/check_release_tags.sh "$normal" "$web"', self.text)
+
+    def test_the_workflow_says_provenance_is_left_out_for_now(self):
+        self.assertIn("Build provenance attestations are not generated", self.text)
+        self.assertIn("before the image package becomes public", self.text)
+        self.assertIn("build provenance attestations", INSTALL.read_text(encoding="utf-8"))
 
 
 class ImageFileListTest(unittest.TestCase):
