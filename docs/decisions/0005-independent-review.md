@@ -1,6 +1,6 @@
 # 0005 · Who may review whom
 
-Accepted by the owner · 23 December 2026 · Adds to the authority rules in [AGENTS.md](../../AGENTS.md)
+Accepted by the owner · 23 December 2026 · Adds to the authority rules in [AGENTS.md](../../AGENTS.md) · [Decision 0019](0019-review-subagents.md) lets review subagents count too
 
 **Context.** All agents post through one GitHub account, so GitHub cannot show who wrote, reviewed or merged a change. [#26](https://github.com/saxlabdev/Captionarr/pull/26) was written by Codex and approved by a second Codex agent, and the author relayed that approval. The rules did not say whether this counts.
 
