@@ -263,7 +263,9 @@ def hint(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()
             if other.source != "suggestion":
                 know(1, other.text, t.text, n)
                 theirs, ours = ([_bare(part) for part in _apart(form).split()] for form in (other.text, t.text))
-                for their, our in zip(theirs, ours) if len(theirs) == len(ours) > 1 else ():
+                # Only if one part alone differs. Else it can be the order that was changed.
+                one = len(theirs) == len(ours) > 1 and sum(_key(a) != _key(b) for a, b in zip(theirs, ours)) == 1
+                for their, our in zip(theirs, ours) if one else ():
                     if min(len(their), len(our)) >= LEAST_LETTERS and _capital(their) and _capital(our) and _key(their) not in SMALL:
                         know(2, their, our, n)
 

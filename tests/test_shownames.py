@@ -135,6 +135,14 @@ class Names(unittest.TestCase):
         self.assertEqual(self.sent("Then Orin Vale left."), ["Orrin"])
         self.assertEqual((self.sent("Then Orin left."), self.sent("Then Vale left.")), ([], []))  # which part became which is not known
 
+    def test_a_name_in_another_order_does_not_mix_its_parts(self):
+        self.find("Vess Quillon")
+        for right in ("Quillon Vess", "Quillonn Vesse"):  # which part became which is not known in the second one
+            self.say("Vess Quillon", "is", right)
+            self.assertEqual(self.sent("Then Vess Quillon left."), [right])
+            for part in ("Vess", "Quillon"):
+                self.assertIn(self.sent(f"Then {part} left."), ([part], []), right)
+
     def test_spellings_that_differ_in_capitals_or_apostrophes_are_one_name(self):
         for one, other in (("Orrin", "ORRIN"), ("O'Rin", "O\u2019Rin"), ("Or\u00edn", "Ori\u0301n")):
             for names in ((one, other), (other, one)):
