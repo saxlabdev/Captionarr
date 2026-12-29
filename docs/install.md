@@ -2,7 +2,7 @@
 
 How to get a working installation on a Linux machine, from source, from pre-release images, or from a local
 container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.4**, and its images can be pulled from GHCR.
-The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
+The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the plan](PLAN.md)
 carries those under C41.
 
 Every source command and every number below was run on 24 and 25 December 2026, on a Linux host with Python 3.13.5

@@ -1,7 +1,7 @@
 """Which spelling of a name holds for an episode, where it comes from, and what a person should look at.
 
 Several sources can spell one name. The class of the source decides first, and within a class the narrower scope. The
-order is the one of PRODUCT.md. A personal choice stands above everything and is never mixed into the other spellings,
+order is the one of docs/PLAN.md. A personal choice stands above everything and is never mixed into the other spellings,
 so taking it away shows what lies below it.
 
 Only the personal choices are stored, with ``choose`` and ``reset``. They are private and never leave the database.
