@@ -137,10 +137,12 @@
 		padding-bottom: 1.1rem;
 	}
 	summary {
-		display: flex;
-		align-items: center;
 		min-height: 3.25rem;
+		align-content: center;
 		cursor: pointer;
+	}
+	h2 {
+		display: inline;
 	}
 	p {
 		margin-block: 0.75rem;
