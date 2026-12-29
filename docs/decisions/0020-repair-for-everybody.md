@@ -1,8 +1,15 @@
 # 0020 · A language model repairs the lines, for everybody
 
-Accepted by the owner · 29 December 2026 · Replaces, where they differ, the offline default in [Product](../../PRODUCT.md), [Providers](../PROVIDERS.md) and [Quality](../QUALITY.md), and the end of C38 in the [roadmap](../ROADMAP.md)
+Accepted by the owner · 29 December 2026 · Replaces, where they differ, the offline default in [Product](../../PRODUCT.md), [Providers](../PROVIDERS.md) and [Quality](../QUALITY.md), and the end of C38 in the [roadmap](../ROADMAP.md) · Two exceptions to [Providers](../PROVIDERS.md) accepted by the owner the same day, [see below](#exceptions)
 
 **Decision.** Every subtitle line goes to a language model at OpenRouter, ten at a time, with the translation of the same moment and the names of the episode. What comes back replaces the line if its length is similar. There is no switch. **Without a key for OpenRouter and the permission on the page Access, no subtitle is made,** and the reason is shown.
+
+## Exceptions
+
+Added on 29 December 2026, after the owner was asked about them directly: **two rules of [Providers](../PROVIDERS.md) do not hold for this provider.** The rest of that page holds as written.
+
+- **No capability probe.** The admission order says no step may be skipped or reordered. No synthetic clip is sent before the first episode; the answer is checked instead: whole, one line for each line, and of similar length (0.6 to 1.5 times the line).
+- **The ledger is made with the library.** `paid_request` is created by the migration with the rest of the library, not as a step of its own when the provider is enabled. Its down step drops the table, so a downgrade and then an upgrade starts the three limits from zero; the backup taken before the change keeps the rows.
 
 **Context.** The owner asked for the best of DubTitlerr and for one clear default before anything becomes a choice. Its repair had never been tested here. Only a model that picks between two hearings had been, and it did not pass.
 
