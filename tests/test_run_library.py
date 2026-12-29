@@ -153,7 +153,8 @@ class Running(Case):
     def names(self, *refusals):
         """Lets the worker ask a made-up AniList, which first gives these refusals. Notes which titles were asked for,
         and how many videos were heard before."""
-        self.now, self.titles, self.refusals, self.broken = 1e9, [], list(refusals), None
+        self.now, self.titles, self.refusals = 1e9, [], list(refusals)
+        self.broken, self.wait = (), online.LATER  # the shows that fail, and for how long each rests
         self.allowed = mock.MagicMock(allows=lambda share: share == sharing.ANILIST)
 
         def get(permissions, share, path, query, accept, post=False):
@@ -162,8 +163,8 @@ class Running(Case):
             if "'" in query["variables"]["title"]:  # the same show once more, with an apostrophe
                 return b'{"data": {"Page": {"media": []}}}'
             self.titles.append((query["variables"]["title"], self.listener.heard))
-            if query["variables"]["title"] == self.broken:
-                raise online.Unanswered("made up", whole=False)
+            if self.broken and query["variables"]["title"] in self.broken:
+                raise online.Unanswered("made up", self.wait, whole=False)
             if self.refusals and (no := self.refusals.pop(0)):
                 raise online.Unanswered("made up", no)
             return b'{"data": {"Page": {"media": []}}}'
@@ -242,7 +243,7 @@ class Running(Case):
             with self.subTest(broken=broken, refusals=refusals):
                 self.setUp()
                 self.names(*refusals)
-                self.broken = broken
+                self.broken = (broken,)
                 self.give("all")
                 began = self.now
                 while self.now < began + 9000 and len(self.subtitles()) < 3:
@@ -253,6 +254,40 @@ class Running(Case):
                 self.assertEqual(self.subtitles(), self.videos[:3])
                 self.assertEqual([t for t, _ in self.titles].count(healthy), len(refusals) + 1)
                 self.assertLessEqual([t for t, _ in self.titles].count(broken), 2)  # once an hour
+
+    def test_a_show_is_not_given_up_just_before_its_rest_ends(self):
+        for early in (1, 2, 4):
+            with self.subTest(early=early):
+                self.setUp()
+                self.names()
+                self.broken, self.wait = ("Vacant Meridian",), online.SOON
+                self.give("all")
+                began = self.now
+                while not self.titles or self.titles[-1][0] != "Vacant Meridian":
+                    self.turns()
+                    self.now += 61
+                self.broken = ()
+                until = self.store.db.execute("SELECT max(until) FROM service_rest WHERE service LIKE '% %'").fetchone()[0]
+                self.now = until - early
+                self.turns()
+                self.assertLess(len(self.subtitles()), 3)
+                self.now = until + 1
+                self.turns()
+                self.assertEqual((self.titles[-1][0], self.subtitles()), ("Vacant Meridian", self.videos[:3]))
+                self.assertLess(self.now, began + tool.PATIENCE)
+
+    def test_a_show_that_failed_is_asked_after_those_that_did_not(self):
+        shows = ("The Lanterns of Sable Harbor", "Vacant Meridian")
+        for broken in shows:  # ready again as soon as the service, as with many that fail one after the other
+            with self.subTest(broken=broken):
+                self.setUp()
+                self.names()
+                self.broken, self.wait = (broken,), 60
+                self.give("all")
+                for _ in range(3):
+                    self.turns()
+                    self.now += 62
+                self.assertEqual({title for title, _ in self.titles[:2]}, set(shows))
 
     def test_after_a_network_that_was_gone_for_a_while_every_show_gets_its_names(self):
         self.names(1200)  # so a show fails late in the time that its videos wait

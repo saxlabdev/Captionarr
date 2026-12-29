@@ -170,6 +170,11 @@ def _of(service: str, show: int | str) -> str:
     return f"{service} {show}"
 
 
+def failed(store: Store, show: int) -> float:
+    """Until when a show rested after its last failure, or 0 if it never failed."""
+    return store.db.execute("SELECT max(until) FROM service_rest WHERE service LIKE ?", (_of("%", show),)).fetchone()[0] or 0
+
+
 def due(store: Store, permissions: sharing.Sharing, now: float) -> dict[int, float]:
     """The shows that an allowed service still has to be asked for, and in how many seconds the first one can be."""
     out = {}
@@ -178,8 +183,8 @@ def due(store: Store, permissions: sharing.Sharing, now: float) -> dict[int, flo
         for service in SHARES:
             by = _by(store, show, service, permissions, now) if permissions.allows(SHARES[service]) else []
             if _due(store, show, service, by, now):
-                left = max(_left(store, service, now), _left(store, _of(service, show.id), now))
-                waits.append(left if left > _short(service) else 0)
+                left, own = _left(store, service, now), _left(store, _of(service, show.id), now)
+                waits.append(max(left if left > _short(service) else 0, own))  # its own rest is not slept through
         if waits:
             out[show.id] = min(waits)
     return out

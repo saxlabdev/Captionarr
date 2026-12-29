@@ -430,12 +430,22 @@ class AniList(Case):
         self.assertEqual(self.run_it(), [(ANILIST, "found")])
         self.assertEqual(lookup.due(self.store, self, self.now), {})
 
+    def test_an_answer_in_another_form_rests_that_show_alone(self):
+        self.video(self.PLAIN)
+        self.works = None
+        self.assertEqual(self.run_it(), [(ANILIST, "failed")])
+        self.now += lookup.BUSY + 1
+        self.assertEqual(lookup._left(self.store, ANILIST, self.now), 0)
+        self.assertGreater(lookup.due(self.store, self, self.now)[1], online.LATER - 100)
+
     def test_names_that_are_deleted_can_be_asked_for_at_once(self):
         self.video(self.PLAIN)
+        self.store.db.execute("INSERT INTO service_rest VALUES ('wikidata 1', ?)", (self.now + 999,))
         self.broken = {sharing.ANILIST: online.Unanswered("the service answered 500", whole=False)}
         self.run_it()
         self.broken = {}
         lookup.forget(self.store, ANILIST)
+        self.assertGreater(lookup._left(self.store, "wikidata 1", self.now), 0)  # and those of another stay
         self.now += lookup.BUSY + 1
         self.assertEqual(self.run_it(), [(ANILIST, "found")])
 
@@ -691,6 +701,11 @@ class Online(AccessCase):
         with self.assertRaises(online.Unanswered) as caught:
             online.get(self.sharing, self.share, "/x", {}, "text/plain", timeout=0.0)
         self.assertEqual((caught.exception.whole, caught.exception.wait), (False, online.SOON))
+        for headers, limit, wait in (({"Transfer-Encoding": "chunked"}, online.LARGEST, online.SOON), ({}, 4, online.LATER)):
+            self.answer = (200, headers, b"hello")  # breaks off, and is too large
+            with mock.patch.object(online, "LARGEST", limit), self.assertRaises(online.Unanswered) as caught:
+                self.get()
+            self.assertEqual((caught.exception.whole, caught.exception.wait), (False, wait))
 
     def test_how_long_a_service_wants_to_be_left_alone(self):
         self.sharing.choose(self.token, self.share.id, True)

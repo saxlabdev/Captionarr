@@ -42,7 +42,7 @@ from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
 WORKER = "library"  # only this program claims work under this name, and only one of it runs
 BLINK = 5.0  # seconds between two looks for a new answer
-PATIENCE = 4000.0  # seconds that videos wait for the names of their show. A service that fails is tried again in an hour
+PATIENCE = 4000.0  # seconds that videos wait for the names of their show. A service that refuses is mostly asked again in an hour
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
 NO_FOLDER = "Waiting for a library folder. Name one on the page Library, or with read_library.py --only-add"
@@ -185,7 +185,9 @@ class Worker:
                 self.naming, self.told = True, None
                 self.say(f"Looking up the names of {len(ready)} shows first")
                 self.announced.update(ready)
-            show = next((s for s in first if s in ready), ready[0])  # one that failed is not ready for a while
+            # Those that never failed go first, and then the one that waits the longest. Else many shows that always fail
+            # would be ready again before others had their turn.
+            show = min([*(s for s in first if s in ready), *ready], key=lambda s: lookup.failed(self.store, s))
             answers = [answer for *_, answer in lookup.look_up(self.store, maker.allowed, only={show})]
             # Once can be a rest that ended meanwhile, but more often it would be asked for again and again.
             self.passed[show] = 0 if answers else self.passed.get(show, 0) + 1
