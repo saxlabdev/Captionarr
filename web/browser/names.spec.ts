@@ -12,7 +12,7 @@ const names = async (page: Page) => {
 	await expect(row(page, 'Quillon')).toBeVisible();
 };
 
-test('a found name is corrected, left out and taken back, with the keyboard alone', async ({ page }) => {
+test('a found name is corrected, left out and taken back, with the keyboard alone', async ({ page, context }) => {
 	await open(page, '/library/1');
 	await page.locator('summary', { hasText: 'Names' }).focus();
 	await page.keyboard.press('Enter');
@@ -23,8 +23,9 @@ test('a found name is corrected, left out and taken back, with the keyboard alon
 	await page.keyboard.press('Enter');
 	await expect(row(page, 'Orrin Vale')).toContainText('Corrected by you. Wikidata: Orin Vale');
 	await expect(button(page, 'Take back: Orrin Vale')).toBeFocused();
-	await page.reload();
-	await names(page);
+	const later = await context.newPage(); // it was kept. WebKit takes what a reload cuts off for an error
+	await names(later);
+	await expect(row(later, 'Orrin Vale')).toContainText('Corrected by you');
 	await button(page, 'Take back: Orrin Vale').press('Enter');
 	await expect(button(page, 'Correct: Orin Vale')).toBeFocused();
 	await button(page, 'Leave out: Orin Vale').press('Enter');
