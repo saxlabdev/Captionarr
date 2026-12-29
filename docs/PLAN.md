@@ -29,7 +29,7 @@ Everything else waits until Captionarr is better than DubTitlerr, its predecesso
 
 Nobody starts these without the owner. The numbers are the old task numbers, which the code still uses.
 
-- **Install and library:** a simple install and update ([#128](https://github.com/saxlabdev/Captionarr/issues/128), C41), the poster pages and the page of one show (C45), settings, diagnostics and storage (C46). Login, sharing, discovery and the first sample (C40, C42 to C44, C47) are built; the open checks of the pages and the login belong to C73.
+- **Install and library:** a simple install and update ([#128](https://github.com/saxlabdev/Captionarr/issues/128), C41), settings, diagnostics and storage (C46). Login, sharing, discovery, the first sample, the poster pages and the page of one show (C40, C42 to C45, C47) are built; the open checks of the pages and the login belong to C73.
 - **On the screen:** signs and lyrics ([#195](https://github.com/saxlabdev/Captionarr/issues/195), C36, C37) and people who talk at once (C34).
 - **Editor:** video with waveform (C50), drafts with undo (C51), corrections that survive a new layout (C52), hearing a part again (C53), comparing and restoring (C54), corrections for many episodes (C55), names on a phone (C56).
 - **Automation:** order of jobs (C60), costs across retries (C61), Sonarr, Radarr and Scryer read-only (C62), what the player shows (C63), API and messages (C64), shared glossaries (C65, C66).

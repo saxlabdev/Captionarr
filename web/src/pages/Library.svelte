@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import type { Item } from '../lib/api';
 	import Folders from './Folders.svelte';
 	import Reasons from './Reasons.svelte';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
-	import { episode, show, standing } from '../lib/words';
+	import Poster from '../lib/Poster.svelte';
+	import { groups, news, sum } from '../lib/shows';
+	import { noPosters, show } from '../lib/words';
 
 	const FILTERS = {
 		all: 'All',
@@ -21,20 +24,17 @@
 			(filter === 'busy' && (item.state === 'working' || item.state === 'waiting')) ||
 			(filter === 'done' && item.state === 'idle' && item.subtitle)) &&
 		show(item).toLowerCase().includes(search.trim().toLowerCase());
-	const natural = new Intl.Collator('en', { numeric: true });
-	const shows = $derived(
-		[...Map.groupBy([...live.items.values()].filter(fits), show)]
-			.map(([name, items]) => ({
-				name,
-				items: items.sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || natural.compare(a.episode ?? '', b.episode ?? '') || a.id - b.id)
-			}))
-			.sort((a, b) => natural.compare(a.name, b.name))
-	);
+	const shows = $derived(groups(live.items.values()).filter((group) => group.items.some(fits)));
+	onMount(() => void live.pictures());
 </script>
 
+{#snippet about()}
+	<Folders />
+	<Reasons />
+{/snippet}
+
 <h1 tabindex="-1">Library</h1>
-<Folders />
-<Reasons />
+{#if live.loaded && !live.items.size}{@render about()}{/if}
 <form role="search" onsubmit={(e) => e.preventDefault()}>
 	<label>
 		<span>Find a show</span>
@@ -48,25 +48,30 @@
 	</fieldset>
 </form>
 
-{#each shows as { name, items } (name)}
-	<section aria-label={name}>
-		<h2>{name}</h2>
-		<ul class="rows panel">
-			{#each items as item (item.id)}
-				{const now = $derived(standing(item))}
-				<li>
-					<span class="episode">{episode(item, item.id)}</span>
-					<span class="state"><Mark mark={now.mark} />
-						{#if item.open || item.state === 'attention'}<a href="/review">{now.text}</a>{:else}{now.text}{/if}</span>
-				</li>
-			{/each}
-		</ul>
-	</section>
+{#if shows.length}
+	<ul class="grid">
+		{#each shows as group (group.id)}
+			{const fresh = $derived(news(group))}
+			<li>
+				<a href="/library/{group.id}">
+					<Poster show={group.show} />
+					{#if fresh}<span class="news"><Mark mark={fresh.mark} />{fresh.text}</span>{/if}
+					<strong>{group.name}</strong>
+					<span class="soft">{sum(group)}</span>
+				</a>
+			</li>
+		{/each}
+	</ul>
 {:else}
 	<p class="panel empty">
 		{!live.loaded ? 'Reading the library' : live.items.size ? 'No episode fits this search.' : 'There are no episodes yet. They appear once Captionarr looked at a video.'}
 	</p>
+{/if}
+{#each live.sources as source (source.name)}
+	{const why = $derived(noPosters(source))}
+	{#if why}<p class="lead">{why} {#if source.state === 'off'}<a href="/access">Open Access</a>{/if}</p>{/if}
 {/each}
+{#if live.items.size}<div class="more">{@render about()}</div>{/if}
 
 <style>
 	form {
@@ -88,7 +93,7 @@
 		margin-top: 0.3rem;
 		padding: 0 0.8rem;
 		border: 1px solid var(--edge);
-		border-radius: 8px;
+		border-radius: var(--small);
 		background: var(--panel);
 		color: var(--text);
 		font: inherit;
@@ -119,7 +124,7 @@
 		min-height: 2.75rem;
 		padding: 0 0.9rem;
 		border: 1px solid var(--edge);
-		border-radius: 8px;
+		border-radius: var(--small);
 		font-size: 0.95rem;
 	}
 	.choice input:checked + span {
@@ -132,21 +137,45 @@
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
-	section {
-		margin-top: 1.75rem;
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 40%), 1fr));
+		gap: 1.5rem 1rem;
 	}
-	h2 {
-		margin-bottom: 0.6rem;
+	.grid a {
+		position: relative;
+		display: grid;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.grid a:hover strong {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.grid strong {
+		margin-top: 0.6rem;
+		font-weight: 620;
+		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}
-	.episode {
-		flex: 1;
-		min-width: 0;
-		overflow-wrap: anywhere;
+	.grid .soft {
+		font-size: 0.85rem;
 	}
-	.state {
+	.news {
+		position: absolute;
+		top: 0.5rem;
+		left: 0.5rem;
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.4rem;
+		padding: 0.2rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: var(--pill);
+		background: var(--back);
+		font-size: 0.8rem;
+		font-weight: 620;
+	}
+	.more {
+		margin-top: 2.5rem;
 	}
 </style>
