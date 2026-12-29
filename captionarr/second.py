@@ -20,9 +20,13 @@ from .repair import Answer, Candidate, Doubt, Question, Reading, Unavailable
 
 REASON = "a second hearing that was given names has a name here"
 OTHER = "a second hearing has other words here"
-NEAR = "this is nearly the spelling of a sent name"
+NEAR = "this is nearly a sent name"
 NEARLY = 0.70  # as alike as this to one sent name at least
 SHORT = 4  # letters of such a name at least
+SOUNDS = 3  # signs that are left of a word at least, to compare how it sounds
+SPELLED = (("ph", "f"), ("th", "t"), ("sch", "s"), ("sh", "s"), ("ch", "k"), ("ck", "k"), ("c", "k"), ("q", "k"),
+           ("x", "ks"), ("w", "v"))  # fmt: skip
+VOICED = str.maketrans("dbgvzyj", "tpkfsii")  # letters that are easily heard as each other
 REPLACED = 4  # words of the first hearing at most
 LONGER = 1  # words more than it replaces at most
 HEARD = 2  # words at least, to take the second hearing where the translation says nothing
@@ -155,9 +159,19 @@ class Translated(Names):
         return bool(new & self.told - known)
 
 
+def _sound(key: str) -> str:
+    """Roughly how a word sounds: its consonants, with those that are easily mixed up as one, and whether it begins
+    with a vowel."""
+    for letters, sign in SPELLED:
+        key = key.replace(letters, sign)
+    key = re.sub(r"(.)\1+", r"\1", key.translate(VOICED))
+    return ("a" if key[:1] in tuple("aeiou") else "") + re.sub("[aeiouh]", "", key)
+
+
 def near(first: Sequence[Word], names: Iterable[str], taken: Iterable[Reading] = ()) -> tuple[Doubt, ...]:
-    """Single words with a capital that are nearly one of the sent ``names``, for :class:`Spelled`. Both hearings can
-    have such a spelling, and then :func:`doubts` finds nothing. What is ``taken`` already is left alone."""
+    """Single words with a capital that are spelled nearly like one of the sent ``names`` or sound like one, for
+    :class:`Spelled`. Both hearings can have such a word, and then :func:`doubts` finds nothing. What is ``taken``
+    already is left alone."""
     parts = [part for name in names for part in name.split()]
     known = {_key(part) for part in parts}
     whole = {key: part for part in parts if len(key := _key(part)) >= SHORT}
@@ -170,25 +184,32 @@ def near(first: Sequence[Word], names: Iterable[str], taken: Iterable[Reading] =
             continue
         if not settled.isdisjoint(range(token.first, token.last + 1)):
             continue
-        like = [n for n in whole if difflib.SequenceMatcher(None, key, n, autojunk=False).ratio() >= NEARLY]
-        if len(like) == 1:
+        spelled = [n for n in whole if difflib.SequenceMatcher(None, key, n, autojunk=False).ratio() >= NEARLY]
+        sound = _sound(key)
+        same = [n for n in whole if _sound(n) == sound] if len(sound) >= SOUNDS else []
+        # Each only if it is one name. They can be two, and then the translation decides.
+        found = dict.fromkeys(n for one in (spelled, same) if len(one) == 1 for n in one)
+        if found:
             ending = "'s" if re.search(r"['’]s$", text) else ""
-            out.append(Doubt(token.first, token.last, NEAR, (Candidate(whole[like[0]] + ending, "glossary"),)))
+            options = tuple(Candidate(whole[n] + ending, "glossary") for n in found)
+            out.append(Doubt(token.first, token.last, NEAR, options))
     return tuple(out)
 
 
 class Spelled:
-    """A ``repair.Chooser`` without a model, for :func:`near`. It takes the name if a translated line of the moment has
-    it and does not have the heard word. The spelling is the sent one.
+    """A ``repair.Chooser`` without a model, for :func:`near`. It takes the first name that a translated line of the
+    moment has, if no line has the heard word. The spelling is the sent one.
 
-    This is the rule of docs/benchmarks/2026-12-29-near-names.md."""
+    These are the rules of docs/benchmarks/2026-12-29-near-names.md and 2026-12-29-same-sound.md."""
 
-    name = "near spelling of a sent name 1"
+    name = "near spelling or sound of a sent name 2"
 
     def choose(self, question: Question) -> Answer:
-        if len(question.candidates) != 1 or question.candidates[0].source != "glossary":
+        if not question.candidates or any(c.source != "glossary" for c in question.candidates):
             raise Unavailable
         said = {_key(w) for line in question.translation for w in _words(line)}
-        if _key(question.candidates[0].text) in said and _key(question.heard) not in said:
-            return Answer(0, "a translated line has the name")
+        if _key(question.heard) not in said:
+            for n, option in enumerate(question.candidates):
+                if _key(option.text) in said:
+                    return Answer(n, "a translated line has the name")
         return Answer(None, "no translated line has the name alone")
