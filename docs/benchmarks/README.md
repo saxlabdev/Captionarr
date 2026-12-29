@@ -53,6 +53,15 @@ python3 tools/score_captions.py pool-names --cohort COHORT.json --max-show-loss 
 - `compare` writes the report of `names` for one episode and adds the errors in other words. `inserted_at_a_name` tells how many inserted names lie where the reference has a name. These can be parts of a name that is there, so inserted names do not prove invented dialogue.
 - `decide` applies the six conditions. What is missing or unknown does not pass.
 
+### Which proper terms are said, and which a list covers
+
+[`tools/study_terms.py`](../../tools/study_terms.py) serves [#177](https://github.com/saxlabdev/Captionarr/issues/177). A source of names is judged by the proper terms that are really said in an episode, and not by how many names it has. It opens the hidden captions, so what it finds may judge a list and never make one.
+
+- **Said:** every place in the captions with a term of the given page titles, by kind: character, place, group, title of a person or thing, phrase. Other words with a capital inside a sentence count as `unsorted`. `--unsorted` writes them to a private file so that somebody can sort them. A phrase in small letters is only found if it is listed.
+- **Covered:** one sent name has all words of the term. **Unsaid:** a sent name of which no word is said as a name in that episode.
+- **Sent lists** are those that the product would send for that episode, cut to its room. The first list is compared with the others: `new` and `lost` places and terms, and how many more unsaid names.
+- **It hears nothing.** A better list still has to show more names right and no more invented ones in a hearing.
+
 ### The test of signs and lyrics
 
 [`tools/study_signs.py`](../../tools/study_signs.py) belongs to part 3 of [#195](https://github.com/saxlabdev/Captionarr/issues/195) and holds its limits. Everything it writes holds subtitle text and is private. What `score` prints does not.
