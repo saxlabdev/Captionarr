@@ -202,18 +202,32 @@ class NearSpellings(Fresh):
                 self.assertEqual(self.results, ["kept"])
 
     def test_only_one_word_with_a_capital_that_is_like_one_sent_name(self):
-        line = "Orrin Orlin Bob Sable!"
+        line = "Orrin Orine Bob Sable!"
         for first, sent in (("go orin now", SENT), ("Go Orrin now", SENT), ("Go Orange now", SENT), ("Go Orin-san now", SENT),
-                            ("Go Orin now", ("Orrin", "Orlin")), ("Go Bab now", ("Bob",)), ("Go Orin now", ())):  # fmt: skip
+                            ("Go Orin now", ("Orrin", "Orine")), ("Go Bab now", ("Bob",)), ("Go Orin now", ())):  # fmt: skip
             with self.subTest(first, sent=sent):
                 self.assertEqual(self.read(first, line, sent=sent), first)
                 self.assertEqual(self.results, [])
+
+    def test_a_word_that_sounds_the_same_is_near_however_it_is_spelled(self):
+        for heard, name in (("Madame", "Motum"), ("Biscay", "Piisuke"), ("Fillips", "Philibbs")):
+            with self.subTest(heard):
+                self.assertEqual(self.read(f"Go {heard}, now", f"{name}, go!", sent=(name,)), f"Go {name}, now")
+                self.assertEqual(self.read(f"Go {heard}, now", "Go now!", sent=(name,)), f"Go {heard}, now")
+        self.assertEqual(self.read("Go Dana now", "Tino, go!", sent=("Tino",)), "Go Dana now")  # two sounds are too few
+        self.assertEqual(self.read("Go Biscay now", "Piisuke Paska!", sent=("Piisuke", "Paska")), "Go Biscay now")
+
+    def test_a_word_that_is_spelled_like_one_name_and_sounds_like_another(self):
+        found = near(said("Go Marten now"), ("Marzen", "Merdun"))
+        self.assertEqual([c.text for c in found[0].candidates], ["Marzen", "Merdun"])
+        for name in ("Marzen", "Merdun"):
+            self.assertEqual(self.read("Go Marten now", f"{name}!", sent=("Marzen", "Merdun")), f"Go {name} now")
 
     def test_a_place_that_was_corrected_already_is_left_alone(self):
         self.assertEqual(self.read("Go Orin now Orin", "Orrin!", taken=[Reading(1, 1, "Vess")]), "Go Orin now Orrin")
 
     def test_it_never_answers_another_question(self):
-        for options in ((), (Candidate("Orrin", "hearing"),), (Candidate("Orrin", "glossary"),) * 2):
+        for options in ((), (Candidate("Orrin", "hearing"),), (Candidate("Orrin", "glossary"), Candidate("Vess", "hearing"))):
             with self.subTest(options=len(options)), self.assertRaises(Unavailable):
                 Spelled().choose(Question("", "Orin", "", "", options, ("Orrin!",)))
 

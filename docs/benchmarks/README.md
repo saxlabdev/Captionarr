@@ -120,6 +120,7 @@ These decide whether an idea is worth building. They use shows already used for 
 | [Translation rule](2026-12-28-translation-rule.md) | Can the translated lines decide where two hearings differ, without a model? | The 54 episodes of #187 from 11 used shows, 54 scored | Passes. Word errors 11,250 to 10,955 (−0.23 points), 241 places right and 53 wrong, invented names 136 to 148, 10 of 11 shows gain. On with name correction by the owner's decision |
 | [Hearing in parts](2026-12-29-hear-in-parts.md) | Does it help to hear parts that end at pauses, instead of windows that end anywhere? | The 54 episodes of #187 from 11 used shows, 54 scored | Passes. Word error 8.70% to 7.00%, extra words 3.48% to 1.77%, sentence ends 78.8 to 84.0, names right 80.4% to 82.8%, but lower in two shows. New work is heard this way since 29 December 2026 |
 | [Near names](2026-12-29-near-names.md) | Can a nearly right name be corrected without another hearing? | The 54 episodes of #187 from 11 used shows, 54 scored | Passes. Names right 82.8% to 84.6%, 50 places better and 2 worse, word error 7.00% to 6.96%, no show worse. No independent agreement before the run. On with name correction |
+| [Same sound](2026-12-29-same-sound.md) | Can a name be corrected that was heard as a word with the same sound? | The 54 episodes of #187 from 11 used shows, 54 scored | Passes. Names right 84.6% to 85.0%, 10 places better and none worse, in 4 of 11 shows. No independent agreement before the run. On with name correction |
 
 ## Tests on unused shows
 

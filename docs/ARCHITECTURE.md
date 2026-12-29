@@ -320,7 +320,7 @@ The translation still gives no words. It only chooses between two hearings of th
 
 #### A name that both hearings nearly have
 
-Where both hearings have the same wrong spelling, they do not differ and there is no doubt between them. `second.near` finds such words after the corrections above: one word with a capital that is at least 0.70 alike to exactly one part of the sent names. `second.Spelled` takes the name if a translated line of the moment has it and does not have the heard word. The spelling is the sent one. Everything else stays as heard and is not listed for review. It passed [a test on eleven used shows](benchmarks/2026-12-29-near-names.md).
+Where both hearings have the same wrong spelling, they do not differ and there is no doubt between them. `second.near` finds such words after the corrections above: one word with a capital that is at least 0.70 alike to exactly one part of the sent names, or sounds the same as exactly one. `second.Spelled` takes the name if a translated line of the moment has it and does not have the heard word. The spelling is the sent one. Everything else stays as heard and is not listed for review. Both passed a test on eleven used shows: [spelling](benchmarks/2026-12-29-near-names.md) and [sound](benchmarks/2026-12-29-same-sound.md).
 
 ### Which spelling of a name holds
 
