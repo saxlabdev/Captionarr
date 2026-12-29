@@ -1,6 +1,6 @@
 # 0019 · Review subagents count as independent
 
-Accepted by the owner · 29 December 2026 · Changes one rule of [decision 0005](0005-independent-review.md), whose other rules stay
+Accepted by the owner · 29 December 2026 · Changes one rule of [decision 0005](0005-independent-review.md), whose other rules stay · Narrowed by the owner the same day, [see below](#exception)
 
 **Context.** Changes to publication, stored data, spending or scoring needed a reviewer of a different kind, or a person. The owner had to carry each request to another agent by hand, and work waited for it. The owner wants to go on without other agents.
 
@@ -10,6 +10,12 @@ Accepted by the owner · 29 December 2026 · Changes one rule of [decision 0005]
 - It gets the requirements and the exact commits, and not the conversation of the author.
 - It reads the change and runs checks itself.
 - It posts its review itself and names the agent, session, exact commit and commands run, as every reviewer does. The author does not relay an approval.
+
+## Exception
+
+Added on 29 December 2026, after the owner was asked about it directly: **for publication, stored data and scoring, a review subagent does not count.** They need Claude Code, Codex, Hermes or Antigravity (Gemini) of another kind than the author, or a person. A fault there is hard to undo, or hard to notice. Spending is not in the exception, because only the owner approves it anyway.
+
+The rest of this record is as it was accepted first. The second option below is what holds now, but for spending.
 
 **Options.**
 
