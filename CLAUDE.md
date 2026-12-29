@@ -6,5 +6,5 @@ Start with [AGENTS.md](AGENTS.md). For a pipeline change, link the issue to a me
 
 - AGENTS.md, docs/DEVELOPMENT.md, owner decisions and tools/check_ci.py outrank its skills.
 - Don't commit its designs or plans (docs/superpowers/) without the owner's approval.
-- Its subagents are not independent reviewers. Never merge a branch locally into next or main; use a PR into next.
+- Its review subagents are independent reviewers under the conditions in AGENTS.md. Never merge a branch locally into next or main; use a PR into next.
 - Don't install Procoder.

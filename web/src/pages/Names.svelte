@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Decision 0015: one question, once, right after the password was chosen. The page Access can change it later.
+	// Decisions 0015 and 0018: one question, once, right after the password was chosen. The page Access can change it later.
 	import { onMount } from 'svelte';
 	import { get, type Choice, type Shares } from '../lib/api';
 	import { door, type No } from '../lib/door.svelte';

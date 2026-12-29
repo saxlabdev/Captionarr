@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import email.utils
 import http.client
+import json
 import time
 import urllib.error
 import urllib.parse
@@ -24,10 +25,12 @@ LONGEST = 86400.0
 
 
 class Unanswered(Exception):
-    """There was no answer that can be used. ``wait`` is how many seconds the service is left alone."""
+    """There was no answer that can be used. ``wait`` is how many seconds the service is left alone. ``status`` is the
+    number it answered with, if it did, and ``sent`` whether it may have got the question."""
 
-    def __init__(self, reason: str, wait: float = LATER):
+    def __init__(self, reason: str, wait: float = LATER, status: int | None = None, sent: bool = True):
         super().__init__(reason)
+        self.status, self.sent = status, sent
         self.wait = min(max(wait, 60.0), LONGEST)
 
 
@@ -46,17 +49,28 @@ def _wait(headers) -> float:
         return LATER
 
 
-def get(sharing: Sharing, share: Share, path: str, query: dict[str, str], accept: str) -> bytes:
-    """Raises ``Refused`` without a permission, and :class:`Unanswered` for everything that goes wrong."""
-    url = f"{SCHEME}://{share.address}{path}?{urllib.parse.urlencode(query)}"
-    request = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": accept})
+def get(sharing: Sharing, share: Share, path: str, query: dict, accept: str, post: bool = False,
+        key: str | None = None, timeout: float = TIMEOUT) -> bytes:  # fmt: skip
+    """With ``post`` the query is sent as JSON, which some services want. ``key`` goes into the header and
+    into no message. Raises ``Refused`` without a permission, and
+    :class:`Unanswered` for everything that goes wrong."""
+    url, headers, body = f"{SCHEME}://{share.address}{path}", {"User-Agent": AGENT, "Accept": accept}, None
+    if post:
+        headers["Content-Type"], body = "application/json", json.dumps(query).encode()
+    else:
+        url += "?" + urllib.parse.urlencode(query)
+    if key is not None:
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(url, data=body, headers=headers)
     with sharing.sending(share):
         try:
-            with urllib.request.build_opener(_Stay).open(request, timeout=TIMEOUT) as answer:
+            with urllib.request.build_opener(_Stay).open(request, timeout=timeout) as answer:
                 data = answer.read(LARGEST + 1)
         except urllib.error.HTTPError as error:
             with error:
-                raise Unanswered(f"the service answered {error.code}", _wait(error.headers)) from None
+                raise Unanswered(f"the service answered {error.code}", _wait(error.headers), error.code) from None
+        except urllib.error.URLError as error:  # before the question was sent as a whole
+            raise Unanswered(f"no answer: {type(error).__name__}", sent=False) from None
         except (OSError, http.client.HTTPException, ValueError) as error:
             raise Unanswered(f"no answer: {type(error).__name__}") from None
         if len(data) > LARGEST:

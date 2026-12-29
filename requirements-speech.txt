@@ -7,3 +7,5 @@ faster-whisper==1.2.1
 ctranslate2==4.9.1
 tokenizers==0.23.3
 av==19.1.0
+# numpy (BSD-3-Clause) comes with faster-whisper too. captionarr/align.py calculates with it.
+numpy==2.5.5

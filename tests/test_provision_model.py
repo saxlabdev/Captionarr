@@ -19,6 +19,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 BODY = {"config.json": b"a configuration", "model.bin": b"weights", "tokenizer.json": b"tokens"}
 FILES = {name: [len(body), hashlib.sha256(body).hexdigest()] for name, body in BODY.items()}
 
+LETTERS = "wav2vec2-base-960h"
 DRIVER = """
 import json, sys
 sys.path.insert(0, {tools!r})
@@ -30,7 +31,11 @@ sys.exit(provision_model.main(sys.argv[1:]))
 
 
 def catalogue(files=None):
-    return {"fixture": {"repo": "acme/speech", "commit": COMMIT, "files": dict(FILES if files is None else files)}}
+    letters = {"model.onnx": [7, hashlib.sha256(b"letters").hexdigest()]}
+    return {
+        "fixture": {"repo": "acme/speech", "commit": COMMIT, "files": dict(FILES if files is None else files)},
+        LETTERS: {"repo": "acme/speech", "commit": COMMIT, "folder": "onnx/", "files": letters},
+    }
 
 
 class Imaginary(unittest.TestCase):
@@ -48,6 +53,8 @@ class Imaginary(unittest.TestCase):
         where.mkdir(parents=True, exist_ok=True)
         for name, body in (BODY if files is None else files).items():
             (where / name).write_bytes(body)
+        (where / "onnx").mkdir()
+        (where / "onnx/model.onnx").write_bytes(b"letters")
 
     def run_tool(self, *args, said=None, before=""):
         """Run the real tool against an imaginary catalogue and return what a person would see."""
@@ -63,6 +70,17 @@ class Imaginary(unittest.TestCase):
 
 
 class ProvisionTest(Imaginary):
+    def test_the_model_for_the_start_of_each_word_comes_along_once(self):
+        said = self.fetched()
+        self.assertEqual(said.returncode, 0, said.stderr)
+        self.assertEqual((self.dir / "models" / LETTERS / "model.onnx").read_bytes(), b"letters")
+        self.assertEqual((len(said.stdout.split()), said.stderr.split()[0]), (1, LETTERS))
+        self.assertEqual(self.run_tool("--check", LETTERS, "--into", "models").returncode, 0)
+        again = self.run_tool("fixture", "--force", "--into", "models", "--source", str(self.mirror))
+        self.assertEqual((again.returncode, again.stderr), (0, ""))
+        (self.dir / "models" / LETTERS / "model.onnx").write_bytes(b"others!")
+        self.assertEqual(self.run_tool("--check", LETTERS, "--into", "models").returncode, 1)
+
     def test_the_catalogue_says_what_each_model_costs(self):
         said = subprocess.run([sys.executable, str(TOOL), "--list"], text=True, capture_output=True, check=True)
         self.assertIn("large-v3", said.stdout)
@@ -183,7 +201,7 @@ class FailureTest(Imaginary):
         self.assertEqual(said.returncode, 0, said.stderr)
 
     def left(self):
-        return sorted(one.name for one in (self.dir / "models").iterdir())
+        return sorted(one.name for one in (self.dir / "models").iterdir() if LETTERS not in one.name)
 
     def stop(self, source, how):
         """Let one of the renames go wrong: the one that moves ``source``."""
@@ -278,7 +296,7 @@ class CatalogueTest(unittest.TestCase):
         for name, spec in self.models.items():
             with self.subTest(model=name):
                 self.assertRegex(spec["commit"], r"^[0-9a-f]{40}$")
-                self.assertIn("model.bin", spec["files"])
+                self.assertIn("model.onnx" if name == LETTERS else "model.bin", spec["files"])
                 for file_name, (size, digest) in spec["files"].items():
                     self.assertGreater(size, 0)
                     self.assertRegex(digest, r"^[0-9a-f]{64}$")
