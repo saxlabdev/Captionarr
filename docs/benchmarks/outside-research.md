@@ -9,6 +9,8 @@ Read [what DubTitlerr already tested](predecessor-results.md) first. This page a
 
 ### A names prompt reaches one window in ten
 
+**28 December 2026:** this describes the code of 24 December. The change for [#326](https://github.com/saxlabdev/Captionarr/issues/326) hears in batches, where a prompt or names reach every part.
+
 [`whisper.py`](../../captionarr/whisper.py) sends the prompt as `initial_prompt` and turns `condition_on_previous_text` off. With those two together, faster-whisper 1.2.1 forgets the prompt after the first window that holds speech. A piece is up to five minutes ([`speech.py`](../../captionarr/speech.py)) and a window is 30 seconds.
 
 The real window loop was run over a silent 300-second piece, with the model replaced by a stub. `Y` means the name was in that window's prompt.

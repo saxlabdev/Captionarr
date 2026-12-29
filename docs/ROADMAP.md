@@ -15,7 +15,7 @@
 
 **Order from here.** The foundation is ahead of what a viewer sees, so words and names come first:
 
-1. Test name correction and the [translation rule](benchmarks/2026-12-28-translation-rule.md) on unused shows, before 1.0. It needs two, and both passed on used ones.
+1. Test name correction, the [translation rule](benchmarks/2026-12-28-translation-rule.md) and [hearing in parts](benchmarks/2026-12-29-hear-in-parts.md) on unused shows, before 1.0. It needs two shows. All three passed on used ones.
 2. Then go on with C44, C45 and C60, so that a library works without commands.
 
 **Needed for the exit test of M3, and nobody has them yet:** a [word score by ear](QUALITY.md), and shows with dub captions that nobody has looked at. A [count on 24 December](https://github.com/saxlabdev/captionarr/issues/12) found none that were labelled.

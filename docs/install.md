@@ -99,7 +99,7 @@ the old model and its record stay until the new ones are in place, and come back
 $ python3 -B tools/check_install.py --model models/large-v3-turbo --state state
 ok  ffprobe and ffmpeg are on the path
 ok  a model of 1547 MiB, all 5 files there
-ok  faster-whisper, ctranslate2 and tokenizers are installed
+ok  faster-whisper, ctranslate2, tokenizers and onnxruntime are installed
 ok  the state folder can be written
 ```
 
@@ -273,7 +273,8 @@ are not pinned yet.
 
 **What leaves the machine: nothing, until a provider is enabled.** The only network step on this page is
 `provision_model.py` fetching a model; the container that works on episodes runs with `network_mode: none`, and no
-telemetry, update check or remote call exists in the code. The container of the web interface needs a network to be
+telemetry, update check or remote call exists in the code. `onnxruntime`, which finds the pauses,
+would report to Microsoft by itself; Captionarr turns that off before it loads it. The container of the web interface needs a network to be
 reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
 
 ## On Unraid
