@@ -36,7 +36,7 @@ def word(text, start, end, probability=0.5):
 
 
 def segment(words, start=0.0, end=0.5, **signals):
-    sure = {"no_speech_prob": 0.01, "compression_ratio": 1.2, "avg_logprob": -0.2, "temperature": 0.0}
+    sure = {"seek": 0, "no_speech_prob": 0.01, "compression_ratio": 1.2, "avg_logprob": -0.2, "temperature": 0.0}
     return types.SimpleNamespace(words=words, start=start, end=end, **{**sure, **signals})
 
 
@@ -66,7 +66,7 @@ class Adapter(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def detect(self, sound, options):
-        self.assertEqual(options, whisper.VOICE)
+        self.assertEqual(options, whisper.PAUSES)
         return [{"start": a, "end": b} for a, b in self.spoken]
 
     def tokenizer(self, file):  # one token for each letter
@@ -102,9 +102,11 @@ class Adapter(unittest.TestCase):
         asked = ears.request()
         self.assertEqual((how.pop("language"), how.pop("initial_prompt")), (asked.language, asked.prompt))
         self.assertTrue(how.pop("word_timestamps"))
-        self.assertEqual(how.pop("vad_parameters"), whisper.VOICE)
-        self.assertEqual(asked.settings.pop("voice"), whisper.VOICE)
-        self.assertEqual(asked.settings.pop("lost"), {"seconds": whisper.LOST, "probability": whisper.SURE})
+        self.assertEqual(how.pop("clip_timestamps"), [{"start": 0.0, "end": 2.0}])  # all of it
+        self.assertEqual(asked.settings.pop("cut"), {"most": whisper.MOST, **whisper.PAUSES})
+        self.assertEqual(asked.settings.pop("stuck"), {"compression": whisper.STUCK, **whisper.AGAIN})
+        lost = {"seconds": whisper.LOST, "probability": whisper.SURE, "edge": whisper.EDGE}
+        self.assertEqual(asked.settings.pop("lost"), lost)
         loaded = {"device": "cuda", "compute": "float16", "seed": whisper.SEED}
         self.assertEqual({**how, **loaded}, asked.settings)  # what is sent is what is kept, and nothing else
         _, folder, how = next(c for c in self.calls if c[0] == "load")
@@ -137,80 +139,122 @@ class Adapter(unittest.TestCase):
         list(Whisper(self.folder, language="").hear(SAMPLES))
         self.assertEqual((self.calls[-1][2]["language"], self.calls[-1][2]["initial_prompt"]), (None, None))
 
-    def lose(self, *found, spoken=(1, 9), first=((" one", 1.0, 1.4), (" two", 8.0, 8.4)), probability=0.7):
-        """A first hearing with a hole, and what is found when it is heard again. The words and passages of both."""
-        self.spoken = [(int(a * speech.RATE), int(b * speech.RATE)) for a, b in [spoken]]
-        answers = [[segment([word(*w) for w in first], 1.0, 8.4)], [segment([word(*w, probability) for w in found])]]
-        self.heard = []
+    def answer(self, seconds, *answers, spoken=(), **how):
+        """What is said when the library gives these answers, one for each call. Keeps what each call was given."""
+        self.spoken = [(round(a * speech.RATE), round(b * speech.RATE)) for a, b in spoken]
+        self.asked, left = [], list(answers)
 
-        def transcribe(sound, **how):
-            self.heard.append(len(sound) / speech.RATE)
-            return iter(answers.pop(0)), info()
+        def transcribe(sound, **given):
+            parts = given.get("clip_timestamps")
+            clips = [(round(c["start"], 2), round(c["end"], 2)) for c in parts] if parts else len(sound) / speech.RATE
+            self.asked.append((clips, given))
+            return iter(left.pop(0) if left else []), info()
 
         self.transcribe = transcribe
-        said = list(Whisper(self.folder).hear(bytes(2 * 10 * speech.RATE)))
-        return [w for w in said if isinstance(w, recognition.Word)], [p for p in said if isinstance(p, speech.Passage)]
+        said = list(Whisper(self.folder, **how).hear(bytes(2 * round(seconds * speech.RATE))))
+        words = [(w.text, round(w.start, 3), round(w.end, 3)) for w in said if isinstance(w, recognition.Word)]
+        return words, [(round(p.start, 3), round(p.end, 3)) for p in said if isinstance(p, speech.Passage)]
+
+    def test_long_sound_is_cut_at_the_last_pause_in_reach_and_nothing_is_left_out(self):
+        for spoken, cuts in (
+            ([(1, 9), (10, 20), (21, 28), (32, 39)], [20.5]),  # the pause around 30 is out of reach
+            ([(1, 9), (10, 29.7), (30, 39)], [29.85]),
+            ([(1, 39)], [29.9]),
+            ([], [29.9]),  # no voice is found, and it is heard all the same
+            ([(0, 0.4), (0.6, 39)], [29.9]),  # a part of less than a second helps nobody
+        ):
+            with self.subTest(spoken=spoken):
+                self.answer(40, [segment([word(" a", 1, 39)])], spoken=spoken)
+                edges = [0.0, *cuts, 40.0]
+                self.assertEqual(self.asked[0][0], list(zip(edges, edges[1:])))
+
+    def test_a_time_stays_inside_the_part_that_was_heard(self):
+        """The library fills a part up to whole seconds, so the last word of one can be timed inside the next."""
+        first = segment([word(" a", 1.0, 1.4), word(" late", 20.8, 21.0)], 1.0, 21.0)
+        after = segment([word(" early", 20.3, 20.6), word(" b", 20.7, 20.9)], 20.3, 20.9, seek=2050)
+        words, passages = self.answer(40, [first, after], spoken=[(1, 20), (21, 22)])
+        self.assertEqual(self.asked[0][0], [(0.0, 20.5), (20.5, 40.0)])
+        self.assertEqual(words, [(" a", 1.0, 1.4), (" late", 20.5, 20.5), (" early", 20.5, 20.6), (" b", 20.7, 20.9)])
+        self.assertEqual(passages, [(1.0, 20.5), (20.5, 20.9)])
+
+    def test_every_answer_belongs_to_the_part_that_it_names(self):
+        said = [segment([word(f" {n}", 0.0, 90.0)], 0.0, 90.0, seek=seek) for n, seek in enumerate((0, 2049, 4550))]
+        words, _ = self.answer(70, said, spoken=[(1, 20), (21, 45), (46, 69)])  # the part is told in whole hundredths
+        self.assertEqual(words, [(" 0", 0.0, 20.5), (" 1", 20.5, 45.5), (" 2", 45.5, 70.0)])
+
+    def test_a_part_that_repeats_itself_is_heard_again_by_the_usual_call(self):
+        good = segment([word(" good", 1.0, 1.4)], 1.0, 1.4, compression_ratio=whisper.STUCK)
+        stuck = segment([word(" la", 21.0, 21.4)], 21.0, 21.4, seek=2050, compression_ratio=whisper.STUCK + 0.1)
+        better = segment([word(" better", 2.0, 2.4), word(" words", 2.4, 99.0)], 2.0, 99.0, temperature=0.2)
+        words, passages = self.answer(40, [good, stuck], [better], spoken=[(1, 20), (21, 22)], prompt="Names: Zyph")
+        self.assertEqual(words, [(" good", 1.0, 1.4), (" better", 22.5, 22.9), (" words", 22.9, 40.0)])
+        self.assertEqual(passages, [(1.0, 1.4), (22.5, 40.0)])
+        length, how = self.asked[1]
+        self.assertEqual(length, 19.5)
+        self.assertEqual([type(clips) for clips, _ in self.asked].count(float), 1)  # the good part is not
+        self.assertEqual(how, {"language": "en", "word_timestamps": True, **whisper.AGAIN})
+
+    def lose(self, *found, spoken=((1, 9),), first=((" one", 1.0, 1.4), (" two", 8.0, 8.4)), probability=0.7, **how):
+        """A first hearing with a hole, and what is found when it is heard again."""
+        again = segment([word(*w, probability) for w in found], 3.0, 3.4)
+        return self.answer(10, [segment([word(*w) for w in first], 1.0, 8.4)], [again], spoken=spoken, **how)
 
     def test_a_voice_without_a_word_is_heard_once_more(self):
-        words, passages = self.lose((" lost", 0.5, 0.9), (" words", 1.0, 1.5))
-        self.assertEqual(self.heard, [10.0, 6.6])  # only from the end of the one word to the start of the other
-        self.assertEqual([w.text for w in words], [" one", " lost", " words", " two"])
-        self.assertEqual([round(w.start, 3) for w in words], [1.0, 1.9, 2.4, 8.0])
-        self.assertEqual([(round(p.start, 3), round(p.end, 3)) for p in passages], [(1.0, 1.4), (1.4, 1.9), (8.0, 8.4)])
+        words, passages = self.lose((" lost", 3.0, 3.4), (" words", 3.5, 4.0))
+        self.assertEqual([clips for clips, _ in self.asked], [[(0.0, 10.0)], [(1.2, 8.2)]])  # and a little around it
+        self.assertEqual(words, [(" one", 1.0, 1.4), (" lost", 3.0, 3.4), (" words", 3.5, 4.0), (" two", 8.0, 8.4)])
+        self.assertEqual(passages, [(1.0, 1.4), (3.0, 3.4), (8.0, 8.4)])  # the one around it is divided
+
+    def test_a_second_hearing_with_names_looks_for_nothing_lost(self):
+        words, _ = self.lose((" lost", 3.0, 3.4), names=["Kessa"])
+        self.assertEqual((len(self.asked), len(words)), (1, 2))
+        self.assertNotIn("lost", Whisper(self.folder, names=["Kessa"]).request().settings)
 
     def test_what_is_found_there_counts_only_if_it_is_sure(self):
-        words, passages = self.lose((" lost", 0.5, 0.9), probability=whisper.SURE - 0.01)
-        self.assertEqual(([w.text for w in words], len(passages)), ([" one", " two"], 1))
-        self.assertEqual(len(self.lose((" lost", 0.5, 0.9), probability=whisper.SURE)[0]), 3)
-        self.assertEqual(len(self.lose()[0]), 2)  # nothing is there again
+        self.assertEqual(len(self.lose((" lost", 3.0, 3.4), probability=whisper.SURE - 0.01)[0]), 2)
+        self.assertEqual(len(self.lose((" lost", 3.0, 3.4), probability=whisper.SURE)[0]), 3)
+        self.assertEqual(self.lose(), ([(" one", 1.0, 1.4), (" two", 8.0, 8.4)], [(1.0, 8.4)]))  # nothing is there again
 
-    def test_what_is_found_there_stays_inside_the_sound_that_was_heard(self):
-        # The library times words on a part filled up to whole seconds, so a time can lie outside of it.
-        for found in ((" late", 6.9, 7.5), (" early", -0.4, 0.1), (" long", 6.0, 9.0)):
+    def test_what_is_found_there_stays_in_its_place_and_in_order(self):
+        for found in ((" late", 8.3, 8.9), (" early", 0.6, 1.1), (" long", 7.4, 10.0)):
             with self.subTest(found=found):
-                words, passages = self.lose(found)
-                self.assertEqual([w.text for w in words], [" one", found[0], " two"])
-                self.assertTrue(1.4 <= words[1].start <= words[1].end <= 8.0, words[1])
-                self.assertTrue(1.4 <= passages[1].start <= passages[1].end <= 8.0, passages[1])
+                words, _ = self.lose(found)
+                (own,) = [w for w in words if w[0] == found[0]]
+                self.assertTrue(1.2 <= own[1] <= own[2] <= 8.2, own)
+                self.assertEqual(words, sorted(words, key=lambda w: w[1]))
+                self.assertEqual(len(words), 3)
 
-    def test_a_word_never_starts_after_the_one_that_follows_it(self):
-        # Two parts in one hearing: the last word of the first one was timed inside the second.
-        parts = [segment([word(" a", 1.0, 1.4), word(" late", 5.3, 5.5)], 1.0, 5.5), segment([word(" b", 5.1, 5.4)], 5.1, 5.4)]
-        self.transcribe = lambda sound, **how: (iter(parts), info())
-        said = list(Whisper(self.folder).hear(bytes(2 * 10 * speech.RATE)))
-        words = [(w.text, w.start, w.end) for w in said if isinstance(w, recognition.Word)]
-        self.assertEqual(words, [(" a", 1.0, 1.4), (" late", 5.1, 5.1), (" b", 5.1, 5.4)])
-        passages = [(p.start, p.end) for p in said if isinstance(p, speech.Passage)]
-        self.assertEqual(passages, [(1.0, 5.1), (5.1, 5.4)])
+    def test_a_passage_that_begins_before_the_gap_keeps_its_word_after_it(self):
+        first, again = segment([word(" late", 5.0, 5.4)], 0.0, 5.4), segment([word(" gap", 1.5, 1.9, 0.7)], 1.0, 1.9)
+        words, _ = self.answer(10, [first], [again], spoken=[(1.0, 4.6)])
+        self.assertEqual(words, [(" gap", 1.5, 1.9), (" late", 5.0, 5.4)])
 
-    def test_the_limits_of_what_counts_as_lost_are_these(self):
-        for end, times in ((4.39, 1), (4.41, 2)):  # 2.99 and 3.01 seconds of voice after the first word
-            with self.subTest(end=end):
-                self.lose((" lost", 0.5, 0.9), spoken=(1.0, end))
-                self.assertEqual(len(self.heard), times)
-        self.assertEqual((whisper.LOST, whisper.SURE), (3.0, 0.6))
-
-    def test_a_short_voice_or_silence_without_a_word_is_left_alone(self):
-        for spoken in ((1, 4.3), (6, 9), (9.5, 9.9)):
+    def test_less_than_three_seconds_of_voice_is_left_alone(self):
+        for spoken, times in (
+            ([(1, 4.39)], 1), ([(1, 4.41)], 2),  # 2.99 and 3.01 seconds after the first word
+            ([(1.4, 2.9), (5, 6.51)], 2),  # in all
+            ([(6, 9)], 1), ([(9.5, 9.9)], 1), ([], 1),
+        ):  # fmt: skip
             with self.subTest(spoken=spoken):
-                self.lose(spoken=spoken)
-                self.assertEqual(self.heard, [10.0])
+                self.lose((" lost", 3.0, 3.4), spoken=spoken)
+                self.assertEqual(len(self.asked), times)
 
     def test_a_voice_before_the_first_and_after_the_last_word_counts_too(self):
-        self.lose((" lost", 0.5, 0.9), spoken=(0, 4), first=((" two", 4.0, 4.4),))
-        self.assertEqual(self.heard, [10.0, 4.0])
-        self.lose((" lost", 0.5, 0.9), spoken=(5, 10), first=((" two", 4.0, 4.4),))
-        self.assertEqual(self.heard, [10.0, 5.0])
-        words, _ = self.lose((" lost", 0.5, 0.9), spoken=(2, 8), first=())
-        self.assertEqual((self.heard, words[0].start), ([10.0, 6.0], 2.5))
+        for spoken, first, part in (
+            ((0, 4), [(" two", 4.0, 4.4)], (0.0, 4.2)),
+            ((5, 10), [(" two", 4.0, 4.4)], (4.8, 10.0)),
+            ((2, 8), [], (1.8, 8.2)),
+        ):
+            with self.subTest(spoken=spoken):
+                self.lose((" lost", 5.0, 5.4), spoken=[spoken], first=first)
+                self.assertEqual(self.asked[1][0], [part])
 
     def test_names_go_to_every_window_and_are_kept_as_sent(self):
         ears = Whisper(self.folder, names=["Orrin  Vale", "", "Kessa", "Orrin Vale"])
         list(ears.hear(SAMPLES))
         how, asked = self.calls[-1][2], ears.request()
-        self.assertEqual((how["hotwords"], asked.prompt), ("Orrin Vale, Kessa",) * 2)
-        self.assertNotIn("initial_prompt", how)  # it would reach the first window only
-        self.assertEqual(asked.settings["prompt_as"], "hotwords")
+        self.assertEqual((how["initial_prompt"], asked.prompt), ("Orrin Vale, Kessa",) * 2)
+        self.assertEqual(asked.settings["prompt_as"], "names")
         self.assertNotIn("Kessa", repr(asked))
         self.assertNotEqual(asked, Whisper(self.folder, prompt=asked.prompt).request())  # another way, another run
         for none in ((), [" "]):
@@ -224,17 +268,17 @@ class Adapter(unittest.TestCase):
 
     def test_names_without_room_are_left_out_whole(self):
         first = "a" * 100
-        for size, sent in ((120, 2), (121, 1)):  # with the space and the comma, 223 and 224
+        for size, sent in ((97, 2), (98, 1)):  # with the space and the comma, 200 and 201
             names = (first, "b" * size, "c")
             ears = Whisper(self.folder, names=names)
             self.assertEqual(ears.request().prompt, ", ".join(names[:sent]))  # nor one after it that is shorter
             self.assertEqual(ears.left_out, names[sent:])
-        none = Whisper(self.folder, names=["d" * 223])
-        self.assertEqual((none.request(), none.left_out), (Whisper(self.folder).request(), ("d" * 223,)))
+        none = Whisper(self.folder, names=["d" * 200])
+        self.assertEqual((none.request(), none.left_out), (Whisper(self.folder).request(), ("d" * 200,)))
 
     def test_the_names_left_out_belong_to_the_model_that_was_asked(self):
         """Whoever looks at them first must not keep a count for files that were replaced afterwards."""
-        ears = Whisper(self.folder, names=["a" * 120, "b" * 80])
+        ears = Whisper(self.folder, names=["a" * 110, "b" * 80])
         self.assertEqual(ears.left_out, ())
         asked = Whisper(self.folder, names=ears.names).request()
         (self.folder / "tokenizer.json").write_text("another one")

@@ -196,7 +196,7 @@ class Episode:
         if self.named is not None:
             again = self.hear(position, named=True)
             asked = recognition.request_of(self.store, again)
-            sent = asked.prompt.split(", ") if asked.settings.get("prompt_as") == "hotwords" else []
+            sent = asked.prompt.split(", ") if asked.settings.get("prompt_as") in ("names", "hotwords") else []
             heard = second.doubts(words, recognition.words_of(self.store, again), sent, others=bool(self.lines))
             if self.lines:
                 chooser = second.Translated(sent)

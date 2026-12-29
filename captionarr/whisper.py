@@ -9,6 +9,7 @@ import dataclasses
 import functools
 import hashlib
 import importlib
+import itertools
 import os
 import pathlib
 from collections.abc import Iterable, Iterator, Mapping
@@ -17,17 +18,22 @@ from .recognition import Request, Word
 from .speech import RATE, Limits, Passage
 
 NEEDED = ("config.json", "model.bin", "tokenizer.json")  # without the last one the library would go online for it
-# The library finds the voices, cuts at pauses and hears the parts in batches. Windows that ended anywhere cost full stops
-# and added words.
-SETTINGS = {"beam_size": 7, "best_of": 7, "vad_filter": True, "batch_size": 8}
-VOICE = {"min_silence_duration_ms": 160}  # for the detector that comes with the library, which has the same default
-# The model can leave out what it was given. Where the detector hears a voice for LOST seconds without any word, that
-# place is heard once more, and counts if its words have at least SURE as their mean probability.
-LOST, SURE = 3.0, 0.6
-# This way of hearing tries nothing again and leaves nothing out by them, although the library names them.
+# Every second is heard, in parts that end in a pause: windows that ended anywhere cost full stops and added words. The
+# detector that comes with the library only says where the pauses are. Without time marks the model adds fewer words.
+SETTINGS = {"batch_size": 4, "beam_size": 7, "without_timestamps": True}
+MOST = 29.9  # seconds of a part; the model takes 30
+PAUSES = {"threshold": 0.5, "min_silence_duration_ms": 160, "speech_pad_ms": 0}
+# A part that repeats itself, by how well its text can be compressed, is heard again by the usual call, which can try
+# more than once.
+STUCK = 2.4
+AGAIN = {"beam_size": 7, "best_of": 7, "condition_on_previous_text": False}
+# The model can leave out what it was given. Where there is a voice for LOST seconds without any word, that place is
+# heard once more with EDGE seconds around it, and counts if its words have at least SURE as their mean probability.
+LOST, SURE, EDGE = 3.0, 0.6, 0.2
+# The library names these, but uses none of them in batches.
 LIMITS = ("log_prob_threshold", "compression_ratio_threshold", "no_speech_threshold")
 COMPUTE = {"cuda": "float16", "cpu": "int8_float32"}  # by their full names; "int8" would mean another one on each
-ROOM = 223  # tokens of names. The library cuts what is longer without a word
+ROOM = 200  # tokens of names. The library cuts what is longer than 223 without a word
 DEVICE = "CAPTIONARR_DEVICE"  # "cuda" for the graphics card, as without it, or "cpu" for the processor
 SEED = 0  # hard passages are decoded by chance
 
@@ -93,8 +99,9 @@ def _digest(folder: pathlib.Path) -> tuple[str, dict[str, tuple]]:
 class Whisper:
     """A :class:`speech.Recognizer`. The model is loaded when a piece is heard, and not to look up old words.
 
-    ``prompt`` and ``names`` are given to every window, the most
-    important first: those from the first one without room on are left out, and the request holds what was sent."""
+    ``prompt`` or ``names`` are given before every part. Names come with the most important first: those from the first
+    one without room on are left out, and the request holds what was sent. With names nothing lost is looked for: that
+    is a second hearing, which only corrects the first."""
 
     def __init__(
         self,
@@ -128,13 +135,15 @@ class Whisper:
         versions = f"faster-whisper {_library('faster_whisper').__version__}, ctranslate2 {self._runtime.__version__}"
         how = {**SETTINGS, "device": self.device, "compute": self.compute, "seed": SEED}
         _library("onnxruntime")  # comes with faster-whisper, and its detector fails late without it
-        how |= {"voice": VOICE, "lost": {"seconds": LOST, "probability": SURE}}
+        how |= {"cut": {"most": MOST, **PAUSES}, "stuck": {"compression": STUCK, **AGAIN}}
         revision, self._read = _digest(self.folder)
         prompt = self.prompt
         self._sent = self._fitting()  # after the digest, so that a tokenizer replaced since then is noticed
         if self._sent:
             prompt = ", ".join(self.names[: self._sent])
-            how["prompt_as"] = "hotwords"  # only then, so that a run without names stays the same run
+            how["prompt_as"] = "names"
+        else:
+            how["lost"] = {"seconds": LOST, "probability": SURE, "edge": EDGE}
         return Request(versions, "whisper", revision, self.language, prompt, {}, how)
 
     def _fitting(self) -> int:
@@ -180,40 +189,61 @@ class Whisper:
     def hear(self, samples: bytes) -> Iterator[Word | Passage | Limits]:
         # As numbers and not as a file, which the library would decode once more with yet another library.
         sound = _library("numpy").frombuffer(samples, "<i2").astype("float32") / 32768
-        length, asked = len(samples) / 2 / RATE, self.request()
-        way = asked.settings.get("prompt_as", "initial_prompt")
-        library = _library("faster_whisper")
-        model = library.BatchedInferencePipeline(self._model())
-
-        def heard(begin: float, end: float) -> list[tuple[list[Word], Passage]]:
-            segments, _ = model.transcribe(
-                sound[round(begin * RATE) : round(end * RATE)], language=self.language or None,
-                **{way: asked.prompt or None}, word_timestamps=True, vad_parameters=dict(VOICE), **SETTINGS,
-            )  # fmt: skip
-            return _in_order([_said(segment, begin, end) for segment in segments])
-
-        yield Limits(dict.fromkeys(LIMITS), f"faster-whisper {library.__version__} uses none in batches")
-        found = heard(0.0, length)
-        ears = _library("faster_whisper.vad")
-        voices = ears.get_speech_timestamps(sound, ears.VadOptions(**VOICE))
-        spoken = [(v["start"] / RATE, v["end"] / RATE) for v in voices]
-        for begin, end in _lost(spoken, [w for words, _ in found for w in words], length):
-            again = [one for one in heard(begin, end) if one[0]]
-            sure = [w.confidence for words, _ in again for w in words]
+        length, prompt = len(samples) / 2 / RATE, self.request().prompt
+        version, model = _library("faster_whisper").__version__, self._model()
+        yield Limits(dict.fromkeys(LIMITS), f"faster-whisper {version} uses none in batches")
+        spoken = _voices(sound)
+        found = self._heard(model, sound, _cut(length, spoken), prompt)
+        for begin, end in [] if self._sent else _lost(spoken, [w for words, _ in found for w in words], length):
+            parts = _cut(end - begin, _voices(sound[int(begin * RATE) : int(end * RATE)]))
+            more = [one for one in self._heard(model, sound, [(begin + a, begin + b) for a, b in parts], "") if one[0]]
+            sure = [w.confidence for words, _ in more for w in words]
             if sure and sum(sure) / len(sure) >= SURE:
-                found = _between(found, again, begin)
-        for words, passage in found:
-            yield from words
-            yield passage
+                found += more
+        yield from _in_order(found)
+
+    def _heard(self, model, sound, parts: list[tuple[float, float]], prompt: str) -> list[tuple[list[Word], Passage]]:
+        """What is said in some parts of the sound, each heard for itself."""
+        how = {"language": self.language or None, "word_timestamps": True}
+        segments, _ = _library("faster_whisper").BatchedInferencePipeline(model).transcribe(
+            sound, clip_timestamps=[{"start": a, "end": b} for a, b in parts], initial_prompt=prompt or None,
+            **how, **SETTINGS,
+        )  # fmt: skip
+        of: list[list] = [[] for _ in parts]
+        for segment in segments:  # each says only where its part began, in hundredths of a second
+            of[min(range(len(parts)), key=lambda n: abs(parts[n][0] - segment.seek / 100))].append(segment)
+        out = []
+        for (begin, end), own in zip(parts, of):
+            at = 0.0
+            if any(segment.compression_ratio > STUCK for segment in own):
+                own, _ = model.transcribe(sound[int(begin * RATE) : int(end * RATE)], **how, **AGAIN)
+                at = begin
+            out += [_said(segment, at, begin, end) for segment in own]
+        return out
 
 
-def _said(segment, begin: float, end: float) -> tuple[list[Word], Passage]:
-    """A segment of the library, which was given the sound from ``begin`` to ``end``."""
+def _voices(sound) -> list[tuple[float, float]]:
+    ears = _library("faster_whisper.vad")
+    return [(v["start"] / RATE, v["end"] / RATE) for v in ears.get_speech_timestamps(sound, ears.VadOptions(**PAUSES))]
+
+
+def _cut(length: float, spoken: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Parts that hold every second. Each ends in the middle of the last pause in reach, or after ``MOST`` seconds."""
+    pauses, out, at = [(a[1] + b[0]) / 2 for a, b in zip(spoken, spoken[1:])], [], 0.0
+    while length - at > MOST:
+        near = [p for p in pauses if at + 1 < p <= at + MOST]
+        out.append((at, near[-1] if near else at + MOST))
+        at = out[-1][1]
+    return [*out, (at, length)]
+
+
+def _said(segment, at: float, begin: float, end: float) -> tuple[list[Word], Passage]:
+    """A segment of the library whose times count from ``at``, kept inside its part from ``begin`` to ``end``."""
 
     def times(one) -> tuple[float, float]:
-        # It fills a part up to whole seconds, so a time can lie outside the sound.
-        start = min(max(begin, begin + float(one.start)), end)
-        return start, min(max(start, begin + float(one.end)), end)
+        # The library fills a part up to whole seconds, so a time can lie outside of it.
+        first, last = (min(max(at + float(t), begin), end) for t in (one.start, one.end))
+        return first, max(first, last)
 
     words = [
         Word(w.word, *times(w), min(1.0, max(0.0, float(w.probability)))) for w in segment.words or () if w.word.strip()
@@ -223,41 +253,23 @@ def _said(segment, begin: float, end: float) -> tuple[list[Word], Passage]:
     return words, Passage(*times(segment), silence, *signals)
 
 
-def _in_order(found: list[tuple[list[Word], Passage]]) -> list[tuple[list[Word], Passage]]:
-    """No word starts after the one that follows it. For the same reason the last of a part can lie in the next part."""
-    out, following = [], float("inf")
-    for words, passage in reversed(found):
-        kept = []
-        for w in reversed(words):
-            if w.start > following:
-                w = dataclasses.replace(w, start=following, end=following)
-            following = w.start
-            kept.insert(0, w)
-        if kept != words:
-            passage = dataclasses.replace(passage, start=min(passage.start, kept[0].start), end=kept[-1].end)
-        out.insert(0, (kept, passage))
-    return out
-
-
 def _lost(spoken: list[tuple[float, float]], words: list[Word], length: float) -> list[tuple[float, float]]:
     """Where a voice is heard for ``LOST`` seconds or more between two words, or before the first or after the last."""
-    out, at = [], 0.0
-    for start, end in [*((w.start, w.end) for w in words), (length, length)]:
-        voices = [(max(a, at), min(b, start)) for a, b in spoken if min(b, start) > max(a, at)]
+    out = []
+    for after, before in zip([0.0, *(w.end for w in words)], [*(w.start for w in words), length]):
+        voices = [(max(a, after), min(b, before)) for a, b in spoken if min(b, before) > max(a, after)]
         if sum(b - a for a, b in voices) >= LOST:
-            out.append((voices[0][0], voices[-1][1]))
-        at = max(at, end)
+            out.append((max(0.0, voices[0][0] - EDGE), min(length, voices[-1][1] + EDGE)))
     return out
 
 
-def _between(found: list, again: list, begin: float) -> list:
-    """The passages in the order of time. One that goes on around the place is divided there."""
-    before, after = [], []
-    for words, passage in found:
-        early, late = [w for w in words if w.start < begin], [w for w in words if w.start >= begin]
-        if early and late:
-            before.append((early, dataclasses.replace(passage, end=early[-1].end)))
-            after.append((late, dataclasses.replace(passage, start=late[0].start)))
-        else:
-            (before if passage.start < begin else after).append((words, passage))
-    return [*before, *again, *after]
+def _in_order(found: list[tuple[list[Word], Passage]]) -> Iterator[Word | Passage]:
+    """The words by their start, each run of them with its passage. A passage that goes on around others is divided."""
+    said = [(w.start, w, n) for n, (words, _) in enumerate(found) for w in words]
+    said += [(passage.start, None, n) for n, (words, passage) in enumerate(found) if not words]
+    for n, run in itertools.groupby(sorted(said, key=lambda one: one[0]), key=lambda one: one[2]):
+        words, (every, passage) = [w for _, w, _ in run if w], found[n]
+        if len(words) < len(every):
+            passage = dataclasses.replace(passage, start=words[0].start, end=max(w.end for w in words))
+        yield from words
+        yield passage
