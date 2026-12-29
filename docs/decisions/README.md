@@ -20,5 +20,6 @@ Accepted direction from the December 2026 owner interview. The choices below gui
 16. [Name correction is on where the lookup is allowed](0016-name-correction-on.md)
 17. [The translation decides between two hearings](0017-translation-decides.md)
 18. [The names of the library come first, and AniList is a source](0018-names-before-hearing.md)
+19. [Review subagents count as independent](0019-review-subagents.md)
 
 To supersede a record, add a dated proposal with status, context, considered options, measurements, risks, tradeoffs, reversal plan, approver and link to the prior record. Preserve the history. Changes to strategy or protected decisions go to the owner.
