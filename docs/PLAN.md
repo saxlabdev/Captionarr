@@ -16,7 +16,9 @@ Everything else waits until Captionarr is better than DubTitlerr, its predecesso
 | Now, with stored answers of the repair | 6.33% | **93.3%** | **79.3%** | **62.7%** |
 | DubTitlerr, finished | **6.07%** | 90.5% | 77.5% | 60.3% |
 
-1. **Check it on 26 unused episodes** beside DubTitlerr ([#292](https://github.com/saxlabdev/Captionarr/issues/292)).
+"Before the reset" is without the AI repair and "Now" is with it.
+
+1. **Check it on 26 unused episodes** beside DubTitlerr ([#292](https://github.com/saxlabdev/Captionarr/issues/292)). 22 of them are from shows that were used before, so this does not replace the test on unused shows that [decisions 0016 and 0017](DECISIONS.md) need before 1.0.
 2. **Decide whether one hearing is enough** instead of two ([#357](https://github.com/saxlabdev/Captionarr/issues/357)).
 3. **Remove words that nobody said.** They are what is left of the gap in words, mostly under songs.
 4. **Names:** which source helps most ([#337](https://github.com/saxlabdev/Captionarr/issues/337)).
@@ -56,6 +58,8 @@ Nobody starts these without the owner. The numbers are the old task numbers, whi
 | Our own file is gone | The same bytes are put back, if they still fit |
 | Somebody else changed the file | Nothing is touched, and both versions are kept |
 
+If it is unclear whether a file arrived, what is there and the notes about it are kept until that is settled. A person may dismiss only warnings that are not critical.
+
 Meanwhile the last good subtitle stays. If the cut of the video changed, it is kept apart and never counted as a delivery for the new one.
 
 ## Targets
@@ -75,11 +79,11 @@ Meanwhile the last good subtitle stays. If the cut of the video changed, it is k
 | Subtitles of one word | 5.5 to 7.5% | not set |
 | Subtitles under 1 s | ≤ 4% | not set |
 
-The owner approved the timing and break targets on 23 December 2026. They count on shows that were not used for tuning, by [caption agreement v1](benchmarks/caption-agreement-v1.md). **Never loosen a target because a test missed it.** Word error by ear has not been measured yet. Word error against captions is another number, because captions have mistakes too, so always say which one is meant.
+The owner approved the timing and break targets on 23 December 2026. They count on shows that were not used for tuning, by [caption agreement v1](benchmarks/caption-agreement-v1.md). **Never loosen a target because a test missed it.** They apply to the setup with the AI repair, by the owner's decision of 24 December 2026, and since [decision 0020](DECISIONS.md) that is the only one. Older results have no repair: say which setup a number has, and never pool the two. Word error by ear has not been measured yet. Word error against captions is another number, because captions have mistakes too, so always say which one is meant.
 
 ## How a change is tested
 
-1. Write down the question, the limits and the episodes first, and get another agent to agree. Score once.
+1. Write down the question, the limits and the episodes first, and get another agent to agree. Score once. **The owner approves the thresholds for a release, and how much worse something may get, before a candidate for it is tested.**
 2. Take the captions of the dub away before anything is made from an episode. Only layout may learn from captions, and only from shows used for development.
 3. Compare with today's version on the same episodes. Report every show, everything left out, and errors as missing, extra and wrong words.
 4. A result on used shows decides whether something is worth building. Only unused episodes say how good it is, and only unused shows say that it holds elsewhere.
@@ -91,4 +95,4 @@ Word error is wrong, missing and extra words divided by the words of the referen
 
 ## Before a release
 
-The targets on unseen shows, tests on real installs, faults and a restore, a blind comparison during playback, and the owner's approval. A pilot starts with fewer than 2% held back and no show worse on words or names. A release gives no permission to touch a real library.
+The thresholds that the owner approved, reached on unseen shows, tests on real installs, faults and a restore, a blind comparison during playback, and the owner's approval. A pilot needs the owner's permission. It starts with fewer than 2% held back and no show worse on words or names, accounts for every episode, names those that cannot be scored, and stops if a file or record is damaged. A release gives no permission to touch a real library.
