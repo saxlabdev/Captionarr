@@ -1,6 +1,6 @@
 # 0015 · Names of a show from ANN and Wikidata
 
-Accepted by the owner · 26 December 2026 · Adds to [decision 0012](0012-glossary-data-sources.md), whose other rules stay · Point 4 is superseded by [decision 0016](0016-name-correction-on.md) · [Decision 0018](0018-names-before-hearing.md) proposes AniList and a search by title there
+Accepted by the owner · 26 December 2026 · Adds to [decision 0012](0012-glossary-data-sources.md), whose other rules stay · Point 4 is superseded by [decision 0016](0016-name-correction-on.md) · [Decision 0018](0018-names-before-hearing.md) adds AniList and a search by title there
 
 **Decision.**
 

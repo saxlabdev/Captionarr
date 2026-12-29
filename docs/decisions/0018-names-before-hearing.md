@@ -1,11 +1,11 @@
 # 0018 · The names of the library come first, and AniList is a source
 
-Proposed · 29 December 2026 · For the owner to accept with the pull request · Changes two rules of [decision 0015](0015-name-lookup.md), whose other rules stay
+Accepted by the owner · 29 December 2026 · Changes two rules of [decision 0015](0015-name-lookup.md), whose other rules stay
 
 **Decision.**
 
 1. **The list comes first.** With "all", the names of every show and film that gets subtitles are looked up before anything is heard, also those of videos that were not read yet. A new show gets its names before its first video is heard. A sample waits only for its own show.
-2. **The list comes from the web alone.** No subtitle, translation or transcript brings a name into it.
+2. **The list comes from the web alone.** No subtitle, translation or transcript brings a name into it. The translation may still choose which of its names are in an episode.
 3. **AniList is a third source,** as [decision 0012](0012-glossary-data-sources.md) allows it. It has a permission of its own, which is off until somebody gives it.
 4. **AniList may be asked by title and year** where the library has no number of AniList or MyAnimeList. The permission says so. Wikidata and ANN still get numbers only.
 
