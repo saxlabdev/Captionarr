@@ -323,6 +323,7 @@ class Correcting(Case):
             said, states = [], [lookup.State(1, answer), lookup.State(2, "found"), lookup.State(3, "unknown")]
             with (
                 mock.patch.object(lookup, "look_up", return_value=[]),
+                mock.patch.object(lookup, "due", return_value={}),
                 mock.patch.object(lookup, "states", return_value=states),
                 mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
             ):

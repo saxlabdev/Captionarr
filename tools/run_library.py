@@ -36,12 +36,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from captionarr import folders, jobs, library, lookup, orders, presence, recognition, remote, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
-from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed, _look_up  # noqa: E402
+from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed, _named  # noqa: E402
 from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped, why  # noqa: E402
 
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
 WORKER = "library"  # only this program claims work under this name, and only one of it runs
 BLINK = 5.0  # seconds between two looks for a new answer
+PATIENCE = 4000.0  # seconds that videos wait for the names of their show. A service that fails is tried again in an hour
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
 NO_FOLDER = "Waiting for a library folder. Name one on the page Library, or with read_library.py --only-add"
@@ -61,8 +62,9 @@ class Worker:
         self.offers, self.roots, self.counted = offers, None, set()  # folders for the page, and those of the library
         self.left, self.count, self.failed = set(), 0, 0  # what did not work, as in _key
         self.tries = {}  # how often the model broke down at a video
-        self.looked: set[int] = set()  # the shows whose names were looked up since the start
-        self.naming = False
+        self.naming = False  # whether names are being looked up, and that was said
+        self.unnamed: dict[int, float] = {}  # since when the names of a show wait for a service
+        self.passed: set[int] = set()  # shows that nothing could be asked for, although it should have been possible
 
     def tell(self, text: str, word: str) -> None:
         """Says what it waits for, but not again every minute."""
@@ -118,7 +120,8 @@ class Worker:
             self.tell("Waiting for an answer: sample or all" if order is None or order.answer == "sample" else "Stopped", "idle")
             return False
         if self.order is None or self.order.id != order.id:
-            self.left, self.failed, self.tries, self.count, self.naming = set(), 0, {}, 0, False
+            self.left, self.failed, self.tries, self.count = set(), 0, {}, 0
+            self.naming, self.passed = False, set()
             self.say("Making one sample" if order.answer == "sample" else "Going on with all")
         self.order = order
         if self.out is not None:
@@ -132,9 +135,11 @@ class Worker:
         noted = [f for f in library.files(self.store) if order.show in (None, f.show)]
         todo = [("make", f) for f in maker.open() if order.show in (None, f.show)]
         todo += [("read", f) for reason in UNREAD for f in noted if f.reason == reason]
-        if order.answer == "all" and maker.allowed and self._names(maker, noted):
-            return True
-        closed = away = 0
+        held = set()
+        if order.answer == "all" and maker.allowed:
+            if (held := self._names(maker, noted, [f.show for step, f in todo if step == "make"])) is None:
+                return True
+        closed = away = nameless = 0
         for step, one in todo:
             if self._key(step, one) in self.left:
                 continue
@@ -144,9 +149,14 @@ class Worker:
             if self.out is None and _closed(os.path.dirname(one.path)):  # said before anything of it is heard
                 closed += 1
                 continue
+            if step == "make" and one.show in held:
+                nameless += 1
+                continue
             self.shows("working")
             return self._make(maker, one) if step == "make" else self._read(maker, one)
-        if closed:
+        if nameless:
+            self.tell(f"{nameless} videos wait for a service for names that does not answer now", "names_away")
+        elif closed:
             self.tell(f"{closed} videos wait, because their folder cannot be written to", "closed")
         elif away or swept.away or any(f.reason == "still_copying" for f in noted):
             self.tell("Waiting for videos that are away or still being copied", "videos_away")
@@ -158,21 +168,29 @@ class Worker:
             self.shows("idle")
         return False
 
-    def _names(self, maker: Maker, noted: list[library.File]) -> bool:
-        """Looks up the names of one show, before anything is heard. Whether there was one left."""
-        shows = {f.show for f in noted if f.show is not None and f.state in ("ready", "waiting")}
-        if not (left := sorted(shows - self.looked)):
-            return False
-        self.shows("working")
-        if not self.naming:
-            self.naming = True
-            self.say(f"Looking up the names of {len(left)} shows first")
-        self.looked.add(left[0])
-        list(lookup.look_up(self.store, maker.allowed, only={left[0]}))
-        if len(left) == 1:
+    def _names(self, maker: Maker, noted: list[library.File], first: list[int]) -> set[int] | None:
+        """Looks up the names of one show, and gives None. If none can be asked for now, it gives the shows whose videos
+        wait, because a service rests. They wait ``PATIENCE``, so that a service that is gone holds up nothing for ever.
+        ``first`` are the shows with videos to make."""
+        shows = {f.show for f in noted if f.show is not None}
+        due = {show: wait for show, wait in lookup.due(self.store, maker.allowed, time.time()).items()
+               if show in shows and show not in self.passed}  # fmt: skip
+        self.unnamed = {show: since for show, since in self.unnamed.items() if show in due}
+        if ready := [show for show, wait in due.items() if not wait]:
+            self.shows("working")
+            if not self.naming:
+                self.naming, self.told = True, None
+                self.say(f"Looking up the names of {len(ready)} shows first")
+            show = next((s for s in first if s in ready), ready[0])
+            list(lookup.look_up(self.store, maker.allowed, only={show}))
+            if lookup.due(self.store, maker.allowed, time.time()).get(show) == 0:
+                self.passed.add(show)  # it would be asked for again and again
+            return None
+        if self.naming:
             self.naming = False
-            _look_up(self.store, maker.allowed, shows, self.say)
-        return True
+            _named(self.store, maker.allowed, shows, self.say)
+        now = time.monotonic()
+        return {show for show in due if now - self.unnamed.setdefault(show, now) < PATIENCE}
 
     def _fail(self, key: tuple) -> None:
         self.left.add(key)

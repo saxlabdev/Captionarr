@@ -147,14 +147,19 @@ def _lines(path: str) -> list[str]:
 
 
 def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
-    failed = [service for _, service, answer in lookup.look_up(store, allowed, only=shows) if answer == "failed"]
+    list(lookup.look_up(store, allowed, only=shows))
+    _named(store, allowed, shows, say)
+
+
+def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
+    """Says how many shows have names, and why others have none. Asks nothing."""
     named = {show for show in shows if lookup.names(store, show)}
-    why = collections.Counter(s.answer for s in lookup.states(store) if s.show in shows - named)
+    why = collections.Counter(s.answer for s in lookup.states(store, allowed.allows(ANILIST)) if s.show in shows - named)
     line = f"{len(named)} of {len(shows)} shows have names to correct with"
     say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
-    if not any(allowed.access.permitted(one.id) for one in (WIKIDATA, ANILIST)):
+    if not any(allowed.allows(one) for one in (WIKIDATA, ANILIST)):
         say("Neither Wikidata nor AniList is allowed, and Anime News Network alone finds no names")
-    if failed:
+    if shows & lookup.due(store, allowed, time.time()).keys():
         say("A service for names does not answer now, so names can be missing in this run")
 
 

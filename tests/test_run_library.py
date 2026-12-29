@@ -1,12 +1,13 @@
 """C44: a library goes on by itself, as far as a person said so. Everything is made up."""
 
 import contextlib
+import functools
 import io
 import os
 import sqlite3
 from unittest import mock
 
-from captionarr import folders, jobs, library, lookup, orders, remote, store as st
+from captionarr import folders, jobs, library, lookup, online, orders, remote, sharing, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -136,34 +137,119 @@ class Running(Case):
         self.turns(self.start())
         self.assertEqual(len(self.subtitles()), 1)
 
-    def looking(self, answer):
-        """Lets the worker look names up. Gives which shows it asked for, and how many videos were heard before."""
-        asked = []
+    def names(self, *refusals):
+        """Lets the worker ask a made-up AniList, which first gives these refusals. Notes which titles were asked for,
+        and how many videos were heard before."""
+        self.now, self.titles, self.refusals = 1e9, [], list(refusals)
+        self.allowed = mock.MagicMock(allows=lambda share: share == sharing.ANILIST)
 
-        def look_up(store, _, only):
-            asked.append((sorted(only), self.listener.heard))
-            return iter(())
+        def get(permissions, share, path, query, accept, post=False):
+            if not permissions.allows(share):
+                raise sharing.Refused("permission")
+            if "'" in query["variables"]["title"]:  # the same show once more, with an apostrophe
+                return b'{"data": {"Page": {"media": []}}}'
+            self.titles.append((query["variables"]["title"], self.listener.heard))
+            if self.refusals and (no := self.refusals.pop(0)):
+                raise online.Unanswered("made up", no)
+            return b'{"data": {"Page": {"media": []}}}'
 
-        self.enterContext(mock.patch.object(tool, "_allowed", return_value=mock.MagicMock()))
-        self.enterContext(mock.patch.object(lookup, "look_up", look_up))
-        self.give(answer)
-        self.turns()
-        return asked
+        def sleep(seconds):
+            self.now += seconds
+
+        ask = functools.partial(lookup.look_up, get=get, clock=lambda: self.now, sleep=sleep)
+        due = lookup.due
+        for one in (
+            mock.patch.object(tool, "_allowed", side_effect=lambda _: self.allowed),
+            mock.patch.object(lookup, "look_up", ask),
+            mock.patch.object(lookup, "due", lambda store, allowed, _: due(store, allowed, self.now)),
+            mock.patch.object(tool.time, "monotonic", lambda: self.now),
+        ):
+            self.enterContext(one)
+
+    def known(self):
+        return {f.show for f in library.files(self.store) if f.show and f.state in ("ready", "waiting")}
 
     def test_the_names_of_the_whole_library_are_looked_up_before_anything_is_heard(self):
-        shows = {f.show for f in library.files(self.store) if f.show and f.state in ("ready", "waiting")}
+        self.names()
+        shows = self.known()
         self.assertGreater(len(shows), 1)
-        asked = self.looking("all")
-        self.assertEqual(asked[: len(shows)], [([show], 0) for show in sorted(shows)])
+        self.give("all")
+        self.turns()
+        self.assertEqual([heard for _, heard in self.titles], [0] * len(shows))
         self.assertEqual(self.said[1], f"Looking up the names of {len(shows)} shows first")
-        self.assertEqual(sum("first" in line for line in self.said), 1)
-        asked.clear()
+        self.assertEqual(self.subtitles(), self.videos[:3])
+        self.titles.clear()
+        heard = self.listener.heard
         self.put("Another Show", 1, "d")
         self.turns()
-        self.assertEqual(asked[0][0], [self.show("Another Show")])  # a new one too
+        self.assertEqual(self.titles[0], ("Another Show", heard))  # a new one too, and no other again
+        self.assertEqual({t for t, _ in self.titles}, {"Another Show"})
+
+    def test_a_refusal_makes_no_subtitle_without_names(self):
+        self.names(60)
+        self.give("all")
+        self.turns()
+        self.assertEqual((len(self.titles), self.subtitles(), self.words[-1]), (1, [], "names_away"))
+        self.assertEqual(self.turns(), [])  # said once, and nothing is asked meanwhile
+        self.assertEqual(len(self.titles), 1)
+        self.give("stop")
+        self.assertEqual(self.turns(), ["Stopped"])
+        self.give("all")
+        self.now += 61
+        self.turns()
+        self.assertEqual(self.subtitles(), self.videos[:3])
+        self.assertEqual(len(self.titles), 1 + len(self.known()))
+
+    def test_videos_whose_names_are_there_do_not_wait(self):
+        self.names(None, 3600)
+        self.give("all")
+        self.turns()
+        self.assertGreater(len(self.subtitles()), 0)
+        self.assertLess(len(self.subtitles()), 3)
+        self.assertEqual(self.words[-1], "names_away")
+
+    def test_a_service_that_stays_away_holds_up_nothing_for_ever(self):
+        self.names(*[3600] * 9)
+        self.give("all")
+        self.turns()
+        self.now += 3601
+        self.turns()
+        self.assertEqual((len(self.titles), self.subtitles()), (2, []))
+        self.now += 400
+        self.turns()
+        self.assertEqual((len(self.titles), self.subtitles()), (2, self.videos[:3]))
+
+    def test_a_stop_is_obeyed_between_two_shows(self):
+        self.names()
+        self.give("all")
+        with mock.patch.object(library, "SETTLED", 0.0):
+            self.assertTrue(self.worker.turn())
+        self.give("stop")
+        self.turns()
+        self.assertEqual((len(self.titles), self.subtitles()), (1, []))
+
+    def test_what_cannot_be_asked_for_is_passed_over(self):
+        self.names()
+        self.enterContext(mock.patch.object(lookup, "look_up", lambda *_, **__: iter(())))
+        self.give("all")
+        self.turns()
+        self.assertEqual(self.subtitles(), self.videos[:3])
+
+    def test_a_permission_that_is_given_later_counts_at_once(self):
+        self.names()
+        allowed, self.allowed = self.allowed, mock.MagicMock(allows=lambda _: False)
+        self.give("all")
+        self.turns()
+        self.assertEqual(self.titles, [])
+        self.allowed = allowed
+        self.turns()
+        self.assertEqual(len(self.titles), len(self.known()))
 
     def test_a_sample_waits_only_for_the_names_of_its_show(self):
-        self.assertEqual(len(self.looking("sample")), 1)
+        self.names()
+        self.give("sample")
+        self.turns()
+        self.assertEqual(len(self.titles), 1)
 
     def test_a_sample_of_a_show(self):
         self.give("sample", self.show(TWO))

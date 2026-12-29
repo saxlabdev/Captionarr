@@ -121,7 +121,9 @@ def _due(store: Store, show: _Show, service: str, by: list, now: float) -> bool:
     last = _last(store, show.id, service)
     if last is None:
         return True
-    if json.loads(last["by"]) != by and (service == ANN or last["answer"] in ("unknown", "two_answers")):
+    if service == WIKIDATA and last["answer"] in ("found", "none") and AT_ANILIST not in json.loads(last["leads"]):
+        return True  # it is from a version that did not ask for the numbers of AniList
+    if json.loads(last["by"]) != by and (service != WIKIDATA or last["answer"] in ("unknown", "two_answers")):
         return True
     return not show.episodes <= set(json.loads(last["episodes"])) and not 0 <= now - last["created"] < WEEK
 
@@ -131,23 +133,56 @@ def _entries(store: Store, show: int, service: str) -> list[str]:
     last = _last(store, show, WIKIDATA)
     leads = json.loads(last["leads"]) if last else []
     if service == ANILIST:
-        return [lead.removeprefix(AT_ANILIST) for lead in leads if lead.startswith(AT_ANILIST)]
+        return [lead.removeprefix(AT_ANILIST) for lead in leads if lead.startswith(AT_ANILIST) and lead != AT_ANILIST]
     return [lead for lead in leads if not lead.startswith(AT_ANILIST)]
 
 
-def _asks_anilist(store: Store, show: _Show) -> list:
-    """A number of the library, or else one that Wikidata has, or else the title."""
-    if show.anilist[0] == "title" and (numbers := _entries(store, show.id, ANILIST)):
+def _by(store: Store, show: _Show, service: str, permissions: sharing.Sharing, now: float) -> list:
+    """What a service would be asked with. Nothing, if there is nothing or if something else has to be known first."""
+    if service == WIKIDATA:
+        return [list(n) for n in show.numbers]
+    if service == ANN:
+        return _entries(store, show.id, ANN)
+    # A number of the library, or else one that Wikidata has, or else the title.
+    if show.anilist[0] != "title":
+        return list(show.anilist)
+    if numbers := _entries(store, show.id, ANILIST):
         return ["anilist", *map(int, numbers)]
+    if permissions.allows(SHARES[WIKIDATA]) and _due(store, show, WIKIDATA, _by(store, show, WIKIDATA, permissions, now), now):
+        return []  # Wikidata may still have a number, and then no title is sent
     return list(show.anilist)
 
 
-def states(store: Store) -> tuple[State, ...]:
+def _left(store: Store, service: str, now: float) -> float:
+    """How many seconds a service is still left alone."""
+    row = store.db.execute("SELECT until FROM service_rest WHERE service = ?", (service,)).fetchone()
+    left = row["until"] - now if row else 0
+    return left if 0 < left <= online.LONGEST else 0  # more than that was written with a wrong clock
+
+
+def _short(service: str) -> float:
+    """Only the distance between two requests, and no refusal."""
+    return 2 * PACE * SLOWER.get(service, 1)
+
+
+def due(store: Store, permissions: sharing.Sharing, now: float) -> dict[int, float]:
+    """The shows that an allowed service still has to be asked for, and in how many seconds the first one can be."""
+    out = {}
+    for show in _shows(store):
+        waits = [left if (left := _left(store, service, now)) > _short(service) else 0 for service in SHARES if permissions.allows(SHARES[service])
+                 and _due(store, show, service, _by(store, show, service, permissions, now), now)]  # fmt: skip
+        if waits:
+            out[show.id] = min(waits)
+    return out
+
+
+def states(store: Store, titles: bool = False) -> tuple[State, ...]:
+    """With ``titles`` a show without a number can be asked for too."""
     out = []
     for show in _shows(store):
         said = [last["answer"] for service in SHARES if (last := _last(store, show.id, service))]
         order = ("found", "none", "two_answers", "unknown")
-        answer = next((a for a in order if a in said), "open" if show.numbers else "no_number")
+        answer = next((a for a in order if a in said), "open" if show.numbers or titles else "no_number")
         out.append(State(show.id, answer))
     return tuple(out)
 
@@ -168,12 +203,10 @@ class _Asking:
         while True:
             with _writing(self.store.db):
                 now = self.clock()
-                row = self.store.db.execute("SELECT until FROM service_rest WHERE service = ?", (service,)).fetchone()
-                left = row["until"] - now if row else 0
-                if not 0 < left <= online.LONGEST:  # more than that was written with a wrong clock
+                if not (left := _left(self.store, service, now)):
                     self._hold(service, now + BUSY)
                     return
-            if left > 2 * PACE * SLOWER.get(service, 1):
+            if left > _short(service):
                 raise _Resting
             self.sleep(left)
 
@@ -204,8 +237,29 @@ class _Asking:
     def works(self, query: str, read: Callable[[list[dict]], object], **given):
         """What ``read`` makes of the works that AniList finds. As a page, because one that is not there is an error."""
         query = f"query({', '.join(f'${k}: {GIVEN[k]}' for k in given)}) {{ Page(perPage: 10) {{ media({query} }} }}"
-        return self.ask(ANILIST, "/", {"query": query, "variables": given}, "application/json",
-                        lambda data: read(json.loads(data)["data"]["Page"]["media"]), post=True)  # fmt: skip
+
+        def media(data):
+            answer = json.loads(data)
+            if answer.get("errors"):
+                raise ValueError
+            return read([one for one in answer["data"]["Page"]["media"] if isinstance(_at(one, "id"), int)])
+
+        return self.ask(ANILIST, "/", {"query": query, "variables": given}, "application/json", media, post=True)
+
+
+def _at(one, *keys):
+    """A part of an answer of AniList, or None. Any part can be missing there, and one work must not hold up others."""
+    for key in keys:
+        one = one.get(key) if isinstance(one, dict) else None
+    return one
+
+
+def _texts(*given) -> list[str]:
+    return [t for t in given if isinstance(t, str) and t]
+
+
+def _list(given) -> list:
+    return given if isinstance(given, list) else []
 
 
 GIVEN = {"title": "String", "mal": "Int", "id": "Int", "page": "Int"}
@@ -235,7 +289,7 @@ def _wikidata(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str
     item = items.pop()
     leads = sorted({row["a"] for row in rows if re.fullmatch(r"\d{1,9}", row.get("a", ""))}, key=int)
     numbers = sorted({row["n"] for row in rows if re.fullmatch(r"\d{1,9}", row.get("n", ""))}, key=int)
-    leads += [AT_ANILIST + number for number in numbers]
+    leads += [AT_ANILIST, *(AT_ANILIST + number for number in numbers)]  # the first says that they were asked for
     rows = asking.query(
         f"SELECT DISTINCT ?l ?a WHERE {{ {{ ?c wdt:P1441 wd:{item} }} UNION {{ wd:{item} wdt:P674 ?c }}"
         " ?c rdfs:label ?l FILTER(lang(?l) IN ('en', 'mul'))"
@@ -292,15 +346,16 @@ def _called(text: str) -> bool:
 
 def _same(works: list[dict], title: str, year: int | None, film: bool) -> list[int]:
     """The works that are this show or film. More than one is no answer."""
-    found = []
+    found: dict[int, list[int]] = {}  # by how many years they are apart
     for one in works:
-        texts = [t for t in (*one["title"].values(), *(one["synonyms"] or ())) if t]
-        there = one["startDate"]["year"]
-        if one["format"] == "MUSIC" or (one["format"] == "MOVIE") != film or _plain(title) not in map(_plain, texts):
+        titles = _texts(*(_at(one, "title", kind) for kind in ("romaji", "english", "native")), *_list(_at(one, "synonyms")))
+        there, form = _at(one, "startDate", "year"), _at(one, "format")
+        if form == "MUSIC" or (form == "MOVIE") != film or not _plain(title) or _plain(title) not in map(_plain, titles):
             continue
-        if year is None or (there is not None and abs(there - year) <= 1):  # some count from the first showing
-            found.append((year is not None and there != year, one["format"] not in ("TV", "MOVIE"), one["id"]))
-    return [number for *how, number in found if how == list(min(found)[:2])]
+        apart = 0 if year is None else abs(there - year) if isinstance(there, int) else 2
+        if apart <= 1:  # some count from the first showing
+            found.setdefault(apart, []).append(one["id"])
+    return found[min(found)] if found else []
 
 
 def _apostrophes(title: str) -> list[str]:
@@ -313,12 +368,16 @@ def _people(works: list[dict]) -> tuple[list[str], list[int], bool] | None:
     """The names of one page, the sequels and prequels, and whether there is another page."""
     if not works:
         return None
-    (one,) = works
-    people = [edge["node"]["name"] for edge in one["characters"]["edges"]]
-    texts = _clean(t for name in people for t in (name["full"], *filter(_called, name["alternative"] or ())) if t)
-    links = [(link["relationType"], link["node"]) for link in one["relations"]["edges"]]
-    links = [n["id"] for how, n in links if how in ("SEQUEL", "PREQUEL") and n["type"] == "ANIME"]
-    return [t for t in texts if _latin(t)], links, bool(one["characters"]["pageInfo"]["hasNextPage"])
+    one, texts = works[0], []
+    for edge in _list(_at(one, "characters", "edges")):
+        name = _at(edge, "node", "name")
+        texts += _texts(_at(name, "full")) + [t for t in _texts(*_list(_at(name, "alternative"))) if _called(t)]
+    links = [
+        _at(link, "node", "id") for link in _list(_at(one, "relations", "edges"))
+        if _at(link, "relationType") in ("SEQUEL", "PREQUEL") and _at(link, "node", "type") == "ANIME"
+    ]  # fmt: skip
+    links = [number for number in links if isinstance(number, int)]
+    return [t for t in _clean(texts) if _latin(t)], links, _at(one, "characters", "pageInfo", "hasNextPage") is True
 
 
 def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
@@ -331,7 +390,7 @@ def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str,
     elif kind == "mal":
         todo = asking.works("idMal: $mal, " + FIND, lambda works: [one["id"] for one in works], mal=value)
     else:
-        todo = [value, *more]
+        todo = [value, *more][:ENTRIES]
     if kind != "anilist" and len(todo) != 1:
         return "two_answers" if todo else "unknown", [], []
     names, asked, there = [], [], False
@@ -360,10 +419,7 @@ def look_up(
         if only is not None and show.id not in only:
             continue
         for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann), (ANILIST, _anilist)):
-            by = (
-                _asks_anilist(store, show) if service == ANILIST
-                else [list(n) for n in show.numbers] if service == WIKIDATA else _entries(store, show.id, ANN)
-            )  # fmt: skip
+            by = _by(store, show, service, permissions, clock())
             if service in out_of_reach or not _due(store, show, service, by, clock()):
                 continue
             try:

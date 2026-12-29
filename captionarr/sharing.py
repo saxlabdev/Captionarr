@@ -68,6 +68,9 @@ class Sharing:
     def __init__(self, access: Access, known: tuple[Share, ...] = KNOWN):
         self.access, self.known = access, known
 
+    def allows(self, share: Share) -> bool:
+        return share in self.known and self.access.permitted(share.id)
+
     def choices(self) -> tuple[Choice, ...]:
         return tuple(Choice(s.id, *astuple(s), self.access.permitted(s.id)) for s in self.known)
 
@@ -81,7 +84,7 @@ class Sharing:
     @contextlib.contextmanager
     def sending(self, share: Share):
         """Around one connection. Without a permission, or if it cannot be recorded, nothing inside is reached."""
-        if share not in self.known or not self.access.permitted(share.id):
+        if not self.allows(share):
             raise Refused("permission")
         with self.access.record.doing("send", about=share.about):
             yield

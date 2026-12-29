@@ -48,7 +48,8 @@ def _wait(headers) -> float:
 
 
 def get(sharing: Sharing, share: Share, path: str, query: dict, accept: str, post: bool = False) -> bytes:
-    """With ``post`` the query is sent as JSON, which some services want. Raises ``Refused`` without a permission, and :class:`Unanswered` for everything that goes wrong."""
+    """With ``post`` the query is sent as JSON, which some services want. Raises ``Refused`` without a permission, and
+    :class:`Unanswered` for everything that goes wrong."""
     url, headers, body = f"{SCHEME}://{share.address}{path}", {"User-Agent": AGENT, "Accept": accept}, None
     if post:
         headers["Content-Type"], body = "application/json", json.dumps(query).encode()
