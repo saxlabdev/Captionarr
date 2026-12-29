@@ -21,7 +21,7 @@ import shutil
 import sys
 from importlib.util import find_spec
 
-from provision_model import MODELS, NEEDED, Refused, recorded
+from provision_model import LETTERS, MODELS, Refused, needed, recorded
 
 PROGRAMS = ("ffmpeg", "ffprobe")
 
@@ -48,7 +48,7 @@ def model(folder: pathlib.Path | None) -> tuple[bool, str]:
         else:
             sizes = dict.fromkeys(MODELS.get(folder.name, {}).get("files", ()))
         total = 0
-        for name in sorted({*NEEDED, *sizes}):
+        for name in sorted({*needed(folder.name), *sizes}):
             one = folder / name
             if not one.is_file():
                 return False, f"the model has no {name}"
@@ -64,6 +64,16 @@ def model(folder: pathlib.Path | None) -> tuple[bool, str]:
         return False, "the model folder cannot be read"
     looked = f"all {len(sizes)} files there" if sizes else "no record, so only three files were looked at"
     return True, f"a model of {total / 2**20:.0f} MiB, {looked}"
+
+
+def letters(folder: pathlib.Path | None) -> tuple[bool, str]:
+    """Whether the model that finds where each word begins stands beside the speech model."""
+    if folder is None:
+        return True, "no words are heard here, so nothing finds where they begin"
+    fine, line = model(folder.absolute().parent / LETTERS)
+    if fine:
+        return True, "the model for the start of each word is there"
+    return False, f"{line}; fetch it with provision_model.py {LETTERS}"
 
 
 def elsewhere(key: str) -> tuple[bool, str]:
@@ -139,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     checks = [
         (not missing, "ffprobe and ffmpeg are on the path" if not missing else "missing: " + ", ".join(missing)),
         elsewhere(os.environ.get("CAPTIONARR_SPEECH_KEY", "")) if remote else model(said.model),
+        letters(None if remote else said.model),
         runtime(said.model is not None and not remote),
         card(said.model is not None and not remote),
         writable(said.state),

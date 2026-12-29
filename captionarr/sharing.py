@@ -51,7 +51,14 @@ ANILIST = Share(  # decision 0018
     " sees your internet address, and that Captionarr is asking.",
 )  # fmt: skip
 
-KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST)
+OPENROUTER = Share(  # decision 0020
+    "OpenRouter", "repair of misheard lines", "openrouter.ai",
+    "All lines that were heard in an episode, the lines of its translation at the same moments, and names of its"
+    " characters. No sound, title or file name. It passes them on to a company that runs the language model, and only to"
+    " those that say they keep nothing for themselves. It costs money, from your own account there.",
+)  # fmt: skip
+
+KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST, OPENROUTER)
 
 
 @dataclass(frozen=True)

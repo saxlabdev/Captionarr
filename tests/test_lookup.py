@@ -688,8 +688,8 @@ class Online(AccessCase):
             with self.assertRaises(online.Unanswered) as caught:
                 self.get()
             self.assertEqual((caught.exception.whole, caught.exception.wait), (whole, wait), status)
-        with mock.patch.object(online, "TIMEOUT", 0.0), self.assertRaises(online.Unanswered) as caught:
-            self.get()
+        with self.assertRaises(online.Unanswered) as caught:
+            online.get(self.sharing, self.share, "/x", {}, "text/plain", timeout=0.0)
         self.assertEqual((caught.exception.whole, caught.exception.wait), (False, online.SOON))
 
     def test_how_long_a_service_wants_to_be_left_alone(self):

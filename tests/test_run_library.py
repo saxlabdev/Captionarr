@@ -7,7 +7,7 @@ import os
 import sqlite3
 from unittest import mock
 
-from captionarr import folders, jobs, library, lookup, online, orders, remote, sharing, store as st
+from captionarr import folders, jobs, library, lookup, online, orders, presence, remote, rewrite, sharing, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -101,6 +101,19 @@ class Running(Case):
         with mock.patch.object(tool, "_closed", lambda folder: folder == str(self.top)):  # it would be made in there
             self.turns(self.start())
         self.assertEqual((self.words, self.out.exists()), (["closed"], False))
+
+    def test_a_repair_that_is_missing_is_said_on_the_dashboard(self):
+        for reason in rewrite.Stopped.WHY:
+            self.assertIn(reason, presence.WORDS)
+            self.words.clear()
+            worker = self.start(writing=mock.Mock(side_effect=rewrite.Stopped(reason)))
+            with self.assertRaises(KeyboardInterrupt):
+                worker.run(mock.Mock(side_effect=KeyboardInterrupt))
+            self.assertEqual(self.words, [reason])
+        self.give("all")
+        self.words.clear()
+        self.turns(self.start(writing=lambda: mock.Mock(decide=mock.Mock(side_effect=rewrite.Stopped("repair_away")))))
+        self.assertEqual((self.words[-1], self.out.exists() and list(self.out.rglob("*.ass"))), ("repair_away", []))
 
     def test_an_episode_that_was_cut_off_goes_on_at_the_next_start(self):
         self.give("sample")

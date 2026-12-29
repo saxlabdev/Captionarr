@@ -1,7 +1,8 @@
 # 0012 · Where glossary spellings may come from, and what may be shipped
 
 Accepted by the owner · 24 December 2026 · Details below the decision are the proposal's reasoning ·
-[Decision 0015](0015-name-lookup.md) adds two sources for the online lookup
+[Decision 0015](0015-name-lookup.md) adds two sources for the online lookup ·
+[Decision 0021](0021-fandom-name-source.md) allows a Fandom wiki for an installation with one user
 
 **Decision.**
 

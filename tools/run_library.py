@@ -33,7 +33,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import folders, jobs, library, lookup, orders, presence, recognition, remote, speech  # noqa: E402
+from captionarr import folders, jobs, library, lookup, orders, presence, recognition, remote, rewrite, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
 from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed, _named  # noqa: E402
@@ -47,7 +47,8 @@ FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
 NO_FOLDER = "Waiting for a library folder. Name one on the page Library, or with read_library.py --only-add"
 WAITS = ((Refused, "not_allowed"), (remote.Away, "service_away"), ((Missing, Changed), "model"))
-HELD = {None: "closed", "permission": "not_allowed", "another_worker": "another_run", "refused": "key", "clock": "clock"}
+HELD = {None: "closed", "permission": "not_allowed", "another_worker": "another_run", "refused": "key", "clock": "clock",
+        **{word: word for word in rewrite.Stopped.WHY}}  # fmt: skip
 BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics card, or one of its libraries is missing
 
 
@@ -55,7 +56,8 @@ class Worker:
     """``ears`` makes a recogniser, with names if it is given some. It is made when the first video needs it."""
 
     def __init__(self, store: Store, state, out: str | None, ears, say, top=False, shows=lambda word: None,
-                 timed=lambda step, seconds: None, offers=()):  # fmt: skip
+                 timed=lambda step, seconds: None, offers=(), writing=lambda: None):  # fmt: skip
+        self.writing = writing
         self.shows, self.timed = shows, timed  # for the web interface, as in captionarr/presence.py
         self.store, self.state, self.out, self.ears, self.say, self.top = store, state, out, ears, say, top
         self.maker = self.order = self.told = None
@@ -217,7 +219,8 @@ class Worker:
             slow(recognizer)
             recognizer.request()  # a model that is not there is said before anything is read
             self.maker = Maker(self.store, recognizer, self.out, self.say, self.top,
-                               hearing=lambda names: self.ears(names=names), worker=WORKER)  # fmt: skip
+                               hearing=lambda names: self.ears(names=names), worker=WORKER,
+                               writer=self.writing())  # fmt: skip
         return self.maker
 
     def _read(self, maker: Maker, one: library.File) -> bool:
@@ -334,7 +337,7 @@ def main(argv=None, wait=time.sleep) -> int:
         with Store(args.state) as store, presence.Presence(args.state) as here:
             jobs.recover(store, gone=WORKER)  # of one that was ended in the middle of an episode
             Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed,
-                   offers).run(wait)  # fmt: skip
+                   offers, lambda: rewrite.chosen(args.state)).run(wait)  # fmt: skip
     except KeyboardInterrupt:
         print("stopped; the next run goes on from here", flush=True)
         return 130

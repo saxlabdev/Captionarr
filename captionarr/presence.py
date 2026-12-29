@@ -31,6 +31,11 @@ WORDS = (
     "key",  # there is no key for the speech service, or it has another one
     "clock",  # the clock here and the one of the speech service differ
     "model",  # there is no model that fits, or it does not run here
+    "repair_key",  # there is no key for the repair of the lines, or it is not valid
+    "repair_off",  # the repair was not allowed
+    "repair_credit",
+    "repair_limit",
+    "repair_away",
     "another_run",  # another program has work that is not finished
     "trouble",  # what the program itself says
 )
