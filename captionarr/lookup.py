@@ -38,7 +38,7 @@ WEEK = 7 * 86400.0
 PACE = 1.1  # seconds between two requests to one service. ANN asks for one
 AT_ANILIST = "anilist:"  # before its numbers, where those of ANN stand alone
 SLOWER = {ANILIST: 2}  # it takes 30 in a minute now
-BUSY = 60.0  # seconds after which a request of a process that ended is no longer waited for
+BUSY = 60.0  # seconds after which a request of a process that ended is no longer waited for, or after a failure
 ENTRIES = 12  # of ANN or AniList for one show
 TRIES = 3  # with an apostrophe put back
 PAGES_OF_ONE = 4  # with 25 characters each, the main ones first
@@ -165,12 +165,26 @@ def _short(service: str) -> float:
     return 2 * PACE * SLOWER.get(service, 1)
 
 
+def _of(service: str, show: int | str) -> str:
+    """Under which name the rest of one show is kept, beside that of the service."""
+    return f"{service} {show}"
+
+
+def failed(store: Store, show: int) -> float:
+    """Until when a show rested after its last failure or refusal, or 0 if there was none."""
+    return store.db.execute("SELECT max(until) FROM service_rest WHERE service LIKE ?", (_of("%", show),)).fetchone()[0] or 0
+
+
 def due(store: Store, permissions: sharing.Sharing, now: float) -> dict[int, float]:
     """The shows that an allowed service still has to be asked for, and in how many seconds the first one can be."""
     out = {}
     for show in _shows(store):
-        waits = [left if (left := _left(store, service, now)) > _short(service) else 0 for service in SHARES if permissions.allows(SHARES[service])
-                 and _due(store, show, service, _by(store, show, service, permissions, now), now)]  # fmt: skip
+        waits = []
+        for service in SHARES:
+            by = _by(store, show, service, permissions, now) if permissions.allows(SHARES[service]) else []
+            if _due(store, show, service, by, now):
+                left, own = _left(store, service, now), _left(store, _of(service, show.id), now)
+                waits.append(max(left if left > _short(service) else 0, own))  # its own rest is not slept through
         if waits:
             out[show.id] = min(waits)
     return out
@@ -218,9 +232,9 @@ class _Asking:
             try:
                 return read(self.get(self.permissions, SHARES[service], path, query, accept, **how))
             except (ValueError, KeyError, TypeError, AttributeError, LookupError, ET.ParseError, RecursionError):
-                raise online.Unanswered("the answer has another form") from None
+                raise online.Unanswered("the answer has another form", whole=False) from None
         except online.Unanswered as no:
-            wait = no.wait
+            wait = no.wait if no.whole else BUSY  # it may be this show alone that fails
             raise
         finally:
             with _writing(self.store.db):
@@ -412,8 +426,9 @@ def look_up(
     """Asks what is due and gives (show, service, answer) after each. It can be left at any time. ``only`` are the shows
     to ask for, and without it all that get a subtitle.
 
-    A service without a permission is not asked. One that refuses or does not answer ("failed") is left alone for as
-    long as it says or an hour, also by the next call, and the names of its last answer stay."""
+    A service without a permission is not asked. One that refuses ("failed") is left alone for as long as it says or an
+    hour, also by the next call. After any other failure this show alone waits, and the service only a minute,
+    because one show may be the reason. The names of the last answer stay."""
     asking, out_of_reach = _Asking(store, permissions, get, clock, sleep), set()
     for show in _shows(store):
         if only is not None and show.id not in only:
@@ -422,13 +437,17 @@ def look_up(
             by = _by(store, show, service, permissions, clock())
             if service in out_of_reach or not _due(store, show, service, by, clock()):
                 continue
+            if _left(store, _of(service, show.id), clock()):
+                continue
             try:
                 answer, leads, names = ask(asking, by)
             except (Refused, _Resting):
                 out_of_reach.add(service)
                 continue
-            except online.Unanswered:
+            except online.Unanswered as no:
                 out_of_reach.add(service)
+                with _writing(store.db):  # after a refusal too, so that others go first when the service is back
+                    asking._hold(_of(service, show.id), clock() + no.wait)
                 yield show.id, service, "failed"
                 continue
             now, last = clock(), _last(store, show.id, service)
@@ -469,3 +488,4 @@ def forget(store: Store, service: str) -> None:
     with _writing(store.db):
         store.db.execute("DELETE FROM show_name WHERE service = ?", (service,))
         store.db.execute("DELETE FROM asked WHERE service = ?", (service,))
+        store.db.execute("DELETE FROM service_rest WHERE service LIKE ?", (_of(service, "%"),))
