@@ -5,8 +5,8 @@ import unittest
 
 from captionarr import render
 from captionarr.recognition import Word
-from captionarr.repair import Answer, Candidate, Line, Question, Unavailable, readings, settle
-from captionarr.second import OTHER, REASON, Names, Translated, doubts
+from captionarr.repair import Answer, Candidate, Line, Question, Reading, Unavailable, readings, settle
+from captionarr.second import OTHER, REASON, Names, Spelled, Translated, doubts, near
 from tests.test_names import said
 from tests.test_recognition import Fresh
 
@@ -178,6 +178,44 @@ class ByTranslation(Fresh):
         self.assertNotIn("Orrin", Translated(SENT).name)
         with self.assertRaises(Unavailable):
             Translated(SENT).choose(Question("", "orange", "", OTHER, (Candidate("apple", "glossary"),), ()))
+
+
+class NearSpellings(Fresh):
+    def read(self, first, *lines, sent=SENT, taken=()):
+        transcript = self.heard(words=said(first))
+        found = near(said(first), sent, taken)
+        self.decisions = settle(self.store, transcript, found, Spelled(), translation=[Line(0, 99, x) for x in lines])
+        got = readings(self.store, transcript, self.decisions)
+        self.results = [self.store._one("SELECT result FROM decision WHERE id = ?", n)["result"] for n in self.decisions]
+        return " ".join(s.text.strip() for s in render.shown(said(first), readings=got))
+
+    def test_a_nearly_right_name_that_the_line_has_is_written_as_sent(self):
+        self.assertEqual(self.read("Go Orin, now", "Orrin, go!"), "Go Orrin, now")
+        self.assertEqual(self.read("It is Orin's ship", "Orrin's ship"), "It is Orrin's ship")
+        self.assertEqual(self.read("Go Sabel now", "Sable, go!"), "Go Sable now")  # a part of a longer name
+        self.assertEqual(self.read("Go Josa now", "Jose, go!"), "Go José now")  # spelled as sent, not as in the line
+
+    def test_without_the_name_in_the_line_it_stays_and_is_no_work_for_a_person(self):
+        for lines in ((), ("Go now!",), ("Orin and Orrin!",)):  # the last one has what was heard too
+            with self.subTest(lines=lines):
+                self.assertEqual(self.read("Go Orin now", *lines), "Go Orin now")
+                self.assertEqual(self.results, ["kept"])
+
+    def test_only_one_word_with_a_capital_that_is_like_one_sent_name(self):
+        line = "Orrin Orlin Bob Sable!"
+        for first, sent in (("go orin now", SENT), ("Go Orrin now", SENT), ("Go Orange now", SENT), ("Go Orin-san now", SENT),
+                            ("Go Orin now", ("Orrin", "Orlin")), ("Go Bab now", ("Bob",)), ("Go Orin now", ())):  # fmt: skip
+            with self.subTest(first, sent=sent):
+                self.assertEqual(self.read(first, line, sent=sent), first)
+                self.assertEqual(self.results, [])
+
+    def test_a_place_that_was_corrected_already_is_left_alone(self):
+        self.assertEqual(self.read("Go Orin now Orin", "Orrin!", taken=[Reading(1, 1, "Vess")]), "Go Orin now Orrin")
+
+    def test_it_never_answers_another_question(self):
+        for options in ((), (Candidate("Orrin", "hearing"),), (Candidate("Orrin", "glossary"),) * 2):
+            with self.subTest(options=len(options)), self.assertRaises(Unavailable):
+                Spelled().choose(Question("", "Orin", "", "", options, ("Orrin!",)))
 
 
 if __name__ == "__main__":

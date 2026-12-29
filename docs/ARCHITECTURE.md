@@ -318,6 +318,10 @@ Where the names came from a translation inside the video, `second.Translated` ta
 
 The translation still gives no words. It only chooses between two hearings of this dub.
 
+#### A name that both hearings nearly have
+
+Where both hearings have the same wrong spelling, they do not differ and there is no doubt between them. `second.near` finds such words after the corrections above: one word with a capital that is at least 0.70 alike to exactly one part of the sent names. `second.Spelled` takes the name if a translated line of the moment has it and does not have the heard word. The spelling is the sent one. Everything else stays as heard and is not listed for review. It passed [a test on eleven used shows](benchmarks/2026-12-29-near-names.md).
+
 ### Which spelling of a name holds
 
 [`captionarr/glossary.py`](../captionarr/glossary.py) answers this for one episode, from spellings and personal choices that are given to it. It keeps the personal choices and changes no dialogue. The rules are those of the [product](../PRODUCT.md#glossary-behavior) and of decisions [0011](decisions/0011-community-glossary-files.md) and [0012](decisions/0012-glossary-data-sources.md).
