@@ -22,7 +22,7 @@ Read on 29 December 2026: [terms of use](https://docs.anilist.co/guide/terms-of-
 
 ## What counts as the same show
 
-A title has to be equal to one of the titles that AniList has, apart from signs, spaces, capitals and a year at the end. A film has to be a film. If the library has a year, the work has to be of that year, or else of the one before or after. If nothing is found, a title such as "Orrins Lamps" is asked for again with its apostrophe, at most three times. A work of that very year goes before one of a year beside it. More than one match after that is no answer, also if one is a series and one an OVA, and the show gets no names from there. While an allowed Wikidata still has to be asked for a number, no title is sent. A number that is found later replaces what the title found. Sequels and prequels are followed by AniList's own links, up to 12 entries.
+A title has to be equal to one of the titles that AniList has, apart from signs, spaces, capitals and a year at the end. A film has to be a film. If the library has a year, the work has to be of that year, or else of the one before or after. If nothing is found, a title such as "Orrins Lamps" is asked for again with its apostrophe, at most three times. A work of that very year goes before one of a year beside it. More than one match after that is no answer, also if one is a series and one an OVA, and the show gets no names from there. While an allowed Wikidata still has to be asked for a number, no title is sent. A number that is found later replaces what the title found, unless AniList does not know that number. Sequels and prequels are followed by AniList's own links, up to 12 entries.
 
 ## Risks and limits
 

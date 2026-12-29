@@ -403,6 +403,25 @@ class AniList(Case):
         self.assertEqual((self.run_it(), self.texts()[0]), ([(ANILIST, "found")], "Right"))
         self.assertEqual(self.run_it(), [])
 
+    def test_a_number_that_anilist_lacks_deletes_no_names(self):
+        self.video()
+        self.allowed = {sharing.ANILIST}
+        self.works = {5: entry(5, names=("Orrin",), year=1999)}
+        self.run_it()
+        before = self.texts()
+        self.store.db.execute("INSERT INTO show_id VALUES ('mal', '77', 1)")
+        self.assertEqual(self.run_it(), [(ANILIST, "unknown")])
+        self.assertEqual((self.texts(), [s.answer for s in lookup.states(self.store)]), (before, ["found"]))
+        self.assertEqual(self.run_it(), [])
+
+    def test_a_show_waits_only_as_long_as_the_first_service(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
+        self.store.db.execute("INSERT INTO show_id VALUES ('mal', '77', 1)")
+        for service, wait in ((WIKIDATA, 900), (ANILIST, 300)):
+            self.store.db.execute("INSERT INTO service_rest VALUES (?, ?)", (service, self.now + wait))
+        self.assertEqual(lookup.due(self.store, self, self.now), {1: 300})
+
     def test_the_title_waits_for_a_number_that_wikidata_may_have(self):
         self.video()
         self.allowed = {sharing.WIKIDATA, sharing.ANILIST}

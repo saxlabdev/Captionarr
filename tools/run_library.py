@@ -64,7 +64,9 @@ class Worker:
         self.tries = {}  # how often the model broke down at a video
         self.naming = False  # whether names are being looked up, and that was said
         self.unnamed: dict[int, float] = {}  # since when the names of a show wait for a service
-        self.passed: set[int] = set()  # shows that nothing could be asked for, although it should have been possible
+        self.passed: dict[int, int] = {}  # how often nothing was asked for a show, although it should have been possible
+        self.announced: set[int] = set()  # the shows whose lookup was said
+        self.last: set[int] = set()  # the shows whose lookup failed. They come after the others
 
     def tell(self, text: str, word: str) -> None:
         """Says what it waits for, but not again every minute."""
@@ -121,7 +123,7 @@ class Worker:
             return False
         if self.order is None or self.order.id != order.id:
             self.left, self.failed, self.tries, self.count = set(), 0, {}, 0
-            self.naming, self.passed = False, set()
+            self.naming, self.passed, self.announced, self.last = False, {}, set(), set()
             self.say("Making one sample" if order.answer == "sample" else "Going on with all")
         self.order = order
         if self.out is not None:
@@ -137,7 +139,7 @@ class Worker:
         todo += [("read", f) for reason in UNREAD for f in noted if f.reason == reason]
         held = set()
         if order.answer == "all" and maker.allowed:
-            if (held := self._names(maker, noted, [f.show for step, f in todo if step == "make"])) is None:
+            if (held := self._names(maker, noted, [f.show for step, f in todo if step == "make" and self._key(step, f) not in self.left])) is None:
                 return True
         closed = away = nameless = 0
         for step, one in todo:
@@ -174,23 +176,27 @@ class Worker:
         ``first`` are the shows with videos to make."""
         shows = {f.show for f in noted if f.show is not None}
         due = {show: wait for show, wait in lookup.due(self.store, maker.allowed, time.time()).items()
-               if show in shows and show not in self.passed}  # fmt: skip
+               if show in shows and self.passed.get(show, 0) < FAILURES}  # fmt: skip
         self.unnamed = {show: since for show, since in self.unnamed.items() if show in due}
         if ready := [show for show, wait in due.items() if not wait]:
             self.shows("working")
-            if not self.naming:
+            if not self.announced.issuperset(ready):  # and not after each rest of a service
                 self.naming, self.told = True, None
                 self.say(f"Looking up the names of {len(ready)} shows first")
-            show = next((s for s in first if s in ready), ready[0])
-            list(lookup.look_up(self.store, maker.allowed, only={show}))
-            if lookup.due(self.store, maker.allowed, time.time()).get(show) == 0:
-                self.passed.add(show)  # it would be asked for again and again
+                self.announced.update(ready)
+            show = min([*(s for s in first if s in ready), *ready], key=lambda s: s in self.last)
+            answers = [answer for *_, answer in lookup.look_up(self.store, maker.allowed, only={show})]
+            if "failed" in answers:
+                self.last.add(show)
+            # Once can be a rest that ended meanwhile, but more often it would be asked for again and again.
+            self.passed[show] = 0 if answers else self.passed.get(show, 0) + 1
             return None
-        if self.naming:
+        now = time.monotonic()
+        held = {show for show in due if now - self.unnamed.setdefault(show, now) < PATIENCE}
+        if self.naming and not held:
             self.naming = False
             _named(self.store, maker.allowed, shows, self.say)
-        now = time.monotonic()
-        return {show for show in due if now - self.unnamed.setdefault(show, now) < PATIENCE}
+        return held
 
     def _fail(self, key: tuple) -> None:
         self.left.add(key)

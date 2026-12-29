@@ -140,7 +140,7 @@ class Running(Case):
     def names(self, *refusals):
         """Lets the worker ask a made-up AniList, which first gives these refusals. Notes which titles were asked for,
         and how many videos were heard before."""
-        self.now, self.titles, self.refusals = 1e9, [], list(refusals)
+        self.now, self.titles, self.refusals, self.broken = 1e9, [], list(refusals), None
         self.allowed = mock.MagicMock(allows=lambda share: share == sharing.ANILIST)
 
         def get(permissions, share, path, query, accept, post=False):
@@ -149,6 +149,8 @@ class Running(Case):
             if "'" in query["variables"]["title"]:  # the same show once more, with an apostrophe
                 return b'{"data": {"Page": {"media": []}}}'
             self.titles.append((query["variables"]["title"], self.listener.heard))
+            if query["variables"]["title"] == self.broken:
+                raise online.Unanswered("made up", 3600)
             if self.refusals and (no := self.refusals.pop(0)):
                 raise online.Unanswered("made up", no)
             return b'{"data": {"Page": {"media": []}}}'
@@ -218,6 +220,81 @@ class Running(Case):
         self.now += 400
         self.turns()
         self.assertEqual((len(self.titles), self.subtitles()), (2, self.videos[:3]))
+
+    def test_a_show_that_always_fails_takes_no_names_from_others(self):
+        for broken in ("The Lanterns of Sable Harbor", "Vacant Meridian"):
+            with self.subTest(broken):
+                self.setUp()
+                self.names()
+                self.broken = broken
+                self.give("all")
+                for _ in range(2):
+                    self.turns()
+                    self.now += 3601
+                self.turns()
+                self.assertEqual(len({title for title, _ in self.titles}), 2)
+                self.assertEqual(self.titles[-1][0], broken)
+
+    def test_the_show_of_the_next_video_comes_first(self):
+        self.names()
+        order = []
+        real = lookup.look_up
+        self.enterContext(mock.patch.object(lookup, "look_up", lambda *a, **k: order.extend(k["only"]) or real(*a, **k)))
+        self.give("all")
+        shows = sorted(self.known())
+        maker = self.worker._maker()
+        maker.allowed = self.allowed
+        noted = library.files(self.store)
+        self.assertIsNone(self.worker._names(maker, noted, [shows[1], shows[0]]))
+        self.assertEqual(order, [shows[1]])
+
+    def test_a_rest_that_ends_meanwhile_gives_no_show_up(self):
+        self.names()
+        show = min(self.known())
+        turns = iter([{show: 0}] * 2 + [{show: 60}] * 9)
+        self.enterContext(mock.patch.object(lookup, "due", lambda *_: next(turns)))
+        self.enterContext(mock.patch.object(lookup, "look_up", lambda *_, **__: iter(())))
+        maker, noted = self.worker._maker(), library.files(self.store)
+        maker.allowed = self.allowed
+        self.assertIsNone(self.worker._names(maker, noted, []))
+        self.assertIsNone(self.worker._names(maker, noted, []))
+        self.assertEqual(self.worker._names(maker, noted, []), {show})  # it waits, and is not passed over
+
+    def test_the_wait_of_a_show_starts_again_when_it_was_answered(self):
+        self.names()
+        show = min(self.known())
+        answers = [{show: 60}, {}, {show: 60}]
+        self.enterContext(mock.patch.object(lookup, "due", lambda *_: answers.pop(0)))
+        maker, noted = self.worker._maker(), library.files(self.store)
+        maker.allowed = self.allowed
+        self.assertEqual(self.worker._names(maker, noted, []), {show})
+        self.now += 9000
+        self.assertEqual(self.worker._names(maker, noted, []), set())
+        self.assertEqual(self.worker._names(maker, noted, []), {show})
+
+    def test_a_new_order_gives_a_show_that_was_passed_over_another_chance(self):
+        self.names()
+        with mock.patch.object(lookup, "look_up", lambda *_, **__: iter(())):
+            self.give("all")
+            self.turns()
+            self.assertTrue(self.worker.passed)
+        self.give("stop")
+        self.turns()
+        self.titles.clear()
+        self.give("all")
+        self.turns()
+        self.assertEqual(len(self.titles), len(self.known()))
+
+    def test_a_rest_is_no_reason_to_say_everything_again(self):
+        self.names(None, 60)
+        self.give("all")
+        whole = f"of {len(self.known())} shows have names"
+        said = [*self.turns()]
+        self.assertNotIn(whole, "".join(said))  # not before all are answered
+        self.now += 61
+        said += self.turns()
+        self.assertEqual(sum("Looking up" in line for line in said), 1)
+        self.assertEqual(sum(whole in line for line in said), 1)
 
     def test_a_stop_is_obeyed_between_two_shows(self):
         self.names()

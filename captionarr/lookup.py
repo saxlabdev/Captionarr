@@ -20,7 +20,7 @@ import re
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 
 from . import glossary, library, online, sharing
@@ -431,14 +431,18 @@ def look_up(
                 out_of_reach.add(service)
                 yield show.id, service, "failed"
                 continue
-            now = clock()
+            now, last = clock(), _last(store, show.id, service)
+            # A number that AniList lacks does not make names wrong that it gave for another number or the title.
+            kept = service == ANILIST and answer == "unknown" and last is not None and last["answer"] == "found"
             with _writing(store.db):
                 store.db.execute(
                     "INSERT OR REPLACE INTO asked (show, service, by, episodes, answer, leads, created)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (show.id, service, json.dumps(by), json.dumps(sorted(show.episodes)), answer, json.dumps(leads), now),
+                    (show.id, service, json.dumps(by), json.dumps(sorted(show.episodes)),
+                     "found" if kept else answer, json.dumps(leads), now),
                 )
-                store.db.execute("DELETE FROM show_name WHERE show = ? AND service = ?", (show.id, service))
+                if not kept:
+                    store.db.execute("DELETE FROM show_name WHERE show = ? AND service = ?", (show.id, service))
                 store.db.executemany(
                     "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, ?, ?, ?, ?)",
                     [(show.id, service, entry, text, now) for entry, text in names],
