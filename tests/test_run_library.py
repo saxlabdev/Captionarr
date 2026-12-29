@@ -150,7 +150,7 @@ class Running(Case):
                 return b'{"data": {"Page": {"media": []}}}'
             self.titles.append((query["variables"]["title"], self.listener.heard))
             if query["variables"]["title"] == self.broken:
-                raise online.Unanswered("made up", 3600)
+                raise online.Unanswered("made up", whole=False)
             if self.refusals and (no := self.refusals.pop(0)):
                 raise online.Unanswered("made up", no)
             return b'{"data": {"Page": {"media": []}}}'
@@ -223,45 +223,42 @@ class Running(Case):
         self.assertEqual((len(self.titles), self.subtitles()), (2, self.videos[:3]))
 
     def test_a_show_that_always_fails_takes_no_names_from_others(self):
-        for broken in ("The Lanterns of Sable Harbor", "Vacant Meridian"):
-            with self.subTest(broken):
+        one, two = "The Lanterns of Sable Harbor", "Vacant Meridian"
+        for broken, healthy, refusals in ((one, two, ()), (two, one, ()), (one, two, (60,)), (two, one, (60,)),
+                                          (one, two, (60, 60)), (two, one, (60, 60)), (two, one, (3600,))):  # fmt: skip
+            with self.subTest(broken=broken, refusals=refusals):
                 self.setUp()
-                self.names()
+                self.names(*refusals)
                 self.broken = broken
                 self.give("all")
-                for _ in range(2):
+                began = self.now
+                while self.now < began + 9000 and len(self.subtitles()) < 3:
                     self.turns()
-                    self.now += 3601
-                self.turns()
-                self.assertEqual(len({title for title, _ in self.titles}), 2)
-                self.assertEqual(self.titles[-1][0], broken)
+                    if [t for t, _ in self.titles].count(healthy) <= len(refusals):  # not answered yet
+                        self.assertEqual(self.subtitles(), [])
+                    self.now += 60
+                self.assertEqual(self.subtitles(), self.videos[:3])
+                self.assertEqual([t for t, _ in self.titles].count(healthy), len(refusals) + 1)
+                self.assertLessEqual([t for t, _ in self.titles].count(broken), 2)  # once an hour
 
-    def test_a_show_that_was_refused_once_comes_before_one_that_always_fails(self):
-        self.names()
+    def test_after_a_network_that_was_gone_for_a_while_every_show_gets_its_names(self):
+        self.names(1200)  # so a show fails late in the time that its videos wait
         self.give("all")
-        self.broken = "The Lanterns of Sable Harbor"
-        self.refusals = [60]  # and the healthy one is refused for a minute
-        self.turns()
-        for wait in (3601, 61):
-            self.now += wait
-            self.turns()
-        self.assertEqual([t for t, _ in self.titles], [self.broken, "Vacant Meridian", "Vacant Meridian", self.broken])
+        began, real = self.now, lookup.look_up
 
-    def test_shows_that_failed_are_asked_in_turn(self):
-        self.names()
-        maker, noted = self.worker._maker(), library.files(self.store)
-        maker.allowed, shows, asked = self.allowed, sorted(self.known()), []
+        def look_up(store, permissions, **how):
+            def gone(*_, **__):
+                raise online.Unanswered("no answer: made up", online.SOON, whole=False)
 
-        def look_up(store, _, only):
-            asked.extend(only)
-            self.now += 3600
-            return iter([(*only, "anilist", "failed")])
+            return real(store, permissions, **how, **({"get": gone} if began < self.now < began + 3000 else {}))
 
-        self.enterContext(mock.patch.object(lookup, "due", lambda *_: dict.fromkeys(shows, 0)))
         self.enterContext(mock.patch.object(lookup, "look_up", look_up))
-        for _ in range(8):
-            self.assertIsNone(self.worker._names(maker, noted, []))
-        self.assertEqual([asked.count(show) for show in shows], [4, 4])
+        while len(self.subtitles()) < 3 and self.now < began + 9000:
+            self.turns()
+            self.now += 60
+        self.assertEqual(self.subtitles(), self.videos[:3])
+        self.assertLess(self.now, began + tool.PATIENCE)  # none was made because its time was over
+        self.assertEqual({title for title, _ in self.titles[1:]}, {"The Lanterns of Sable Harbor", "Vacant Meridian"})
 
     def test_a_new_order_waits_for_names_again(self):
         self.names(3600)
@@ -270,11 +267,10 @@ class Running(Case):
         self.give("stop")
         self.turns()
         self.now += 86400
-        self.refusals, self.worker.last[999] = [3600], (1, 0)
+        self.refusals = [3600]
         self.give("all")
         self.turns()
         self.assertEqual((self.subtitles(), self.words[-1]), ([], "names_away"))
-        self.assertNotIn(999, self.worker.last)  # nor is a failure of then held against a show
 
     def test_an_answer_clears_what_was_counted_against_a_show(self):
         self.names()

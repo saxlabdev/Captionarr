@@ -66,7 +66,6 @@ class Worker:
         self.unnamed: dict[int, float] = {}  # since when the names of a show wait for a service
         self.passed: dict[int, int] = {}  # how often nothing was asked for a show, although it should have been possible
         self.announced: set[int] = set()  # the shows whose lookup was said
-        self.last: dict[int, tuple] = {}  # how often the lookup of a show failed, and when, as the order to ask in
 
     def tell(self, text: str, word: str) -> None:
         """Says what it waits for, but not again every minute."""
@@ -123,7 +122,7 @@ class Worker:
             return False
         if self.order is None or self.order.id != order.id:
             self.left, self.failed, self.tries, self.count = set(), 0, {}, 0
-            self.naming, self.passed, self.announced, self.last, self.unnamed = False, {}, set(), {}, {}
+            self.naming, self.passed, self.announced, self.unnamed = False, {}, set(), {}
             self.say("Making one sample" if order.answer == "sample" else "Going on with all")
         self.order = order
         if self.out is not None:
@@ -184,12 +183,8 @@ class Worker:
                 self.naming, self.told = True, None
                 self.say(f"Looking up the names of {len(ready)} shows first")
                 self.announced.update(ready)
-            # One that always fails has the most failures soon. Of two with as many, the first may have been the reason
-            # for the rest, and the last one was perhaps only refused.
-            show = min([*(s for s in first if s in ready), *ready], key=lambda s: self.last.get(s, (0, 0)))
+            show = next((s for s in first if s in ready), ready[0])  # one that failed is not ready for a while
             answers = [answer for *_, answer in lookup.look_up(self.store, maker.allowed, only={show})]
-            if "failed" in answers:
-                self.last[show] = self.last.get(show, (0, 0))[0] + 1, -time.monotonic()
             # Once can be a rest that ended meanwhile, but more often it would be asked for again and again.
             self.passed[show] = 0 if answers else self.passed.get(show, 0) + 1
             return None

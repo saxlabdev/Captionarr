@@ -414,6 +414,31 @@ class AniList(Case):
         self.assertEqual((self.texts(), [s.answer for s in lookup.states(self.store)]), (before, ["found"]))
         self.assertEqual(self.run_it(), [])
 
+    def test_a_failure_of_one_show_rests_that_show_and_not_the_service(self):
+        self.video(self.PLAIN)
+        self.video("Tin Comet/Season 01/Tin Comet - S01E01.mkv")
+        self.works[9] = entry(9, "Tin Comet")
+        self.broken = {sharing.ANILIST: online.Unanswered("the service answered 500", whole=False)}
+        self.assertEqual(self.run_it(), [(ANILIST, "failed")])
+        self.assertEqual(lookup.due(self.store, self, self.now), {1: online.LATER, 2: lookup.BUSY})
+        self.broken = {}
+        self.now += lookup.BUSY + 1
+        self.assertEqual(lookup.due(self.store, self, self.now)[2], 0)
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])  # the other one alone
+        self.assertEqual(list(lookup.due(self.store, self, self.now)), [1])
+        self.now += online.LATER
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        self.assertEqual(lookup.due(self.store, self, self.now), {})
+
+    def test_names_that_are_deleted_can_be_asked_for_at_once(self):
+        self.video(self.PLAIN)
+        self.broken = {sharing.ANILIST: online.Unanswered("the service answered 500", whole=False)}
+        self.run_it()
+        self.broken = {}
+        lookup.forget(self.store, ANILIST)
+        self.now += lookup.BUSY + 1
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+
     def test_only_a_number_that_anilist_lacks_keeps_names(self):
         self.video(self.PLAIN)
         self.assertEqual(self.run_it(), [(ANILIST, "found")])
@@ -653,6 +678,19 @@ class Online(AccessCase):
         self.answer = (302, {"Location": f"http://{self.share.address}/other"}, b"")
         self.assertEqual(self.failed(), online.LATER)
         self.assertEqual(len(self.seen), 1)
+
+    def test_a_refusal_is_for_everything_and_other_failures_are_not(self):
+        self.sharing.choose(self.token, self.share.id, True)
+        for status, headers, whole, wait in ((429, {}, True, online.LATER), (503, {}, True, online.LATER),
+                                             (500, {"Retry-After": "90"}, True, 90), (500, {}, False, online.SOON),
+                                             (404, {}, False, online.LATER)):  # fmt: skip
+            self.answer = (status, headers, b"")
+            with self.assertRaises(online.Unanswered) as caught:
+                self.get()
+            self.assertEqual((caught.exception.whole, caught.exception.wait), (whole, wait), status)
+        with mock.patch.object(online, "TIMEOUT", 0.0), self.assertRaises(online.Unanswered) as caught:
+            self.get()
+        self.assertEqual((caught.exception.whole, caught.exception.wait), (False, online.SOON))
 
     def test_how_long_a_service_wants_to_be_left_alone(self):
         self.sharing.choose(self.token, self.share.id, True)
