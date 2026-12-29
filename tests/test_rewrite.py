@@ -100,6 +100,9 @@ class Asking(Case):
                     with self.assertRaises(Stopped) as no:
                         self.decide()
                     self.assertEqual(no.exception.reason, "repair_away")
+                    with self.assertRaises(Stopped):  # it may still be answered, so nobody asks yet
+                        self.decide()
+                    self.store.db.execute("UPDATE paid_request SET created = created - ?", (rewrite.TIMEOUT,))
                 self.assertEqual((self.decide(), len(self.sent)), ([], rewrite.LOST))
                 asked = self.sent[0]["messages"][0]["content"]
                 self.assertAlmostEqual(rewrite.spent(self.store, transcript=self.transcript), rewrite.LOST * rewrite.most(asked))

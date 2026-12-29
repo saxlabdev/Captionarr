@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 3  # raise it when the same words and layout give another file
+VERSION = 4  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -78,7 +78,6 @@ class Layout:
     width: int = 42
     single: int = 32  # up to this many characters stay on one line
     fps: float = 24000 / 1001
-    skip_silence: bool = True  # a word starts where it is heard, as ``voiced`` says
     opening: float = 2.0  # seconds. ``invented`` leaves stock phrases out by it, and 0 leaves none out
 
     def frames(self, count: int) -> int:
@@ -107,22 +106,6 @@ def revision(layout: Layout = Layout(), *, duration: float | None = None) -> str
         values["picture_end"] = limit
     text = json.dumps({"version": VERSION, "weights": breaks.WEIGHTS, **values}, sort_keys=True)
     return f"ass-{VERSION}-" + hashlib.sha256(text.encode()).hexdigest()[:16]
-
-
-def voiced(words: Sequence[Word], silence: Sequence[float | None]) -> list[Word]:
-    """The words without the quiet beginning of each, for ``Layout.skip_silence``. The heard times stay in the store.
-
-    A start only ever moves later, never past the next heard start, and the end stays. Words without a time in between
-    do not lift that bound. Unknown silence moves nothing."""
-    out = []
-    following = math.inf
-    for word, quiet in reversed(list(zip(words, silence, strict=True))):
-        heard = word.start
-        if heard is not None and quiet:
-            word = replace(word, start=max(heard, min(heard + quiet, word.end - LEFT, following)))
-        out.append(word)
-        following = following if heard is None else heard
-    return out[::-1]
 
 
 def phrases(words: Sequence[Word]) -> list[range]:
@@ -348,15 +331,14 @@ def cues(text: Sequence[Shown], layout: Layout = Layout(), duration: float | Non
 
 
 def finished(
-    words: Sequence[Word], silence: Sequence[float | None], readings: Iterable[Reading] = (),
+    words: Sequence[Word], readings: Iterable[Reading] = (),
     layout: Layout = Layout(), duration: float | None = None, voices: Mapping[int, object] | None = None,
 ) -> tuple[list[Cue], frozenset[int]]:  # fmt: skip
     """The subtitles of a transcript without what nobody said, as far as this can tell, and the numbers of the words that
     were left out for it. They stay in the store."""
     if not words:
         return [], frozenset()
-    placed = voiced(words, silence) if layout.skip_silence else words
-    text = shown(placed, voices, readings)
+    text = shown(words, voices, readings)
     said = _stuck(without(text, invented(words, layout.opening)))
     gone = {n for one in text for n in one.words} - {n for one in said for n in one.words}
     made = cues(said, layout, duration)

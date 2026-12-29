@@ -59,6 +59,12 @@ python3 -B tools/provision_model.py large-v3-turbo --into models
 | `small` | 464 MiB | 4 | `Systran/faster-whisper-small` | MIT, as Whisper is | **yes, and heard — offered as a choice** |
 | `large-v3` | 2.9 GiB | 5 | `Systran/faster-whisper-large-v3` | MIT, as Whisper is | fetched and verified, not loaded here — offered as a choice |
 
+**A second, small model always comes along:** `wav2vec2-base-960h`, 360 MiB, finds where each word begins. It is fetched
+with the first speech model and stands beside it. If you had a speech model before, fetch it by its name:
+`python3 -B tools/provision_model.py wav2vec2-base-960h --into models`. The file is from `Xenova/wav2vec2-base-960h`,
+which names no licence itself. The model that it was made from, `facebook/wav2vec2-base-960h`, is under Apache 2.0. It
+needs up to 2.6 GB of memory while it works, and on one computer about 40 seconds for an episode of 25 minutes.
+
 Two notes on that table, both from mistakes worth keeping:
 
 - **`large-v3` needs five files, not three.** It serves `vocabulary.json` and `preprocessor_config.json` and has
@@ -98,6 +104,7 @@ the old model and its record stay until the new ones are in place, and come back
 $ python3 -B tools/check_install.py --model models/large-v3-turbo --state state
 ok  ffprobe and ffmpeg are on the path
 ok  a model of 1547 MiB, all 5 files there
+ok  the model for the start of each word is there
 ok  faster-whisper, ctranslate2, tokenizers and onnxruntime are installed
 ok  the state folder can be written
 ```
@@ -115,6 +122,7 @@ if the folder has a name from there. For any other folder the line says that onl
 | `the model's model.bin has … bytes where its record says …` | the file was changed or cut short | provision it again with `--force` |
 | `the record of … cannot be read` | the file `<name>.json` beside the folder is damaged | provision it again with `--force` |
 | `the model's model.bin is empty` | a download that did not finish | provision it again with the same name |
+| `there is no model folder at wav2vec2-base-960h; …` | the small model is not beside the speech model | fetch it as the line says |
 | `faster_whisper is not installed` | a model was asked for, so speech is expected | `python3 -m pip install -r requirements-speech.txt` |
 | `a file cannot be used: record.db: …` | the record or the login is damaged, and nothing sensitive is done without them | move the named file away; without `access.db` the login has to be set up again |
 | `the state folder cannot be written` | a run could not keep anything | give the folder to the user that runs Captionarr |
