@@ -264,7 +264,7 @@ class Adapter(unittest.TestCase):
     def test_a_lost_place_is_heard_without_the_names(self):
         words, _ = self.lose((" lost", 3.0, 3.4), names=["Kessa"])
         self.assertEqual((len(self.asked), len(words)), (2, 3))
-        self.assertEqual([how["initial_prompt"] for _, how in self.asked], ["Kessa", None])
+        self.assertEqual([how["initial_prompt"] for _, how in self.asked], ["Kessa.", None])
         self.assertIn("lost", Whisper(self.folder, names=["Kessa"]).request().settings)
 
     def test_what_is_found_there_counts_only_if_it_is_sure(self):
@@ -310,7 +310,7 @@ class Adapter(unittest.TestCase):
         ears = Whisper(self.folder, names=["Orrin  Vale", "", "Kessa", "Orrin Vale"])
         list(ears.hear(SAMPLES))
         how, asked = self.calls[-1][2], ears.request()
-        self.assertEqual((how["initial_prompt"], asked.prompt), ("Orrin Vale, Kessa",) * 2)
+        self.assertEqual((how["initial_prompt"], asked.prompt), ("Orrin Vale, Kessa.",) * 2)  # the full stop keeps those of the sentences
         self.assertEqual(asked.settings["prompt_as"], "names")
         self.assertNotIn("Kessa", repr(asked))
         self.assertNotEqual(asked, Whisper(self.folder, prompt=asked.prompt).request())  # another way, another run
@@ -325,10 +325,10 @@ class Adapter(unittest.TestCase):
 
     def test_names_without_room_are_left_out_whole(self):
         first = "a" * 100
-        for size, sent in ((97, 2), (98, 1)):  # with the space and the comma, 200 and 201
+        for size, sent in ((96, 2), (97, 1)):  # with the space, the comma and the full stop, 200 and 201
             names = (first, "b" * size, "c")
             ears = Whisper(self.folder, names=names)
-            self.assertEqual(ears.request().prompt, ", ".join(names[:sent]))  # nor one after it that is shorter
+            self.assertEqual(ears.request().prompt, ", ".join(names[:sent]) + ".")  # nor one after it that is shorter
             self.assertEqual(ears.left_out, names[sent:])
         none = Whisper(self.folder, names=["d" * 200])
         self.assertEqual((none.request(), none.left_out), (Whisper(self.folder).request(), ("d" * 200,)))

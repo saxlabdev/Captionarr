@@ -146,7 +146,7 @@ class Whisper:
         prompt = self.prompt
         self._sent = self._fitting()  # after the digest, so that a tokenizer replaced since then is noticed
         if self._sent:
-            prompt = ", ".join(self.names[: self._sent])
+            prompt = _list(self.names[: self._sent])
             how["prompt_as"] = "names"
         how["lost"] = {"seconds": LOST, "probability": SURE, "edge": EDGE}
         letters, self._letters = _digest(self.folder.absolute().parent / LETTERS, LETTERS_NEEDED)
@@ -159,7 +159,7 @@ class Whisper:
             return 0
         count = _library("tokenizers").Tokenizer.from_file(str(self.folder / "tokenizer.json"))
         for many in range(1, len(self.names) + 1):
-            if len(count.encode(f" {', '.join(self.names[:many])}", add_special_tokens=False).ids) > ROOM:
+            if len(count.encode(f" {_list(self.names[:many])}", add_special_tokens=False).ids) > ROOM:
                 return many - 1
         return len(self.names)
 
@@ -241,6 +241,12 @@ class Whisper:
                 at = begin
             out += [_said(segment, at, begin, end) for segment in own]
         return out
+
+
+def _list(names: Iterable[str]) -> str:
+    """The model goes on in the style of what it is given. After a list that ends without a full stop, it leaves many
+    out."""
+    return f"{', '.join(names)}."
 
 
 def _voices(sound) -> list[tuple[float, float]]:
