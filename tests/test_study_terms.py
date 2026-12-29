@@ -57,6 +57,10 @@ class Said(unittest.TestCase):
     def test_the_start_of_a_sentence_and_i_are_no_terms(self):
         self.assertEqual(said(["Tomorrow I'm going. Then I rest."]).places, [])
 
+    def test_the_first_word_after_a_dash_is_no_term(self):
+        words = words_of(["- We go,\\N- Tomorrow with Quillon"])
+        self.assertEqual([t for _, t in tool.said(words, {}).places], ["Quillon"])
+
 
 class Sent(unittest.TestCase):
     def count(self, **arms):
@@ -125,6 +129,9 @@ class Command(unittest.TestCase):
             done = subprocess.run([sys.executable, "-B", str(TOOL), str(folder / "plan.json")], capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertGreater(json.loads(done.stdout)["all"]["kinds"]["character"]["places"], 0)
+            with mock.patch.object(tool.scorer, "read_cards", return_value=([], {})) as read:
+                tool.study([{**plan[0], "episodes": [{**plan[0]["episodes"][0], "styles": ["Own"]}]}], folder, ["All"])
+            self.assertEqual(read.call_args.args[1], ["Own"])
             (folder / "titles.json").write_text("{")
             done = subprocess.run([sys.executable, "-B", str(TOOL), str(folder / "plan.json")], capture_output=True, text=True)
             self.assertEqual((done.returncode, json.loads(done.stderr)), (2, {"error": "invalid_json"}))

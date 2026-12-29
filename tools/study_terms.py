@@ -8,7 +8,7 @@ one that the others are compared with:
     [{"titles": "titles.json",
       "episodes": [{"input": DIR, "withheld": DIR, "sent": {"now": "a.json", "with-anilist": "b.json"}}]}]
 
-``titles.json`` has the titles of pages by kind: ``{"character": [...], "place": [...], "group": [...], "title": [...],
+An episode can name the styles of its captions: ``"styles": [NAME]``. ``titles.json`` has the titles of pages by kind: ``{"character": [...], "place": [...], "group": [...], "title": [...],
 "phrase": [...]}``. A file under ``sent`` is the list of names that one episode was given, cut to the room it has.
 
 It reads the hidden captions, so its answers may judge a list and never make one. Only counts are printed. The file of
@@ -61,7 +61,9 @@ def said(words, spellings):
     listed = {i + k for i, size, _ in found for k in range(size)}
     places, last = [(i, spellings[term], term) for i, _, term in found], None
     for i, word in enumerate(words):
-        if i in listed or word.opens or not word.raw[0].isupper() or word.text.split("'")[0] == "i":
+        # A dash begins what another person says, also where the line before has no full stop.
+        opens = word.opens or (i > 0 and words[i - 1].card == word.card and words[i - 1].turn != word.turn)
+        if i in listed or opens or not word.raw[0].isupper() or word.text.split("'")[0] == "i":
             continue
         term = scorer.bare([word])
         joined = last == i - 1 and not words[last].mark and words[last].card == word.card
@@ -130,7 +132,7 @@ def total(shows):
 
 def reference(place, episode, styles):
     given = SimpleNamespace(input=place / episode["input"], withheld=place / episode["withheld"])
-    return scorer.read_words(scorer.read_cards(scorer.episode(given)[0], styles)[0])
+    return scorer.read_words(scorer.read_cards(scorer.episode(given)[0], episode.get("styles", styles))[0])
 
 
 def study(plan, place, styles):
