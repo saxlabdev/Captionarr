@@ -97,7 +97,7 @@ def _digest(folder: pathlib.Path, needed=NEEDED) -> tuple[str, dict[str, tuple]]
             with open(folder / name, "rb") as f:
                 whole.update(f"{name}\0{hashlib.file_digest(f, 'sha256').hexdigest()}\n".encode())
     except OSError as error:
-        raise Missing("the folder of the speech model cannot be read") from error
+        raise Missing("a file of the speech models cannot be read") from error
     if _files(folder, needed) != files:
         raise Changed("the speech model changed while it was read")
     return whole.hexdigest(), files

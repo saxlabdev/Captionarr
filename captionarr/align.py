@@ -114,7 +114,8 @@ class Aligner:
         return out
 
     def placed(self, sound, words: Sequence[Word]) -> list[Word]:
-        """The words with these starts, never before the start of the word before. Everything else stays."""
+        """The words with these starts, never before the start of the word before. An end moves only if the
+        word would be shorter than ``LEAST``."""
         out, before = [], 0.0
         for word, start in zip(words, self.starts(sound, words), strict=True):
             before = max(word.start if start is None else start, before)

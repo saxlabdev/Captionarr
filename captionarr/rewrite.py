@@ -207,8 +207,9 @@ class Writer:
 def _reserve(store: Store, transcript: int, asked: str) -> tuple[int | None, str]:
     """Notes what the request can cost before it is sent, if every limit has room for it. Without a number nothing is to
     be sent: there is an answer already, or it was lost too often. All in one step, so two at once never pay twice."""
-    now, held = time.time(), most(asked)
+    held = most(asked)
     with _writing(store.db):
+        now = time.time()  # not before: another one may have written while this one waited
         rows = store._all(
             "SELECT answer, cost, created FROM paid_request WHERE transcript = ? AND model = ? AND question = ?",
             transcript, MODEL, asked,
@@ -216,7 +217,7 @@ def _reserve(store: Store, transcript: int, asked: str) -> tuple[int | None, str
         if kept := [r["answer"] for r in rows if r["answer"] is not None]:
             return None, kept[0]
         lost = [r["created"] for r in rows if r["cost"] is None]
-        if any(0 <= now - at < TIMEOUT for at in lost):  # it may still be answered
+        if any(abs(now - at) < TIMEOUT for at in lost):  # it may still be answered
             raise Stopped("repair_away")
         if len(lost) >= LOST:
             return None, ""
