@@ -89,7 +89,10 @@ class UnraidTemplateTest(unittest.TestCase):
 
     def test_the_model_default_and_the_speech_variables_match_compose(self):
         variables = configs("Variable")
-        self.assertEqual(set(variables), {"CAPTIONARR_MODEL", "CAPTIONARR_DEVICE", "CAPTIONARR_SPEECH", "CAPTIONARR_SPEECH_KEY"})
+        self.assertEqual(set(variables), {"CAPTIONARR_MODEL", "CAPTIONARR_DEVICE", "CAPTIONARR_SPEECH", "CAPTIONARR_SPEECH_KEY",
+                                          "CAPTIONARR_REPAIR_KEY"})  # fmt: skip
+        self.assertEqual(variables["CAPTIONARR_REPAIR_KEY"].get("Default"), "/config/openrouter.key")
+        self.assertIn("CAPTIONARR_REPAIR_KEY: /config/openrouter.key", self.main)
         self.assertEqual(variables["CAPTIONARR_MODEL"].get("Default"), "large-v3-turbo")
         self.assertEqual(variables["CAPTIONARR_DEVICE"].get("Default"), "")
         self.assertIn("CAPTIONARR_DEVICE: ${CAPTIONARR_DEVICE:-}", self.main)
@@ -104,11 +107,12 @@ class UnraidTemplateTest(unittest.TestCase):
 
     def test_it_allows_the_own_speech_service_but_publishes_no_port(self):
         self.assertNotEqual(self.root.findtext("Network"), "none")
-        self.assertEqual(self.compose.count("network_mode: ${CAPTIONARR_NETWORK:-none}"), 1)
+        self.assertEqual(self.compose.count("network_mode: ${CAPTIONARR_NETWORK:-bridge}"), 1)
         self.assertEqual(self.root.findall("Config[@Type='Port']"), [])
         requires = self.root.findtext("Requires")
         self.assertIn("CAPTIONARR_SPEECH", requires)
         self.assertIn("speech.key", requires)
+        self.assertIn("openrouter.key", requires)
         self.assertIn("bridge", requires)
 
     def test_the_install_page_names_the_template_and_the_same_paths(self):

@@ -37,14 +37,13 @@ libraries — and that they have to be findable.
 Without one:
 
 - Let [another computer of yours](#hear-on-another-computer) hear that has a card.
-- Or set `CAPTIONARR_DEVICE=cpu` to hear with the processor. It needs nothing extra and works offline, but it is much
+- Or set `CAPTIONARR_DEVICE=cpu` to hear with the processor. It needs nothing extra, but it is much
   slower: about 4 minutes instead of 46 seconds for an episode of 25 minutes on one computer. That is enough for a few
   new episodes, and too slow for a large library. Its words can differ from those of a card.
 
 ## 2. A model
 
-`provision_model.py` is the only code in this project that opens a network connection, and it does so only when
-a model is named. It fetches at a **pinned commit**, checks every file against the **size and SHA-256 in the
+`provision_model.py` opens a network connection only when a model is named. It fetches at a **pinned commit**, checks every file against the **size and SHA-256 in the
 catalogue**, writes only files the library reads, and puts the record of the fetch beside the folder as
 `<name>.json`. Nothing half-built becomes the model: files land in a folder beside the target and move into
 place once every one of them has been proven.
@@ -86,7 +85,7 @@ never the location — so both sides say the same thing. That is checked rather 
 place, `whisper.Whisper(folder).request().revision` begins `3745925472e9…` for `large-v3-turbo` and `8d64e4da…`
 for `small`, exactly the digests the provisioner printed. A test compares the two functions directly.
 
-**After this step nothing in the project goes to the network.** `whisper.py` loads with `local_files_only`, and a
+**Nothing else ever fetches a model.** `whisper.py` loads with `local_files_only`, and a
 missing file is an error before anything is loaded rather than a quiet download.
 
 A failed fetch says which file and why — a wrong length, a wrong digest, an HTTP status — and leaves nothing
@@ -234,7 +233,7 @@ the first step refuses every branch but `main`. A change to it on `next` counts 
 
 The repository carries a `Dockerfile` with three targets — `standard` (the default, and the last stage), `gpu` and
 [`web`](#the-web-interface) — and a `compose.yaml`, which can also start the [speech service](#hear-on-another-computer). For development, build from a clone as below; the pre-release images are the same targets. No model is in any image: models live in
-the `/models` volume, and `provision_model.py` is still the only code that uses the network.
+the `/models` volume, and `provision_model.py` is the only code that fetches one.
 
 ```sh
 docker build -t captionarr .
@@ -248,7 +247,7 @@ docker compose ps
 The healthcheck runs `python3 -B tools/check_install.py --state /config/state --model /models/$CAPTIONARR_MODEL`,
 with `CAPTIONARR_MODEL=large-v3-turbo` by default; set it to the model you provisioned. The compose file mounts
 `./models` read-only, `./config` writable and `./media` read-only (change these with `CAPTIONARR_MODELS`,
-`CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`, unless `CAPTIONARR_NETWORK` says otherwise.
+`CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`). It needs a network for [the repair of the lines](#the-key-for-the-repair).
 
 The container runs `run_library.py`, which waits until you have [named your folders](#make-the-library) and asked for a
 sample. `docker compose logs captionarr` shows what it waits for, without names. Subtitles go into
@@ -271,11 +270,24 @@ The container runs as root for now, so the host's `config` folder is written as 
 come. The base image digest and the direct requirements are pinned; transitive packages and Debian's `ffmpeg`
 are not pinned yet.
 
-**What leaves the machine: nothing, until a provider is enabled.** The only network step on this page is
-`provision_model.py` fetching a model; the container that works on episodes runs with `network_mode: none`, and no
-telemetry, update check or remote call exists in the code. `onnxruntime`, which finds the pauses,
+### The key for the repair
+
+A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. **Without it no subtitle is made.** An
+episode of 25 minutes costs about 0.003 dollars, and Captionarr stops at 0.05 dollars for an episode, 2 in a day and 10 in
+30 days. The pre-releases so far do not have this step.
+
+1. Make a key at OpenRouter and put some credit on the account.
+2. Write the key into `config/openrouter.key`, so that only you can read it. From source, name the file in
+   `CAPTIONARR_REPAIR_KEY`.
+3. Allow OpenRouter on the page Access of the [web interface](#the-web-interface).
+
+The dashboard and the log say it when one of these is missing.
+
+**What leaves the machine: only what you allow on the page Access.** OpenRouter gets the lines of the subtitle, the
+translation of the same moment and the names of the episode, but no title and no file name. Besides that,
+`provision_model.py` fetches a model. No telemetry or update check exists in the code. `onnxruntime`, which finds the pauses,
 would report to Microsoft by itself; Captionarr turns that off before it loads it. The container of the web interface needs a network to be
-reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
+reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it.
 
 ## On Unraid
 
@@ -287,11 +299,11 @@ same three container paths as `compose.yaml` and the tools:
 | Template path | Container path | Mode | What to put there |
 | --- | --- | --- | --- |
 | Models | `/models` | read-only | the provisioned model folder (`large-v3-turbo` by default) and its record |
-| Config | `/config` | read-write | state, speech key and everything Captionarr writes |
+| Config | `/config` | read-write | state, the keys and everything Captionarr writes |
 | Media | `/media` | read-only | the videos and their subtitles; never changed |
 
 Provision the model into the **Models host folder** before the first start unless you use your own speech service. The
-image carries the provisioner, so no Python is needed on the Unraid host; this one command is the only network step and
+image carries the provisioner, so no Python is needed on the Unraid host; this one command fetches the model and
 the container itself never fetches a model, whatever its network:
 
 ```sh
@@ -302,11 +314,11 @@ docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
 
 With your own speech service no model is needed at all; set `CAPTIONARR_SPEECH` and put its key in the Config folder
 instead (see below). A computer without an NVIDIA card and with no speech service needs `CAPTIONARR_DEVICE=cpu` so the
-processor hears; otherwise the healthcheck fails and names the choices. The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is
-the folder you provisioned), `CAPTIONARR_DEVICE=` (empty by default), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It defaults to the
-`bridge` network so your [own speech service](#hear-on-another-computer) can be reached when you set
-`CAPTIONARR_SPEECH`; with no published ports nothing can reach the container from the network. If you do not use a
-speech service, set the container's Network to `none` in the GUI for the same no-network default as the compose file.
+processor hears; otherwise the healthcheck fails and names the choices. Put [your OpenRouter key](#the-key-for-the-repair)
+into `openrouter.key` in the Config folder. The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is
+the folder you provisioned), `CAPTIONARR_DEVICE=` (empty by default), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It uses the
+`bridge` network for the repair and your [own speech service](#hear-on-another-computer); with no published ports nothing
+can reach the container from the network.
 The healthcheck runs `tools/check_install.py` against `/config/state` and `/models/$CAPTIONARR_MODEL`, and `<PostArgs>`
 runs the same `run_library.py` command as compose.
 
@@ -434,7 +446,7 @@ docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 title of a show where there is no number for it. For a large library this can take an hour or two, once. Then it hears each episode once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
 too, the translation decides which one fits better. That takes about half a minute more for an
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
-there already stays as it is. The container needs a network for this: `CAPTIONARR_NETWORK=bridge` in `.env`.
+there already stays as it is.
 
 ## Hear on another computer
 
@@ -472,7 +484,6 @@ this into `.env` beside `compose.yaml`:
 
 ```sh
 CAPTIONARR_SPEECH=http://192.168.1.20:8687
-CAPTIONARR_NETWORK=bridge
 ```
 
 Then, in this order:

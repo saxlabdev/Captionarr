@@ -1,8 +1,8 @@
 # Remote providers
 
-A contract for the optional remote services a caption run may use: remote speech recognition, remote text repair and remote name decisions. Local models are the default and the offline installation must work without contacting any service. Everything below applies only after an operator enables a provider, and [decision 0004](decisions/0004-evidence.md) already requires approved data categories, cost limits and a fallback order.
+A contract for the optional remote services a caption run may use: remote speech recognition, remote text repair and remote name decisions. **One provider is part of the default:** OpenRouter repairs the lines, by [decision 0020](decisions/0020-repair-for-everybody.md), and [its section](#the-repair-at-openrouter) says how. Every other one is used only after an operator enables it. [Decision 0004](decisions/0004-evidence.md) already requires approved data categories, cost limits and a fallback order.
 
-The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](decisions/0015-name-lookup.md) has no price, probe or key, and otherwise follows this page. No provider is selected here, no cap is set here, and no paid call is authorized by this page. Cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
+The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](decisions/0015-name-lookup.md) has no price, probe or key, and otherwise follows this page. Apart from the repair, no provider is selected here, no cap is set here, and no paid call is authorized by this page. Other cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
 
 ## Admission before the first request
 
@@ -26,7 +26,7 @@ Probe and capability rules:
 Send the minimum needed for the stage:
 
 - **speech:** the selected dub recording, cut into pieces;
-- **repair:** the heard words of a doubtful range — at most the registered neighbour scope, 12 words each side and never past the end of the sentence (`repair.py`, `AROUND = 12`) — the candidates offered, the reason for doubt, and **at most two lines of a translated subtitle, the ones shown at the same moment as the doubtful words** (`repair.py`, `LINES = 2`). That is subtitle text leaving the machine — never a line of a reference caption, which is banned absolutely below — and operator consent names it. Nothing further is translated or sent.
+- **repair:** every line of the subtitle, the translated lines of the same moment with at most 300 characters for each, and the names of the episode that the second hearing was given. That is subtitle text leaving the machine — never a line of a reference caption, which is banned absolutely below — and operator consent names it. No title, number of an episode or time is sent.
 - **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id). Where no number is known, AniList may get the title and year of the show instead ([decision 0018](decisions/0018-names-before-hearing.md)).
 
 Never send a hidden reference caption, another episode, a local library identity — a path, an item id, a file name, a hostname or an email. The reference ban is absolute and is checked before a request is built, not after. The distinction that matters for names: a public identifier that anyone can look up is allowed; anything that identifies *this* installation or *this* file is not.
@@ -79,9 +79,27 @@ A service that cannot return word times may still support repair, but it cannot 
 
 The same rule is stated in the admission section above and in the architecture, and all three say one thing: **word times, or a registered measured aligner.**
 
+## The repair at OpenRouter
+
+[`captionarr/rewrite.py`](../captionarr/rewrite.py) follows this page, with these differences and numbers:
+
+| Subject | Rule |
+| --- | --- |
+| Consent | The permission for OpenRouter on the page Access. It is looked up before every request |
+| Key | The file named by `CAPTIONARR_REPAIR_KEY`. It is in no message, no database and no backup |
+| Price | Every request carries the highest price it may have, 0.06 dollars for a million tokens sent and 0.37 for a million received. A dearer provider is not used |
+| Limits | 0.05 dollars for an episode, 2 in a day, 10 in 30 days |
+| Kept text | Only providers that say they do not keep or train on the text (`data_collection: deny`) |
+| Ledger | The table `paid_request` in the library. It is made together with the library and not as a step of its own, because the repair is not a choice. It also holds the question and the answer |
+| Probe | None. The answer is checked instead: whole, one line for each line, and of similar length |
+| Not billed | No connection, or an answer 4xx except 408: it costs nothing and is tried 3 times. At 401, 402 and 403 the run stops at once |
+| Uncertain | A timeout, 408, a 5xx or an answer without text: the most it can cost goes on counting, and the run stops. The same lines are asked for once more in a later run. After two lost answers they stay as heard |
+| Answered | Kept, and never asked again for the same lines, names and translation |
+
 ## Offline and removal
 
-- Disabling every provider returns the installation to local-only operation with no service contact. Work that required a provider is held with a reason, not silently rebuilt locally.
+- Without OpenRouter nothing new is made. Finished subtitles stay, and what was heard is kept.
+- Disabling every other provider ends all contact with it. Work that required a provider is held with a reason, not silently rebuilt locally.
 - Removing a provider removes its key, its cached probe results and its unpriced work from the queue, and leaves completed episodes untouched. **Its cost records and any open reservation are kept until they are settled** — a removal is not a way to forget a charge, and a reservation that is still open is reconciled or released explicitly, never discarded.
 - A backup, restore or migration never carries a provider key into a log, a manifest or a published artifact.
 

@@ -9,6 +9,7 @@ Display times are whole hundredths of a second, as ASS stores them, so what is c
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import itertools
 import json
@@ -211,7 +212,8 @@ def shown(
         for n, (start, end) in zip(range(i, z), spans, strict=True):
             out.append(Shown(" ".join(words[n].text.split()), start, end, (n,), voices.get(n), joins[n]))
         i = z
-    for one in sorted(readings, key=lambda r: r.first, reverse=True):  # from the end, so earlier places stay right
+    readings = sorted(readings, key=lambda r: r.first, reverse=True)  # from the end, so earlier places stay right
+    for one in (r for r in readings if not r.line):
         heard, parts = out[one.first : one.last + 1], one.text.split()
         if len(parts) == len(heard):
             read = [replace(h, text=part, joins=False) for h, part in zip(heard, parts, strict=True)]
@@ -220,6 +222,47 @@ def shown(
             read = [Shown(one.text, heard[0].start, max(h.end for h in heard), numbers, heard[0].voice)]
         read[0] = replace(read[0], joins=heard[0].joins and read[0].text[:1] in INSIDE)
         out[one.first : one.last + 1] = read
+    for one in (r for r in readings if r.line):
+        here = [n for n, x in enumerate(out) if one.first <= x.words[0] and x.words[-1] <= one.last]
+        if here:
+            out[here[0] : here[-1] + 1] = _reworded(out[here[0] : here[-1] + 1], one.text)
+    return out
+
+
+def _reworded(heard: Sequence[Shown], text: str) -> list[Shown]:
+    """The words of a line as ``text`` has them. Words that stay keep their time, and a new one takes that of the word in
+    its place. Every number of a word stays with one of them."""
+    items: list[Shown] = []
+    for one in heard:
+        if items and one.joins:
+            last = items[-1]
+            items[-1] = replace(last, text=last.text + one.text, end=max(last.end, one.end), words=last.words + one.words)
+        else:
+            items.append(one)
+    owner = [n for n, one in enumerate(items) for _ in one.text.split()]
+    was, now = [part for one in items for part in one.text.split()], text.split()
+    parts: list[list[str]] = [[] for _ in items]
+    reach = list(range(len(items)))
+    for kind, i, j, k, z in difflib.SequenceMatcher(None, was, now, autojunk=False).get_opcodes():
+        if j - i == z - k:
+            for n in range(j - i):
+                parts[owner[i + n]].append(now[k + n])
+        elif kind != "delete":
+            at = owner[i] if kind == "replace" else owner[max(i - 1, 0)]
+            parts[at] += now[k:z]
+            reach[at] = max(reach[at], owner[j - 1] if kind == "replace" else at)
+    out: list[Shown] = []
+    spare: tuple[int, ...] = ()
+    for n, one in enumerate(items):
+        if parts[n]:
+            end = max([one.end, *(items[m].end for m in range(n + 1, reach[n] + 1) if not parts[m])])
+            joins = not out and one.joins and parts[n][0][:1] in INSIDE
+            out.append(replace(one, text=" ".join(parts[n]), end=end, words=spare + one.words, joins=joins))
+            spare = ()
+        elif out:
+            out[-1] = replace(out[-1], words=out[-1].words + one.words)
+        else:
+            spare += one.words
     return out
 
 

@@ -1,6 +1,6 @@
 # Architecture and implementation contracts
 
-One self-contained application manages a local library. There are two images: `captionarr`, and `captionarr:gpu` with what an NVIDIA card needs. A remote speech server is optional. An offline installation with provisioned models and glossary data must work without contacting a service. Keep the coordinator and SQLite state on local persistent storage. A media share can hold videos and published outputs.
+One self-contained application manages a local library. There are two images: `captionarr`, and `captionarr:gpu` with what an NVIDIA card needs. A remote speech server is optional. Speech and glossary data work without contacting a service, but [the repair of the lines](#the-repair-of-the-lines) needs one. Keep the coordinator and SQLite state on local persistent storage. A media share can hold videos and published outputs.
 
 ## Candidate stack
 
@@ -274,7 +274,7 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 
 ### How a doubtful place is settled
 
-[`captionarr/repair.py`](../captionarr/repair.py) takes ranges of heard words with one or more things they could be instead, and lets a chooser pick one of them or keep what was heard. It never writes text of its own, because free rewriting put more wrong names in than it repaired ([evidence](https://github.com/SaxxyToo/DubTitlerr/issues/622)).
+[`captionarr/repair.py`](../captionarr/repair.py) takes ranges of heard words with one or more things they could be instead, and lets a chooser pick one of them or keep what was heard. A chooser never writes text of its own. Afterwards [the lines are repaired](#the-repair-of-the-lines), and there a model does write.
 
 | Part | Rule |
 | --- | --- |
@@ -287,6 +287,19 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 | `decision` | One row for each question: everything that was shown, who chose, the result, the text and the explanation. It never changes. A chooser is not asked again once it chose or kept. If two workers ask at the same moment, the first stored choice or keep counts for both. A refused answer, or none, is asked again |
 
 `repair.readings()` names the ranges that are to be read differently. The heard words and their times stay as they are, and every range still points to them. A word that was never heard cannot be repaired here. That needs a second listen.
+
+### The repair of the lines
+
+[`captionarr/rewrite.py`](../captionarr/rewrite.py) sends every line to a language model, after all other corrections, and takes what comes back. The instructions are from DubTitlerr, and the result was [measured](benchmarks/2026-12-29-line-repair.md). It is [on for everybody](decisions/0020-repair-for-everybody.md).
+
+| Part | Rule |
+| --- | --- |
+| Question | Ten subtitle lines, the translation of the same moment beside each, and the names of the episode |
+| Answer | Counts only as a whole: valid JSON with one line for each line. A line is taken if it is different, printable and 0.6 to 1.5 times as long. Otherwise it stays as heard |
+| `decision` | One row for each changed line, with its first and last word, as for a doubtful place. The question holds `line` |
+| Words and times | A word that stays keeps its time. A new one takes the time of the word in its place. Every heard word still belongs to a piece of text, and the lines are laid out again |
+| `paid_request` | One row for each request, written before it is sent. See [what counts as paid](PROVIDERS.md#the-repair-at-openrouter) |
+| Something is missing | `rewrite.Stopped` with a fixed word: no key, no permission, no credit, the limit, or no answer. No subtitle is made, what was heard is kept, and the dashboard shows the reason |
 
 ### A second hearing with names
 

@@ -19,7 +19,7 @@ Aim to match professional timing and readability and exceed professional caption
 
 The first column is a set of quality milestones. Before candidate testing, the owner approves the release thresholds and material regression tolerances. No numeric target alone authorizes a release. Keep failures visible, including material omitted from a score.
 
-**The targets apply to the setup with AI repair** (owner decision, 24 December 2026). Working fully offline may mean no repair model, so measure and report that setup separately, by the same rules, and promise no numbers for it. Presentation compliance stays 100% in both. Name the setup beside every result and never pool the two.
+**The targets apply to the setup with AI repair** (owner decision, 24 December 2026). Since [decision 0020](decisions/0020-repair-for-everybody.md) that is the only setup. Older results have no repair, so say which one a number has and never pool the two.
 
 **Timing and card breaks have targets** (approved by the owner, 23 December 2026). The goal is that a viewer cannot tell these subtitles from professional ones. The last five rows compare with hidden official dub captions, on shows not used for tuning, and are counted by [caption agreement v1](benchmarks/caption-agreement-v1.md). Presentation compliance is a safety check and says nothing about likeness.
 

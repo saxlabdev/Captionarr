@@ -1,4 +1,4 @@
-# Captionarr from a clone: the normal image, three host paths, a healthcheck, no network.
+# Captionarr from a clone: the normal image, three host paths and a healthcheck.
 #
 #   docker build -t captionarr .   # or let `docker compose up -d` build it (target standard)
 #   mkdir -p models config media
@@ -8,7 +8,8 @@
 # What hears has to be chosen: a graphics card (NVIDIA below), another computer with one (CAPTIONARR_SPEECH), or the
 # processor of this one, which is much slower (CAPTIONARR_DEVICE=cpu in .env). Until then the healthcheck fails.
 #
-# This container has no network at runtime. It runs run_library.py, which makes nothing until you say so
+# This container connects only to what you allow on the page Access. OpenRouter, which repairs misheard lines, is needed:
+# put your key there into config/openrouter.key. It runs run_library.py, which makes nothing until you say so
 # (docs/install.md). The other tools run through it:
 #
 #   docker compose exec captionarr python3 -B tools/check_install.py \
@@ -34,13 +35,13 @@ services:
     # It waits until you have named your folders and asked for a sample, on the pages of the web interface.
     command: ["python3", "-B", "tools/run_library.py", "/config/state", "/config/subtitles", "--model", "/models/${CAPTIONARR_MODEL:-large-v3-turbo}"]
     restart: unless-stopped
-    # Only to hear on another computer of yours this has to be "bridge" (docs/install.md).
-    network_mode: ${CAPTIONARR_NETWORK:-none}
+    network_mode: ${CAPTIONARR_NETWORK:-bridge}
     environment:
       CAPTIONARR_MODEL: ${CAPTIONARR_MODEL:-large-v3-turbo}
       CAPTIONARR_DEVICE: ${CAPTIONARR_DEVICE:-}
       CAPTIONARR_SPEECH: ${CAPTIONARR_SPEECH:-}
       CAPTIONARR_SPEECH_KEY: /config/speech.key
+      CAPTIONARR_REPAIR_KEY: /config/openrouter.key
     volumes:
       - ${CAPTIONARR_MODELS:-./models}:/models:ro
       - ${CAPTIONARR_CONFIG:-./config}:/config
@@ -61,7 +62,7 @@ services:
     #   target: gpu
     # image: captionarr:gpu
     # gpus: all
-    # (or the Unraid Nvidia-Driver plugin with --runtime=nvidia; keep network_mode: none)
+    # (or the Unraid Nvidia-Driver plugin with --runtime=nvidia)
 
   # It never gets the media or the models, only the config folder. In the library it changes only
   # your answers and the folders that you name, and it writes its login and its record beside it.
