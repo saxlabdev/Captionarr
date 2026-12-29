@@ -133,7 +133,7 @@ class Names(unittest.TestCase):
         self.assertEqual(self.sent("Then Orin left."), ["Orrin"])
         self.say("Orin Vale", "is", "Orrin")
         self.assertEqual(self.sent("Then Orin Vale left."), ["Orrin"])
-        self.assertEqual(self.sent("Then Vale left."), [])  # which part became which is not known
+        self.assertEqual((self.sent("Then Orin left."), self.sent("Then Vale left.")), ([], []))  # which part became which is not known
 
     def test_spellings_that_differ_in_capitals_or_apostrophes_are_one_name(self):
         for one, other in (("Orrin", "ORRIN"), ("O'Rin", "O\u2019Rin"), ("Or\u00edn", "Ori\u0301n")):
@@ -148,6 +148,8 @@ class Names(unittest.TestCase):
                 (row,) = self.rows().values()
                 self.assertEqual((row.name, row.text), (names[0], "Orryn"))  # another order later is no other name
                 self.assertEqual(self.refused(names[1], "is", "Orren", 0), "changed")  # from a page of before
+                self.say(names[1], "is", "Orren", row.seen)
+                self.assertEqual([(r.name, r.text) for r in self.rows().values()], [(names[0], "Orren")])
                 self.say(row.name, "out")
                 self.assertEqual((self.holds(), self.sent(f"Then {names[1]} left.")), ({}, []))
                 self.say(row.name, "open")
