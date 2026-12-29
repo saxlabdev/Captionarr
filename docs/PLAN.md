@@ -18,7 +18,7 @@ The first two points are done, except that no result counts as a registered comp
 
 ## Stable scope
 
-Delivery includes guided install, CPU and NVIDIA paths, optional remote speech, offline processing, separate dubs, glossary downloads and local control, adaptive ASS output with optional SRT, scheduling, reliable publishing, distinctive responsive library views, advanced editing, comparison, diagnostics, recovery and integrations. See the [product](../PRODUCT.md) for exact behavior.
+Delivery includes guided install, CPU and NVIDIA paths, optional remote speech, separate dubs, glossary downloads and local control, adaptive ASS output with optional SRT, scheduling, reliable publishing, distinctive responsive library views, advanced editing, comparison, diagnostics, recovery and integrations. See the [product](../PRODUCT.md) for exact behavior.
 
 **After 1.0** consider training a specialized model on appropriately sourced material only after exhausting simpler gains and demonstrating substantial improvement on independent tests. Also defer a dedicated community site, SDH track, AMD and Intel acceleration, PostgreSQL, single sign-on, native desktop apps, broader media categories and distributed scheduling across machines. Keep a single administrator and optional remote speech endpoint in scope.
 

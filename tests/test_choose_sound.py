@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import exports, library, observe, store
+from captionarr import exports, library, observe, rewrite, store
 from captionarr.migrations import MIGRATIONS, SOUNDS, UNDONE
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as demo
@@ -365,7 +365,10 @@ class Whole(unittest.TestCase):
         listener = demo.Listener()
 
         def make():
-            with mock.patch.object(make_subtitles, "Whisper", lambda _: listener):
+            with (
+                mock.patch.object(make_subtitles, "Whisper", lambda _: listener),
+                mock.patch.object(rewrite, "chosen", lambda _: None),
+            ):
                 self.assertEqual(make_subtitles.main([str(top / "state"), str(top / "out"), "--model", "made up"]), 0)
             return sorted(p.name for p in (top / "out").rglob("*.ass"))
 

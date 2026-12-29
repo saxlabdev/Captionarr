@@ -9,7 +9,7 @@
 | Milestone | State |
 | --- | --- |
 | M0, M1, M2 | Closed |
-| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names, where [the translation also decides](decisions/0017-translation-decides.md) between two hearings of other words. Built and off: signs and lyrics at the top. AI repair (C38) was tested with a hosted model, which missed one of its limits, so nothing was built from it. [No local model was tried](#delivery-order), by the owner's decision |
+| M3 | Most ideas were [tested](benchmarks/README.md) and few passed. On by default: starts taken from the sound, and no stock phrase before the first line, and [name correction](decisions/0016-name-correction-on.md) for those who allow the lookup of names, where [the translation also decides](decisions/0017-translation-decides.md) between two hearings of other words. Built and off: signs and lyrics at the top. Always on, without a switch: [text that nobody said is left out](benchmarks/2026-12-29-unsaid.md), and [a hosted model repairs the lines](decisions/0020-repair-for-everybody.md) |
 | M4 | Install, login, reading pages, library and hearing on another computer are built. The container makes one sample and then goes on by itself, once a person said so on the dashboard (C44). The library folders are named on a page, which also says why a video has a subtitle or none. Missing: most of C45 and C46 |
 | M5, M6, M7 | Not begun |
 
@@ -41,7 +41,7 @@ Each ID is a stable planning identifier. Search GitHub issues for it once the re
 
 The lead is a suggestion. Whoever takes a task says so in its issue.
 
-**No paid calls before their safeguards.** Provider calls stay mocked until consent (C42) and spending limits (C61) are in place, unless the owner approves a named test and budget first. This includes repair in C22 and C38 and the comparisons in C32 and C33.
+**No paid calls before their safeguards.** Provider calls stay mocked until consent (C42) and spending limits (C61) are in place, unless the owner approves a named test and budget first. The [repair of the lines](decisions/0020-repair-for-everybody.md) has both.
 
 ### M0 · Evidence and boundaries
 
@@ -104,11 +104,7 @@ C04 compares against the predecessor's frozen `main` at `68154488`, which has th
 | C37 | Keep useful sign position and basic styling | C36 | Claude Code |
 | C38 | Test AI repair of doubtful words, with hosted models | C22, C31 | Claude Code |
 
-**C38.** This was planned with a free local model first. On 28 December 2026 the owner [decided against local repair models](https://github.com/saxlabdev/Captionarr/issues/293#issuecomment-8157814815), so the test used two hosted ones: one was chosen on other episodes, and it [did not pass](https://github.com/saxlabdev/Captionarr/issues/293). A rule without a model [passed](benchmarks/2026-12-28-translation-rule.md) on the same episodes and is on. Another test of a model needs its own plan and the owner's yes. The [quality targets](QUALITY.md) apply to the setup with AI repair, and Captionarr has none. The [repair step](ARCHITECTURE.md#how-a-doubtful-place-is-settled) can already ask a chooser, but only fixed rules answer it. In the [first build](benchmarks/2026-12-24-first-build.md) DubTitlerr went from 7.31% to 6.10% word error between its stored words in our layout and its finished subtitles, which had a repair model. The layout differed too, so this is a lead and no proof.
-
-- A model chooses between given candidates or keeps what was heard. It never writes text of its own, and a translation is no candidate.
-- Register the rule before the run. Report fixed and broken words, names, time and memory for each show. Off by default.
-- A paid model needs the owner's yes to a named test and budget first.
+**C38.** This was planned with a free local model first. On 28 December 2026 the owner [decided against local repair models](https://github.com/saxlabdev/Captionarr/issues/293#issuecomment-8157814815), so the test used two hosted ones: one was chosen on other episodes, and it [did not pass](https://github.com/saxlabdev/Captionarr/issues/293). A rule without a model [passed](benchmarks/2026-12-28-translation-rule.md) on the same episodes and is on. On 29 December 2026 DubTitlerr's way, a model that corrects whole lines, [passed](benchmarks/2026-12-29-line-repair.md) and became [part of the default](decisions/0020-repair-for-everybody.md). Another model needs its own test and the owner's yes.
 
 ### M4 · Installation and library
 

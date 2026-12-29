@@ -122,6 +122,7 @@ These decide whether an idea is worth building. They use shows already used for 
 | [Near names](2026-12-29-near-names.md) | Can a nearly right name be corrected without another hearing? | The 54 episodes of #187 from 11 used shows, 54 scored | Passes. Names right 82.8% to 84.6%, 50 places better and 2 worse, word error 7.00% to 6.96%, no show worse. No independent agreement before the run. On with name correction |
 | [Same sound](2026-12-29-same-sound.md) | Can a name be corrected that was heard as a word with the same sound? | The 54 episodes of #187 from 11 used shows, 54 scored | Passes. Names right 84.6% to 85.0%, 10 places better and none worse, in 4 of 11 shows. No independent agreement before the run. On with name correction |
 | [Text nobody said](2026-12-29-unsaid.md) | Do DubTitlerr's rules for text that nobody said help here? | The 54 episodes of #187 from 11 used shows, 54 scored | Yes. Word error 6.84% to 6.62%, most of it in one show, and no show worse. No limits were fixed beforehand. Always on |
+| [Line repair](2026-12-29-line-repair.md) | Does a language model that corrects every line help? | The 37 episodes of 2 used shows and the 54 of 11, all scored | Yes, and all limits were met. Word error 6.62% to 6.33% and names right 87.8% to 93.3% on the 54. Always on, by [decision 0020](../decisions/0020-repair-for-everybody.md) |
 
 ## Tests on unused shows
 
