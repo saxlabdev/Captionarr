@@ -429,9 +429,9 @@ shows the list:
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 ```
 
-**Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
-[web interface](#the-web-interface), Captionarr looks up the names for the shows it works on, hears each episode
-once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
+**Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access of the
+[web interface](#the-web-interface), Captionarr first looks up the names of all shows in the library. AniList gets the
+title of a show where there is no number for it. For a large library this can take an hour or two, once. Then it hears each episode once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
 too, the translation decides which one fits better. That takes about half a minute more for an
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
 there already stays as it is. The container needs a network for this: `CAPTIONARR_NETWORK=bridge` in `.env`.
@@ -516,7 +516,7 @@ character names online.
 - **Its login** is `access.db` in the same folder. It is not in a backup, so set it up again after a restore.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
 - **Sharing** with other services is off, unless you say yes to that question. The page Access changes it later: names
-  need Wikidata, and Anime News Network adds more.
+  need Wikidata or AniList, and Anime News Network adds more to Wikidata.
   Captionarr then [corrects misheard names and some other words](#make-the-library) too.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.

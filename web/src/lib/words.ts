@@ -153,6 +153,7 @@ const HOLDS: Record<string, string> = {
 	closed: 'the folder for the subtitles cannot be written to.',
 	not_allowed: 'the speech service has to be allowed first, on the page Access.',
 	service_away: 'the speech service does not answer or is busy.',
+	names_away: 'a service for character names does not answer. The videos that are left wait for it, for about an hour at most.',
 	key: 'the key file for the speech service is missing or has another key. Copy speech.key from that computer into the config folder.',
 	clock: 'the clock of this computer and the one of the speech service differ.',
 	model: 'the speech model is missing or does not run here.',

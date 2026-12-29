@@ -234,7 +234,7 @@ class Correcting(Case):
         self.given.append(list(names))
         return self.named
 
-    def answer(self, permissions, share, path, query, accept):
+    def answer(self, permissions, share, path, query, accept, post=False):
         with permissions.sending(share):
             self.asked.append(share.recipient)
             if self.away:
@@ -295,7 +295,7 @@ class Correcting(Case):
         self.allow(shares=(sharing.ANN,))
         code, said, _ = self.run_tool()
         self.assertEqual((code, self.asked, self.given), (0, [], []))
-        self.assertIn("Wikidata is not allowed", said[2])
+        self.assertIn("Neither Wikidata nor AniList is allowed", said[2])
 
     def test_a_permission_that_is_taken_back_ends_the_correction_too(self):
         self.allow()
@@ -323,6 +323,7 @@ class Correcting(Case):
             said, states = [], [lookup.State(1, answer), lookup.State(2, "found"), lookup.State(3, "unknown")]
             with (
                 mock.patch.object(lookup, "look_up", return_value=[]),
+                mock.patch.object(lookup, "due", return_value={}),
                 mock.patch.object(lookup, "states", return_value=states),
                 mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
             ):

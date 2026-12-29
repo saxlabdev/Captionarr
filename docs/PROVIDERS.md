@@ -27,7 +27,7 @@ Send the minimum needed for the stage:
 
 - **speech:** the selected dub recording, cut into pieces;
 - **repair:** the heard words of a doubtful range — at most the registered neighbour scope, 12 words each side and never past the end of the sentence (`repair.py`, `AROUND = 12`) — the candidates offered, the reason for doubt, and **at most two lines of a translated subtitle, the ones shown at the same moment as the doubtful words** (`repair.py`, `LINES = 2`). That is subtitle text leaving the machine — never a line of a reference caption, which is banned absolutely below — and operator consent names it. Nothing further is translated or sent.
-- **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id).
+- **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id). Where no number is known, AniList may get the title and year of the show instead ([decision 0018](decisions/0018-names-before-hearing.md)).
 
 Never send a hidden reference caption, another episode, a local library identity — a path, an item id, a file name, a hostname or an email. The reference ban is absolute and is checked before a request is built, not after. The distinction that matters for names: a public identifier that anyone can look up is allowed; anything that identifies *this* installation or *this* file is not.
 

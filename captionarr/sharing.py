@@ -45,7 +45,13 @@ ANN = Share(
     " that Captionarr is asking.",
 )  # fmt: skip
 
-KNOWN: tuple[Share, ...] = (WIKIDATA, ANN)
+ANILIST = Share(  # decision 0018
+    "AniList", "character names", "graphql.anilist.co",
+    "The title and year of a show or film, or its public number there or at MyAnimeList. Like every website, it also"
+    " sees your internet address, and that Captionarr is asking.",
+)  # fmt: skip
+
+KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST)
 
 
 @dataclass(frozen=True)
@@ -62,6 +68,9 @@ class Sharing:
     def __init__(self, access: Access, known: tuple[Share, ...] = KNOWN):
         self.access, self.known = access, known
 
+    def allows(self, share: Share) -> bool:
+        return share in self.known and self.access.permitted(share.id)
+
     def choices(self) -> tuple[Choice, ...]:
         return tuple(Choice(s.id, *astuple(s), self.access.permitted(s.id)) for s in self.known)
 
@@ -75,7 +84,7 @@ class Sharing:
     @contextlib.contextmanager
     def sending(self, share: Share):
         """Around one connection. Without a permission, or if it cannot be recorded, nothing inside is reached."""
-        if share not in self.known or not self.access.permitted(share.id):
+        if not self.allows(share):
             raise Refused("permission")
         with self.access.record.doing("send", about=share.about):
             yield

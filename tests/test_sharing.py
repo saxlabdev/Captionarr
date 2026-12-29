@@ -31,7 +31,7 @@ class Permission(Case):
         page = pathlib.Path(__file__).parents[1] / "web/src/pages/Names.svelte"
         self.assertIn("one.purpose === 'character names'", page.read_text("utf-8"))
         asked = [s.recipient for s in sharing.KNOWN if s.purpose == "character names"]
-        self.assertEqual(asked, ["Wikidata", "Anime News Network"])
+        self.assertEqual(asked, ["Wikidata", "Anime News Network", "AniList"])
 
     def count(self, listening):
         with contextlib.suppress(OSError):
@@ -140,8 +140,8 @@ class Package(Case):
     def test_every_service_is_off_at_first(self):
         self.ready()
         choices = Sharing(self.access).choices()
-        self.assertEqual([c.recipient for c in choices], ["Wikidata", "Anime News Network"])
-        self.assertEqual([c.allowed for c in choices], [False, False])
+        self.assertEqual([c.recipient for c in choices], ["Wikidata", "Anime News Network", "AniList"])
+        self.assertEqual([c.allowed for c in choices], [False] * 3)
 
     def test_only_one_module_can_connect_to_somewhere(self):
         """Whoever adds a service meets this test, and then docs/PROVIDERS.md."""

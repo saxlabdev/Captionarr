@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import email.utils
 import http.client
+import json
 import time
 import urllib.error
 import urllib.parse
@@ -46,10 +47,15 @@ def _wait(headers) -> float:
         return LATER
 
 
-def get(sharing: Sharing, share: Share, path: str, query: dict[str, str], accept: str) -> bytes:
-    """Raises ``Refused`` without a permission, and :class:`Unanswered` for everything that goes wrong."""
-    url = f"{SCHEME}://{share.address}{path}?{urllib.parse.urlencode(query)}"
-    request = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": accept})
+def get(sharing: Sharing, share: Share, path: str, query: dict, accept: str, post: bool = False) -> bytes:
+    """With ``post`` the query is sent as JSON, which some services want. Raises ``Refused`` without a permission, and
+    :class:`Unanswered` for everything that goes wrong."""
+    url, headers, body = f"{SCHEME}://{share.address}{path}", {"User-Agent": AGENT, "Accept": accept}, None
+    if post:
+        headers["Content-Type"], body = "application/json", json.dumps(query).encode()
+    else:
+        url += "?" + urllib.parse.urlencode(query)
+    request = urllib.request.Request(url, data=body, headers=headers)
     with sharing.sending(share):
         try:
             with urllib.request.build_opener(_Stay).open(request, timeout=TIMEOUT) as answer:
