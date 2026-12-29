@@ -1,5 +1,5 @@
 """Which names of a glossary are in a transcript, where one may have been misheard, and which names nobody knows yet.
-And, from a translation, which names a second hearing is given.
+And, from a translation, which names the recogniser and the repair are given.
 
 It only reads: no word changes here. A known mishearing becomes a ``Doubt`` for ``repair``, where a chooser decides, and
 an unknown name is listed for a person. Everything it needs is given to it, so the same words and terms always give the
@@ -213,7 +213,7 @@ def _unknown(words: Sequence[Word], tokens: list[_Token], rest: list[int]) -> tu
     return tuple(sorted(listed, key=lambda u: (-len(u.places), u.places)))
 
 
-# --- the names that a second hearing is given -------------------------------------------------------------------------
+# --- the names that the recogniser is given -------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)

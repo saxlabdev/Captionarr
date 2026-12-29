@@ -39,8 +39,8 @@
 		<p class="name">Captionarr</p>
 		<h1 tabindex="-1" bind:this={heading}>Look up character names online?</h1>
 		<p class="lead">
-			Names are often misheard. With a list of the characters, Captionarr hears each episode a second time and corrects
-			them, and some other words too. This takes about twice as long.
+			Names are often misheard. With a list of the characters, Captionarr knows which ones to listen for and
+			how they are spelled.
 		</p>
 		<ul class="rows panel">
 			{#each services as one (one.id)}

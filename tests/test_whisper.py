@@ -106,15 +106,15 @@ class Adapter(unittest.TestCase):
         self.assertEqual((file, providers), (str(self.folder.parent / whisper.LETTERS / "model.onnx"), ["CPUExecutionProvider"]))
         self.sessions = getattr(self, "sessions", 0) + 1
 
-    def test_a_word_starts_where_the_second_model_finds_it_but_not_with_names(self):
+    def test_a_word_starts_where_the_second_model_finds_it(self):
         self.place = lambda words: [dataclasses.replace(w, start=0.25) for w in words]
-        for names, start in (((), 0.25), (("Zyph",), 0.1)):
+        for names in ((), ("Zyph",)):
             ears = Whisper(self.folder, names=names)
             said = [list(ears.hear(SAMPLES)) for _ in range(2)][1]
-            self.assertEqual([w.start for w in said if isinstance(w, recognition.Word)], [start])
-            self.assertEqual("starts" in ears.request().settings, not names)
+            self.assertEqual([w.start for w in said if isinstance(w, recognition.Word)], [0.25])
+            self.assertIn("starts", ears.request().settings)
             self.assertEqual(sum(isinstance(one, speech.Passage) for one in said), 2)
-        self.assertEqual(self.sessions, 1)  # loaded once, and not for names
+        self.assertEqual(self.sessions, 2)  # loaded once by each
 
     def test_the_second_model_has_to_be_there_and_to_stay_the_same(self):
         model = self.folder.parent / whisper.LETTERS / "model.onnx"
@@ -261,10 +261,11 @@ class Adapter(unittest.TestCase):
         self.assertEqual(words, [(" one", 1.0, 1.4), (" lost", 3.0, 3.4), (" words", 3.5, 4.0), (" two", 8.0, 8.4)])
         self.assertEqual(passages, [(1.0, 1.4), (3.0, 3.4), (8.0, 8.4)])  # the one around it is divided
 
-    def test_a_second_hearing_with_names_looks_for_nothing_lost(self):
+    def test_a_lost_place_is_heard_without_the_names(self):
         words, _ = self.lose((" lost", 3.0, 3.4), names=["Kessa"])
-        self.assertEqual((len(self.asked), len(words)), (1, 2))
-        self.assertNotIn("lost", Whisper(self.folder, names=["Kessa"]).request().settings)
+        self.assertEqual((len(self.asked), len(words)), (2, 3))
+        self.assertEqual([how["initial_prompt"] for _, how in self.asked], ["Kessa", None])
+        self.assertIn("lost", Whisper(self.folder, names=["Kessa"]).request().settings)
 
     def test_what_is_found_there_counts_only_if_it_is_sure(self):
         self.assertEqual(len(self.lose((" lost", 3.0, 3.4), probability=whisper.SURE - 0.01)[0]), 2)

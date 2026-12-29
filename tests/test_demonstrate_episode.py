@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import captions, exports, glossary, jobs, publish, recognition, render, speech
+from captionarr import captions, exports, glossary, jobs, publish, render, speech
 from captionarr.recognition import Request, Word
 from captionarr.store import Store
 from tests.fixtures.episodes import generate
@@ -285,34 +285,49 @@ class Demonstration(unittest.TestCase):
             self.assertEqual(self.go("signs", signs_too=True), "not_shown")
         self.assertEqual([(p["drawn"], p["signs_drawn"]) for p in self.of("playback")], [(True, False)])
 
+    def chosen(self, *given):
+        """What a glossary with these spellings gives."""
+        here = glossary.Scope(series="s")
+        return glossary.resolve([glossary.Spelling(t, t, source, here) for t, source in given], [], here)
+
     def test_names_are_off_unless_somebody_asks(self):
-        self.assertEqual(self.go(), "done")
+        self.assertEqual(self.go("names"), "done")
         self.assertEqual(self.of("repair"), [{"decisions": 0, "replaced": 0}])
         self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
         before, named = self.subtitle.read_bytes(), Named()
-        self.assertEqual(self.go(named=named), "done")  # what is there already is left alone
+        terms = self.chosen(("Orrin", "wiki_metadata"))
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda _: named), "done")  # what is there is left alone
         self.assertEqual((self.work(), named.heard), (["skip"], 0))
         self.assertEqual(self.subtitle.read_bytes(), before)
 
-    def test_a_second_hearing_corrects_a_name_and_leaves_other_words_open(self):
-        named = Named()
-        self.assertEqual(self.go(named=named, videos=True), "done")
-        self.assertEqual((self.listener.heard, named.heard), (1, 1))  # for both outputs
-        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 1}] * 2)
-        text = self.subtitle.read_text("utf-8")
-        self.assertEqual((text.count("Orrin"), text.count("indeed"), text.count(SECRET)), (1, 0, len(DUB) - 1))
-        self.assertEqual([(c["reason"], c["review"]) for c in self.of("check")], [("minor_doubt", 5)] * 2)
+    def test_an_episode_is_heard_once_and_with_its_names(self):
+        terms, named = self.chosen(("Orrin", "wiki_metadata")), Named()
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda _: named, videos=True), "done")
+        # The usual recogniser only compares the translation with the dub. Both outputs share the one hearing.
+        self.assertEqual((self.listener.heard, named.heard), (1, 1))
+        self.assertEqual(self.of("repair"), [{"decisions": 0, "replaced": 0}] * 2)
+        self.assertEqual(self.subtitle.read_text("utf-8").count("Orrin"), 4)
         self.assertEqual(self.installed(), [(True, "current")] * 2)
-        self.assertEqual(self.go(named=Named(broken=True), videos=True), "done")
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda _: Named(broken=True), videos=True), "done")
         self.assertEqual((self.work(), self.work("video")), (["skip"], ["skip"]))
 
-    def test_a_second_hearing_that_fails_publishes_nothing_and_can_be_repeated(self):
-        self.assertEqual(self.go(named=Named(broken=True)), "RuntimeError")
+    def test_without_names_first_only_the_repair_gets_them(self):
+        terms, writer = self.chosen(("Orrin", "wiki_metadata")), mock.Mock()
+        writer.decide.return_value = []
+        nobody = mock.Mock(side_effect=AssertionError)
+        with mock.patch.object(tool, "NAMES_FIRST", False):
+            self.assertEqual(self.go("names", terms=terms, hearing=nobody, writer=writer), "done")
+        self.assertEqual(writer.decide.call_args.args[3], ["Orrin"])
+        self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
+
+    def test_a_hearing_with_names_that_fails_publishes_nothing_and_can_be_repeated(self):
+        terms = self.chosen(("Orrin", "wiki_metadata"))
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda _: Named(broken=True)), "RuntimeError")
         self.assertFalse(self.subtitle.exists())
-        self.assertEqual(self.go(named=Named()), "done")
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda _: Named()), "done")
         self.assertEqual(self.listener.heard, 1)
 
-    def test_a_translation_chooses_the_names_of_the_second_hearing(self):
+    def test_a_translation_chooses_the_names_of_the_hearing(self):
         given = [("Orrin", "wiki_metadata"), ("Vess", "approved_community"), ("Quillon", "wiki_metadata")]
         named, asked = Named(), []
 
@@ -320,42 +335,20 @@ class Demonstration(unittest.TestCase):
             asked.append(chosen)
             return named
 
-        def terms(*given):
-            here = glossary.Scope(series="s")
-            return glossary.resolve([glossary.Spelling(t, t, source, here) for t, source in given], [], here)
-
-        self.assertEqual(self.go("names", terms=terms(*given), hearing=hearing), "done")
+        self.assertEqual(self.go("names", terms=self.chosen(*given), hearing=hearing), "done")
         self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
         self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
                                              "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
-        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 2}])
-        text = self.subtitle.read_text("utf-8")
-        # The line at that moment has the name, so a word more is taken there. Elsewhere the lines do not have it.
-        self.assertEqual([text.count(w) for w in ("Orrin", "Orrin never", "indeed")], [2, 1, 0])
-        # Signs name the character, but without any dialogue they decide nothing beside the name
-        self.folder = self.root / "signs only"
-        self.assertEqual(self.go("only-signs", terms=terms(*given), hearing=hearing), "done")
-        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 1}])
-        # Nothing that may be sent, or no translation: no second hearing, and the usual subtitle
-        weak = terms(("Orrin", "translation_evidence"), ("Vess", "suggestion"))
-        for name, found in (("names", weak), ("names", terms(("Quillon", "wiki_metadata"))), ("plain", terms(*given))):
+        # Nothing that may be sent, or no translation: heard without names, and the usual subtitle
+        weak = self.chosen(("Orrin", "translation_evidence"), ("Vess", "suggestion"))
+        for name, found in (
+            ("names", weak), ("names", self.chosen(("Quillon", "wiki_metadata"))), ("plain", self.chosen(*given)),
+        ):  # fmt: skip
             with self.subTest(name, terms=len(found)):
                 self.folder = self.root / f"{name}{len(found)}"
                 self.assertEqual(self.go(name, terms=found, hearing=mock.Mock(side_effect=AssertionError)), "done")
                 self.assertEqual([n["chosen"] for n in self.of("names")], [0])
-                self.assertEqual(self.of("repair"), [{"decisions": 0, "replaced": 0}])
                 self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
-
-    def test_a_nearly_right_name_in_both_hearings_is_written_as_the_line_has_it(self):
-        here = glossary.Scope(series="s")
-        terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
-        words, named = [list(w) for w in DUB], Named()
-        for heard in (words, named.words):  # one at the moment of the line that has the name, and one far from it
-            heard[11][2] = heard[90][2] = "Orin"
-        self.assertEqual(self.go("names", Listener(words), terms=terms, hearing=lambda chosen: named), "done")
-        text = self.subtitle.read_text("utf-8")
-        self.assertEqual((text.count("Orin"), text.count("Orrin")), (1, 3))
-        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 3}])
 
     def test_a_known_mishearing_is_listed_for_review_and_changes_nothing(self):
         def terms(source="approved_community"):
@@ -371,7 +364,7 @@ class Demonstration(unittest.TestCase):
                 return [tuple(row) for row in store.db.execute("SELECT first, last, result FROM decision ORDER BY id")]
 
         nobody = mock.Mock(side_effect=AssertionError)
-        self.assertEqual(self.go(), "done")  # without a translation, so there is no second hearing
+        self.assertEqual(self.go(), "done")  # without a translation, so no names are given
         usual, self.folder = self.subtitle.read_bytes(), self.root / "listed"
         self.assertEqual(self.go(terms=terms(), hearing=nobody, videos=True), "done")
         self.assertEqual(self.subtitle.read_bytes(), usual)
@@ -381,12 +374,6 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(rows(), [(3, 3, "no_chooser"), (4, 4, "no_chooser"), (50, 51, "no_chooser")])  # for both
         self.assertEqual(self.go(terms=terms(), hearing=nobody, videos=True), "done")
         self.assertEqual((self.work(), len(rows())), (["skip"], 3))
-        # Where a second hearing doubts the same word, its answer holds
-        self.folder = self.root / "both"
-        self.assertEqual(self.go("names", terms=terms(), hearing=lambda chosen: Named()), "done")
-        self.assertEqual(self.of("glossary"), [{"heard": 1, "doubts": 3, "listed": 2, "unknown": 0}])
-        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 2}])
-        self.assertEqual(rows()[0], (3, 3, "replaced"))
         # A name that only a suggestion or a translation has is no reason to doubt a word
         for source in ("suggestion", "translation_evidence"):
             with self.subTest(source):

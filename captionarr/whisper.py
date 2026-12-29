@@ -107,8 +107,7 @@ class Whisper:
     """A :class:`speech.Recognizer`. The model is loaded when a piece is heard, and not to look up old words.
 
     ``prompt`` or ``names`` are given before every part. Names come with the most important first: those from the first
-    one without room on are left out, and the request holds what was sent. With names nothing lost is looked for, and the
-    starts stay as heard: that is a second hearing, which only corrects the first."""
+    one without room on are left out, and the request holds what was sent."""
 
     def __init__(
         self,
@@ -149,10 +148,9 @@ class Whisper:
         if self._sent:
             prompt = ", ".join(self.names[: self._sent])
             how["prompt_as"] = "names"
-        else:
-            how["lost"] = {"seconds": LOST, "probability": SURE, "edge": EDGE}
-            letters, self._letters = _digest(self.folder.absolute().parent / LETTERS, LETTERS_NEEDED)
-            how["starts"] = {"model": letters, "most": align.MOST, "around": align.AROUND}
+        how["lost"] = {"seconds": LOST, "probability": SURE, "edge": EDGE}
+        letters, self._letters = _digest(self.folder.absolute().parent / LETTERS, LETTERS_NEEDED)
+        how["starts"] = {"model": letters, "most": align.MOST, "around": align.AROUND}
         return Request(versions, "whisper", revision, self.language, prompt, {}, how)
 
     def _fitting(self) -> int:
@@ -203,17 +201,15 @@ class Whisper:
         yield Limits(dict.fromkeys(LIMITS), f"faster-whisper {version} uses none in batches")
         spoken = _voices(sound)
         found = self._heard(model, sound, _cut(length, spoken), prompt)
-        for begin, end in [] if self._sent else _lost(spoken, [w for words, _ in found for w in words], length):
+        for begin, end in _lost(spoken, [w for words, _ in found for w in words], length):
             parts = _cut(end - begin, _voices(sound[int(begin * RATE) : int(end * RATE)]))
             more = [one for one in self._heard(model, sound, [(begin + a, begin + b) for a, b in parts], "") if one[0]]
             sure = [w.confidence for words, _ in more for w in words]
             if sure and sum(sure) / len(sure) >= SURE:
                 found += more
         said = list(_in_order(found))
-        if not self._sent:
-            placed = iter(self._aligner.placed(sound, [one for one in said if isinstance(one, Word)]))
-            said = [next(placed) if isinstance(one, Word) else one for one in said]
-        yield from said
+        placed = iter(self._aligner.placed(sound, [one for one in said if isinstance(one, Word)]))
+        yield from (next(placed) if isinstance(one, Word) else one for one in said)
 
     @functools.cached_property
     def _aligner(self) -> align.Aligner:

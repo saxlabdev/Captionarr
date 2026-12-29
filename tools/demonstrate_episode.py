@@ -1,7 +1,7 @@
 """One episode from import to playback, on a copy. The demonstration that ends M2, and not a way to run a library.
 
     python3 tools/demonstrate_episode.py VIDEO FOLDER --model SPEECH_MODEL [--video] [--signs]
-                                         [--names NAMES | --glossary GLOSSARY [--others TRANSLATION ...]]
+                                         [--glossary GLOSSARY [--others TRANSLATION ...]]
 
 VIDEO is only read. Its copy, the database and every output are in FOLDER, which has to be new or from an earlier run.
 Running it again shows what is not done twice, and running it with another VIDEO shows what a new cut does.
@@ -30,7 +30,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from captionarr import captions, embed, exports, jobs, planner, publish, recognition, render, repair, sound, speech
-from captionarr import glossary, names, remote, rewrite, second, signs, validation
+from captionarr import glossary, names, remote, rewrite, signs, validation
 from captionarr.observe import Unusable, observe
 from captionarr.store import Store
 from tools.read_library import slow
@@ -39,6 +39,7 @@ WORKER = "demonstration"
 LEASE = 900.0  # seconds. It is renewed before every piece of speech
 OURS = {"state", "sample", "with-subtitles"}  # what a folder of this tool holds
 UNFINISHED = ("pending", "staged", "swapped", "unresolved")
+NAMES_FIRST = True  # the recogniser is given the names. Without, only the repair of the lines gets them
 STEPS = 6  # decode, correct, render and skip, with room for a restore. More would mean that it goes round in circles
 
 
@@ -84,11 +85,12 @@ class Job:
 class Episode:
     """What is known about the video at one path while its outputs are made."""
 
-    def __init__(self, store, video, recognizer, trace, layout, signs_too=False, named=None, terms=(), hearing=None,
+    def __init__(self, store, video, recognizer, trace, layout, signs_too=False, terms=(), hearing=None,
                  others=(), anyway=False, worker=WORKER, writer=None):  # fmt: skip
         self.writer, self.sent = writer, []
         self.anyway, self.worker = anyway, worker
-        self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
+        self.store, self.video, self.recognizer = store, os.path.abspath(video), recognizer
+        self.ears = recognizer  # with the names of the episode, once they are chosen
         self.trace, self.signs_too, self.top = trace, signs_too, None
         self.terms, self.hearing, self.others, self.lines = terms, hearing, others, ()
         self.seen = observe(self.video)
@@ -101,10 +103,11 @@ class Episode:
     def job(self, position, action, revision):
         return Job(self.store, self.item, self.store.recordings(self.source)[position], action, revision, self.worker)
 
-    def hear(self, position, spans=None, named=False):
-        """The speech. What the store has of it is not heard again. ``named`` is the second hearing."""
-        kind, recognizer = ("speech with names", self.named) if named else ("speech", self.recognizer)
-        spoken = exports.revision(self.store, self.video, position, planner.Stages(kind, "-", "-", "-"))
+    def hear(self, position, spans=None):
+        """The speech. What the store has of it is not heard again. A comparison with captions, in ``spans``, comes
+        before the names are chosen, and never gets those of another output."""
+        recognizer = self.ears if spans is None else self.recognizer
+        spoken = exports.revision(self.store, self.video, position, planner.Stages("speech", "-", "-", "-"))
         with self.job(position, "speech", spoken) as job:
             return speech.transcribe(
                 self.store, self.source, position, self.video, self.seen, recognizer, spans=spans, go_on=job.renew
@@ -128,11 +131,11 @@ class Episode:
                 self.names(tracks)
 
     def names(self, tracks):
-        """Chooses the names for the second hearing by the translations. Without any there is no second hearing."""
+        """Chooses the names for the recogniser and the repair by the translations. Without any they get none."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
         self.sent = [n.text for n in found.names]
-        self.named = self.hearing(self.sent) if self.sent else None
+        self.ears = self.hearing(self.sent) if self.sent and NAMES_FIRST else self.recognizer
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
         best = max(read, key=lambda one: one.dialogue, default=None)
@@ -161,7 +164,7 @@ class Episode:
         kept = old and store.fits(old.track.source, old.track.position, self.source, position) == "same"
         # An update of the recogniser is no reason to hear a finished episode again, so its words stay.
         transcript = int(old.stages.transcript) if kept else speech.known(
-            store, self.source, position, self.seen, self.recognizer)  # fmt: skip
+            store, self.source, position, self.seen, self.ears)  # fmt: skip
         correction, ready = old.stages.correction if kept else "new", "words" if transcript and not kept else "nothing"
         look = render.revision(self.layout, duration=self.duration) + signs.revision(self.above())
         for _ in range(STEPS):
@@ -172,7 +175,7 @@ class Episode:
                 transcript, ready = self.hear(position), "words"
                 self.trace("speech", transcript=transcript, words=len(recognition.words_of(store, transcript)))
             elif plan.work == "correct":
-                decisions = self.correct(position, transcript)
+                decisions = self.correct(transcript)
                 correction, ready = ",".join(map(str, decisions)) or "as-heard", "text"
                 self.trace("repair", decisions=len(decisions),
                            replaced=len(repair.readings(store, transcript, decisions)))  # fmt: skip
@@ -192,30 +195,16 @@ class Episode:
                 raise Held(plan.reason)
         raise Held("no_progress")
 
-    def correct(self, position, transcript):
-        """The decisions on doubtful words, of a second hearing with names and of a glossary."""
-        words, heard, chooser = recognition.words_of(self.store, transcript), (), second.Names()
-        if self.named is not None:
-            again = self.hear(position, named=True)
-            asked = recognition.request_of(self.store, again)
-            sent = asked.prompt.split(", ") if asked.settings.get("prompt_as") in ("names", "hotwords") else []
-            heard = second.doubts(words, recognition.words_of(self.store, again), sent, others=bool(self.lines))
-            if self.lines:
-                chooser = second.Translated(sent)
-        decisions = repair.settle(self.store, transcript, heard, chooser, translation=self.lines)
-        if self.named is not None and self.lines:
-            close = second.near(words, sent, repair.readings(self.store, transcript, decisions))
-            decisions += repair.settle(self.store, transcript, close, second.Spelled(), translation=self.lines)
+    def correct(self, transcript):
+        """The decisions on doubtful words, of a glossary, and on the lines, of the language model."""
+        words, decisions = recognition.words_of(self.store, transcript), []
         if self.terms:
             found = names.select(self.terms, words)
-            # Where both doubt a word, the one that listened again goes first. A known mishearing says only that a word
-            # can be wrong, not that it is wrong here, so nobody chooses and it stays open for a person.
-            taken = repair.readings(self.store, transcript, decisions)
-            asked = [*(d for d in heard if d.reason == second.REASON), *taken]
-            known = [d for d in found.doubts if all(d.last < h.first or h.last < d.first for h in asked)]
-            decisions += repair.settle(self.store, transcript, known, None)
+            # A known mishearing says only that a word can be wrong, not that it is wrong here, so nobody chooses and it
+            # stays open for a person.
+            decisions += repair.settle(self.store, transcript, found.doubts, None)
             self.trace("glossary", heard=sum(bool(f.heard) for f in found.found), doubts=len(found.doubts),
-                       listed=len(known), unknown=len(found.unknown))  # fmt: skip
+                       listed=len(found.doubts), unknown=len(found.unknown))  # fmt: skip
         if self.writer:
             cues = rewrite.shown(self.store, transcript, decisions,
                                  self.layout, self.duration)  # fmt: skip
@@ -318,16 +307,14 @@ def playback(video, subtitle, trace) -> None:
         raise Held("not_shown")
 
 
-def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, named=None,
-        terms=(), hearing=None, others=(), into=None, anyway=False, worker=WORKER, writer=None) -> str:  # fmt: skip
+def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, terms=(), hearing=None,
+        others=(), into=None, anyway=False, worker=WORKER, writer=None) -> str:  # fmt: skip
     """Makes the subtitles of one video, beside it or in the folder ``into``, and answers "done" or the reason why something is not there.
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
     ``signs_too`` also shows the signs and lyrics of a translated track. It is off until real episodes were measured.
-    ``named`` is a recogniser with names, for a second hearing that may correct the first at a name. It is off too, and
-    says nothing about a subtitle that is there already. Instead of it, ``terms`` are what ``glossary.resolve`` gave for
-    this episode, and ``hearing`` makes such a recogniser from the names of them that a translation has. Their known
-    mishearings are left open for review.
+    ``terms`` are what ``glossary.resolve`` gave for this episode, and ``hearing`` makes a recogniser that is given those
+    names of them that a translation has. Their known mishearings are left open for review.
     ``others`` are the lines of the translations of the show's other episodes.
     ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
     ``worker`` is the name under which the work is claimed.
@@ -339,7 +326,7 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     jobs.recover(store)
     publish.recover(store)
     try:
-        episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others,
+        episode = Episode(store, video, recognizer, trace, layout, signs_too, terms, hearing, others,
                           anyway, worker, writer)  # fmt: skip
         found = sound.settle(store, episode.source, video, episode.seen)
         trace("select", kinds=[s.kind for s in found.streams], outputs=len(found.outputs), question=found.question)
@@ -420,9 +407,7 @@ def main():
     parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
     parser.add_argument("--video", dest="embed", action="store_true", help="also make a video with the subtitle inside")
     parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
-    again = parser.add_mutually_exclusive_group()
-    again.add_argument("--names", help="JSON list of the names of this episode, to hear it once more with them")
-    again.add_argument("--glossary", help='JSON with "episode", a scope, and "spellings". The translation chooses')
+    parser.add_argument("--glossary", help='JSON with "episode", a scope, and "spellings". The translation chooses')
     parser.add_argument("--others", nargs="+", default=(), metavar="TRANSLATION",
                         help="subtitle files that translate the show's other episodes, never captions of the dub"
                         ". With --glossary, their ordinary words are not sent as names")  # fmt: skip
@@ -446,12 +431,10 @@ def main():
         with Store(os.path.join(a.folder, "state")) as store:
             videos = os.path.join(a.folder, "with-subtitles") if a.embed else None
             ears = remote.chosen(store.folder, lambda **how: Whisper(a.model, **how))
-            named, terms = None, _terms(store, a.glossary) if a.glossary else ()
-            if a.names:
-                named = ears(names=json.loads(pathlib.Path(a.names).read_text("utf-8")))
+            terms = _terms(store, a.glossary) if a.glossary else ()
             first = ears()
             slow(first)
-            result = run(store, sample, first, trace, videos=videos, signs_too=a.signs, named=named,
+            result = run(store, sample, first, trace, videos=videos, signs_too=a.signs,
                          terms=terms, others=_others(a.others),
                          hearing=lambda chosen: ears(names=chosen))  # fmt: skip
     except Exception as error:  # noqa: BLE001 - as above

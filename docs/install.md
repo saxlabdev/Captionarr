@@ -451,9 +451,8 @@ docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 
 **Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access of the
 [web interface](#the-web-interface), Captionarr first looks up the names of all shows in the library. AniList gets the
-title of a show where there is no number for it. For a large library this can take an hour or two, once. Then it hears each episode once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
-too, the translation decides which one fits better. That takes about half a minute more for an
-episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
+title of a show where there is no number for it. For a large library this can take an hour or two, once. The speech
+model and the repair of the lines are then given those that the translation of the episode has. Without the permission nothing is asked. A subtitle that is
 there already stays as it is.
 
 ## Hear on another computer
