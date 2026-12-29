@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { connected, fits, open, readable } from './helpers';
 import { expect, test } from './library';
 
-const PAGES = ['/', '/library', '/questions', '/review', '/appearance', '/access'];
+const PAGES = ['/', '/library', '/names', '/questions', '/review', '/appearance', '/access'];
 const rows = (page: Page, section: string) => page.locator(`section[aria-labelledby=${section}] li`);
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 const GRUVBOX = 'rgb(40, 40, 40)';
@@ -176,7 +176,7 @@ test.describe('themes', () => {
 			const names = await page.locator('.theme').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.theme!));
 			expect(names.length).toBeGreaterThan(10);
 			await open(page, path);
-			await expect(page.locator('main li, main .theme').first()).toBeVisible();
+			await expect(page.locator('main li, main .theme, main select').first()).toBeVisible();
 			await readable(page, names);
 		});
 });

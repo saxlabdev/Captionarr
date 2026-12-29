@@ -334,7 +334,9 @@ The translation still gives no words. It only chooses between two hearings of th
 | Suggestion | Shown as unverified and never proposed for dialogue. Neither is a spelling that rests on a translation only |
 | Mishearing | Kept with the name, together with every weaker or replaced spelling. The next part looks for them |
 
-**Not here yet:** a screen or command for personal choices, and reading a release file. The caller has to say which spellings are about the same name. In a release file the [shared `name`](decisions/0011-community-glossary-files.md#one-name-several-entries) of its entries says so, and `successors` takes the way from an entry to it.
+**On the page Names** a person adds, corrects or leaves out the names of one show, reached from the Library. [`captionarr/shownames.py`](../captionarr/shownames.py) keeps each as a personal choice for the show, so taking it back shows what was found. `left_out` marks a choice that the name is not used at all; an older version would use it as it was found. An added name never changes one that is there. An answer names the choice that the page showed and is refused if there is a newer one. The record says how many names were added to which show, never which ones.
+
+**Not here yet:** a screen for a season or a franchise, and reading a release file. The caller has to say which spellings are about the same name. In a release file the [shared `name`](decisions/0011-community-glossary-files.md#one-name-several-entries) of its entries says so, and `successors` takes the way from an entry to it.
 
 ### Which names are in an episode
 
@@ -369,7 +371,7 @@ Store structured records in SQLite and large immutable assets in an application-
 
 ### Names of a show from Wikidata and ANN
 
-[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. `make_subtitles.py` calls it for the shows of its run and uses the names for a [second hearing](#a-second-hearing-with-names).
+[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. `make_subtitles.py` calls it for the shows of its run and uses the names for a [second hearing](#a-second-hearing-with-names). Without the permission only the names that a person gave are used, because they send nothing anywhere.
 
 - **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart. A show that has both episodes and a film is only looked for by numbers that do not make this difference, such as those of IMDb, and has `no_number` without one.
 - **Seasons:** ANN has an entry for each. The lookup follows ANN's own links between sequels, up to 12 entries, and no other relation.

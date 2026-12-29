@@ -433,7 +433,13 @@ docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
 too, the translation decides which one fits better. That takes about half a minute more for an
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
-there already stays as it is. The container needs a network for this: `CAPTIONARR_NETWORK=bridge` in `.env`.
+there already stays as it is.
+
+**Your own names:** the page Library leads to the names of each show. There you can paste a list, for example one that
+you copied from a wiki, and correct or leave out what the lookup found. These names also work without the permission,
+and they too are used only where the video has an English translation with the name in it.
+
+The lookup needs a network: `CAPTIONARR_NETWORK=bridge` in `.env`.
 
 ## Hear on another computer
 

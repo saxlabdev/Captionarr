@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import access, captions, glossary, library, lookup, online, remote, sharing
+from captionarr import access, captions, glossary, library, lookup, online, remote, sharing, shownames
 from captionarr.store import Store
 from tests import test_demonstrate_episode as made
 from tests import test_lookup as answers
@@ -324,7 +324,7 @@ class Correcting(Case):
             with (
                 mock.patch.object(lookup, "look_up", return_value=[]),
                 mock.patch.object(lookup, "states", return_value=states),
-                mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
+                mock.patch.object(tool, "_terms", side_effect=lambda _, show, __: ("Orrin",) if show == 2 else ()),
             ):
                 tool._look_up(None, mock.MagicMock(), {1, 2}, said.append)
             self.assertEqual(said, [f"1 of 2 shows have names to correct with, 1 {words}"])
@@ -352,8 +352,31 @@ class Correcting(Case):
             glossary.choose(store, glossary.Choice("Orryn", here, name="Orrin Vale"))
             store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', ?, 1)",
                              (show, "Orrin Vale"))  # fmt: skip
-            found = {t.text: t.source for t in tool._terms(store, show)}
-        self.assertEqual((found, tool._terms(store, None)), ({"Orryn": "personal"}, ()))
+            found = {t.text: t.source for t in tool._terms(store, show, True)}
+            self.assertEqual((found, tool._terms(store, None, True)), ({"Orryn": "personal"}, ()))
+            self.assertEqual([t.text for t in tool._terms(store, show, False)], ["Orryn"])
+
+    def test_names_that_a_person_gave_correct_without_any_lookup(self):
+        with Store(self.state) as store:
+            show = next(f.show for f in library.files(store) if self.show in f.path)
+            shownames.add(store, show, ["Orrin"])
+            store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', 'Quillon', 1)",
+                             (show,))  # fmt: skip
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, self.asked, self.given), (0, [], [["Orrin"]]))
+        self.assertEqual(sum(line.endswith(", 1 names given, 2 words corrected") for line in said), 1)
+        self.assertEqual([t.count("Orrin") for t in self.texts()], [2])
+        self.assertNotIn("Orrin", "".join(said))
+
+    def test_a_name_that_is_left_out_is_not_given(self):
+        self.allow()
+        with Store(self.state) as store:
+            show = next(f.show for f in library.files(store) if self.show in f.path)
+            store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', ?, 1)",
+                             (show, "Orrin Vale"))  # fmt: skip
+            shownames.say(store, show, "Orrin Vale", "out", None, 0)
+        self.assertEqual((self.run_tool()[0], len(self.asked), self.given), (0, 3, []))  # it is found again
+        self.assertEqual([t.count("Orrin") for t in self.texts()], [0])
 
 
 if __name__ == "__main__":

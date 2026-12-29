@@ -6,6 +6,7 @@
 	import Appearance from './pages/Appearance.svelte';
 	import Dashboard from './pages/Dashboard.svelte';
 	import Door from './pages/Door.svelte';
+	import Glossary from './pages/Glossary.svelte';
 	import Library from './pages/Library.svelte';
 	import Names from './pages/Names.svelte';
 	import Questions from './pages/Questions.svelte';
@@ -18,8 +19,9 @@
 		{ path: '/review', name: 'Review', icon: 'M3 4h14v9.5h-7L6 17v-3.500H3ZM6.5 7.500h7M6.5 10.300h4', page: Review },
 		{ path: '/appearance', name: 'Appearance', icon: 'M10 3a7 7 0 1 0 0 14c1.5 0 1.7-1 1.2-2-.6-1.2.1-2.2 1.5-2.200H15a2 2 0 0 0 2-2C17 6.3 14 3 10 3ZM6.5 9.500h0M9 6.500h0M12.8 7h0', page: Appearance }
 	];
+	const NAMES = { path: '/names', name: 'Names', page: Glossary }; // the page Library leads there
 	const ACCESS = { path: '/access', name: 'Access', page: Access };
-	const open = $derived([...PAGES, ACCESS].find((p) => p.path === route.path) ?? PAGES[0]!);
+	const open = $derived([...PAGES, NAMES, ACCESS].find((p) => p.path === route.path) ?? PAGES[0]!);
 	const waiting = $derived(live.held.length + live.places.length);
 	let main: HTMLElement | undefined = $state();
 	function skip(event: MouseEvent) {
@@ -47,7 +49,7 @@
 			<ul>
 				{#each PAGES as { path, name, icon } (path)}
 					<li>
-						<a href={path} aria-current={open.path === path ? 'page' : undefined}>
+						<a href={path} aria-current={open.path === path ? 'page' : open === NAMES && path === '/library' ? 'true' : undefined}>
 							<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d={icon} /></svg>
 							<span>{name}</span>
 							{#if path === '/review' && waiting}

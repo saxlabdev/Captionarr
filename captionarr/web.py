@@ -28,9 +28,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
+from pydantic import Field
 from starlette.exceptions import HTTPException
 
-from . import answers, demo, folders, presence, reasons, record, remote, sharing, themes, views, work
+from . import answers, demo, folders, presence, reasons, record, remote, sharing, shownames, themes, views, work
 from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -39,7 +40,7 @@ HOST = "127.0.0.1"
 PORT = 8686
 PAGES = pathlib.Path(__file__).parents[1] / "web" / "dist"  # made by "npm run build" in web/
 FILES = ("theme.js", "icon.svg")  # what the page names beside its assets
-PLACES = ("/", "/library", "/questions", "/review", "/appearance", "/access")  # the pages. All of them are one file
+PLACES = ("/", "/library", "/names", "/questions", "/review", "/appearance", "/access")  # the pages. All of them are one file
 DOOR = "/api/v1/access"
 SETUP, SESSION, SESSIONS = f"{DOOR}/setup", f"{DOOR}/session", f"{DOOR}/sessions"
 PROOF = f"{DOOR}/proof"
@@ -55,7 +56,7 @@ KEY = b"x-captionarr-key"  # comes along with every change
 LARGEST = 16384  # bytes of a request
 STATUS = {"code": 403, "password": 403, "short": 422, "long": 422, "wait": 429, "session": 401, "setup": 409,
           "done": 409, "proof": 403, "share": 404, "permission": 403, "version": 503, "changed": 409, "same_title": 409, "title": 422,
-          "episode": 422}  # fmt: skip
+          "episode": 422, "name": 422, "many": 409}  # fmt: skip
 EVERY = 1.0  # seconds between two looks at the store while a page listens
 SAFE = (
     (b"cache-control", b"no-store"),
@@ -166,6 +167,21 @@ class ForLibrary:
 class ForFolder:
     number: int  # of an offered one. A path is never taken from a page
     kind: Literal["anime", "mixed"]
+
+
+@dataclass(frozen=True)
+class NewNames:
+    names: Annotated[list[str], Field(min_length=1)] = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ForName:
+    """``name`` is as it was found or added, and ``seen`` is the number of the choice that the page showed."""
+
+    name: str = field(repr=False)
+    answer: Literal["is", "out", "open"]
+    seen: Number
+    text: str | None = field(default=None, repr=False)
 
 
 class Guard:
@@ -431,6 +447,31 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
             folders.choose(store, given.number, given.kind)
         return named()
+
+    @app.get("/api/v1/names")
+    def shows_with_names() -> shownames.ShowNames:
+        allowed = any(one.allowed for one in shared.choices() if one.purpose == "character names")
+        with answers.opened(folder) as store:
+            return shownames.shows(store, allowed)
+
+    @app.get("/api/v1/names/{show}")
+    def names_of(show: int) -> shownames.Names:
+        with answers.opened(folder) as store:
+            return shownames.names(store, show)
+
+    def told(request: Request, show: int, what: str, answer, *given) -> shownames.Names:
+        about = f"names of show {show}: {what}"  # and never which ones
+        with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
+            answer(store, show, *given)
+        return names_of(show)
+
+    @app.post("/api/v1/names/{show}/add")
+    def add_names(show: int, given: NewNames, request: Request) -> shownames.Names:
+        return told(request, show, f"{len(given.names)} added", shownames.add, given.names)
+
+    @app.post("/api/v1/names/{show}/say")
+    def for_name(show: int, given: ForName, request: Request) -> shownames.Names:
+        return told(request, show, given.answer, shownames.say, given.name, given.answer, given.text, given.seen)
 
     @app.get("/api/v1/events", response_class=EventSourceResponse)
     async def events(

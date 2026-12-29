@@ -33,6 +33,7 @@
 </script>
 
 <h1 tabindex="-1">Library</h1>
+<p class="lead">Are names wrong in the subtitles? <a href="/names">See and add the names of a show</a></p>
 <Folders />
 <Reasons />
 <form role="search" onsubmit={(e) => e.preventDefault()}>

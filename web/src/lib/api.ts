@@ -214,6 +214,40 @@ export interface Folders {
 	more: boolean;
 }
 
+export interface Counted {
+	show: number;
+	title: string;
+	year: number | null;
+	found: number;
+	own: number;
+}
+
+export interface ShowNames {
+	lookup: boolean;
+	shows: Counted[];
+}
+
+export interface Source {
+	service: string;
+	page: string;
+}
+
+/** The text is null for a name that is left out. "seen" is the choice of a person, or 0. */
+export interface Name {
+	name: string;
+	text: string | null;
+	services: string[];
+	seen: number;
+}
+
+export interface Names {
+	show: number;
+	title: string;
+	answer: string;
+	names: Name[];
+	sources: Source[];
+}
+
 export interface Choice {
 	id: string;
 	recipient: string;

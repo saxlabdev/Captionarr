@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import pathlib
 
-from . import exports, folders, jobs, library, planner, publish, recognition, repair
+from . import exports, folders, jobs, library, lookup, planner, publish, recognition, repair
 from .observe import Audio, Observation, Stream
 from .recognition import Word
 from .repair import Candidate, Doubt
@@ -38,6 +38,8 @@ SHARES = (  # nobody is behind these names, and nothing is ever sent
 
 VIDEOS = (*(f"{SHOW}/{SHOW} - S01E0{n}.mkv" for n in range(1, 6)), f"{SHOW}/A <b>Door</b>.mkv",
           "Paper Boats (2019)/Paper Boats (2019).mkv", "Glass Tide (2021)/Glass Tide (2021).mkv")  # fmt: skip
+
+FOUND = ("Orin Vale", "Mira Voss", "The <b>Lamplighter</b>", "Tamsin Reed", "Quillon")
 
 TITLES = ("Studio <b>A</b>", "Studio B")
 
@@ -130,6 +132,14 @@ def _offered(store, folder) -> None:
     folders.offer(store, [folder / "more"])
 
 
+def _named(store) -> None:
+    """What a lookup of names would have found. Nobody was asked."""
+    (show,) = store.db.execute("SELECT id FROM show WHERE title = ?", (SHOW,)).fetchone()
+    found = [(lookup.WIKIDATA, "Q0", name) for name in FOUND[:3]] + [(lookup.ANN, "0", name) for name in FOUND[1:]]
+    sql = "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, ?, ?, ?, 0)"
+    store.db.executemany(sql, [(show, *one) for one in found])
+
+
 def fill(folder) -> None:
     folder = pathlib.Path(folder).resolve()
     if any(folder.iterdir()):
@@ -139,3 +149,4 @@ def fill(folder) -> None:
             _episode(store, folder, n, *one)
         _asked(store, folder)
         _offered(store, folder)
+        _named(store)
