@@ -56,6 +56,15 @@ UNSAID = re.compile(
 )
 STUCK = 10  # times in a row. People repeat a phrase up to 7 times, and a recogniser that is stuck 13 times or more
 
+# Songs are heard as speech. Where the translation is silent for long and the recogniser was unsure too, it is left out.
+# Either one alone would also take real speech. In seconds, except ``UNSURE`` and ``ENOUGH``.
+SILENCE = 20.0  # without a translated line, at least
+EDGE = 1.0  # at both ends of it stays
+APART = 15.0  # between two subtitles begins another passage
+UNSURE = 0.7  # the mean confidence of the words of a passage, below which it goes
+AROUND = 0.3  # its words begin at most this far outside its subtitles
+ENOUGH = 50  # lines, or the translation is too short to say anything by its silence
+
 
 class RenderError(Exception):
     pass
@@ -98,9 +107,11 @@ def picture_end(duration: float) -> int:
     return int(Decimal(str(round(duration, 6))) * 100)
 
 
-def revision(layout: Layout = Layout(), *, duration: float | None = None) -> str:
+def revision(layout: Layout = Layout(), *, duration: float | None = None, silent: Sequence[tuple] = ()) -> str:
     """The ``render`` stage of ``planner.Stages``."""
     values = asdict(layout)
+    if silent:  # a video without any keeps its file
+        values["silent"] = silent, SILENCE, EDGE, APART, UNSURE, AROUND, ENOUGH
     # Preserve existing revisions unless the old calculation could have clipped the last cue differently.
     if duration is not None and (limit := picture_end(duration)) != int(duration * 100):
         values["picture_end"] = limit
@@ -143,6 +154,37 @@ def invented(words: Sequence[Word], opening: float) -> frozenset[int]:
 def without(text: Iterable[Shown], gone: frozenset[int]) -> list[Shown]:
     """What is left when these words are not shown. A reading that also stands for another word stays."""
     return [one for one in text if not gone.issuperset(one.words)]
+
+
+def silences(lines: Iterable[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
+    """Where a translation has no line for ``SILENCE`` or longer, from the start and end of each of its lines."""
+    lines, out, last = sorted(lines), [], 0.0
+    if len(lines) < ENOUGH:
+        return ()
+    for start, end in (*lines, (math.inf, math.inf)):
+        if start - last >= SILENCE:
+            out.append((last + EDGE, start - EDGE))
+        last = max(last, end)
+    return tuple(out)
+
+
+def _sung(words: Sequence[Word], made: Sequence[Cue], silent: Iterable[tuple[float, float]]) -> list[Cue]:
+    """The subtitles of the passages in these silences of the translation that the recogniser was unsure about."""
+    out = []
+    for first, last in silent:
+        passages: list[list[Cue]] = []
+        for cue in made:
+            if first <= cue.start / 100 and cue.end / 100 <= last:
+                if passages and (cue.start - passages[-1][-1].end) / 100 < APART:
+                    passages[-1].append(cue)
+                else:
+                    passages.append([cue])
+        for one in passages:
+            start, end = one[0].start / 100 - AROUND, one[-1].end / 100 + AROUND
+            sure = [w.confidence for w in words if None not in (w.start, w.confidence) and start <= w.start <= end]
+            if sure and sum(sure) / len(sure) < UNSURE:
+                out += one
+    return out
 
 
 def _stuck(text: Sequence[Shown]) -> list[Shown]:
@@ -333,18 +375,21 @@ def cues(text: Sequence[Shown], layout: Layout = Layout(), duration: float | Non
 def finished(
     words: Sequence[Word], readings: Iterable[Reading] = (),
     layout: Layout = Layout(), duration: float | None = None, voices: Mapping[int, object] | None = None,
+    silent: Sequence[tuple[float, float]] = (),
 ) -> tuple[list[Cue], frozenset[int]]:  # fmt: skip
     """The subtitles of a transcript without what nobody said, as far as this can tell, and the numbers of the words that
-    were left out for it. They stay in the store."""
+    were left out for it. They stay in the store. ``silent`` is what :func:`silences` gave for the translation."""
     if not words:
         return [], frozenset()
     text = shown(words, voices, readings)
     said = _stuck(without(text, invented(words, layout.opening)))
     gone = {n for one in text for n in one.words} - {n for one in said for n in one.words}
     made = cues(said, layout, duration)
-    unsaid = [cue for cue in made if UNSAID.search(" ".join(cue.lines))]
-    gone.update(n for cue in unsaid for n in cue.words)
-    return [cue for cue in made if cue not in unsaid], frozenset(gone)
+    kept = [cue for cue in made if not UNSAID.search(" ".join(cue.lines))]
+    sung = _sung(words, kept, silent)
+    kept = [cue for cue in kept if cue not in sung]
+    gone.update({n for cue in made for n in cue.words} - {n for cue in kept for n in cue.words})
+    return kept, frozenset(gone)
 
 
 HEADER = """[Script Info]

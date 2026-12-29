@@ -75,6 +75,36 @@ class Layouts(unittest.TestCase):
         self.assertEqual(text_of(made).count("Thank"), 2)
         self.assertNotEqual(render.revision(Layout(opening=5)), render.revision())
 
+    def test_a_translation_is_silent_only_for_long_and_with_enough_lines(self):
+        lines = [(n * 2.0, n * 2.0 + 1.5) for n in range(render.ENOUGH)]  # to 99.5
+        self.assertEqual(render.silences(reversed(lines)), ((100.5, float("inf")),))
+        self.assertEqual(render.silences(lines[1:]), ())
+        for start, found in ((119.5, 2), (119.4, 1)):
+            self.assertEqual(len(render.silences([*lines, (start, 121.0)])), found)
+        late = [(a + 20, b + 20) for a, b in lines]
+        self.assertEqual(render.silences([*late, (20.0, 200.0)]), ((1.0, 19.0), (201.0, float("inf"))))
+
+    def test_an_unsure_passage_goes_where_the_translation_is_silent(self):
+        def said(start, sure):
+            return [replace(w, confidence=sure) for w in spoken("Over the river. Under the moon.", start)]
+
+        def text(words, *silent):
+            made, gone = render.finished(words, silent=silent)
+            self.assertEqual([n for cue in made for n in cue.words], [n for n in range(len(words)) if n not in gone])
+            return [round(words[cue.words[0]].start) for cue in made if cue.words[0] % 6 == 0]
+
+        words = [*said(5, 0.5), *said(40, 0.5), *said(80, 0.9)]
+        self.assertEqual(text(words), [5, 40, 80])
+        self.assertEqual(text(words, (30.0, 100.0)), [5, 80])  # the last one was heard well
+        self.assertEqual(text(words, (0.0, 20.0), (30.0, 100.0)), [80])
+        self.assertEqual(text(words, (40.5, 100.0)), [5, 40, 80])  # it begins while somebody speaks there too
+        # Without 15 seconds between them they are one passage, and its mean decides
+        self.assertEqual(text([*said(40, 0.5), *said(50, 0.95)], (30.0, 100.0)), [40, 50])
+        unknown = [replace(w, confidence=None) for w in said(40, None)]
+        self.assertEqual(text(unknown, (30.0, 100.0)), [40])
+        self.assertNotEqual(render.revision(silent=((30.0, 100.0),)), render.revision())
+        self.assertEqual(render.revision(silent=()), render.revision())
+
     def finished(self, words):
         made, gone = render.finished(words)
         self.assertEqual([n for cue in made for n in cue.words], [n for n in range(len(words)) if n not in gone])
