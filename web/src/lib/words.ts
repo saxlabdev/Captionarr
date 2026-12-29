@@ -22,6 +22,8 @@ export function standing(item: Item): { mark: Mark; text: string } {
 
 const NO_POSTERS: Record<string, (name: string) => string> = {
 	off: (name) => `Posters from ${name} are off until you allow them.`,
+	address: (name) => `Captionarr may not use the address for ${name}. Plain http works for the home network only.`,
+	full: () => 'There are more posters than Captionarr keeps in memory, so some are missing.',
 	key: (name) => `${name} did not accept its key, or there is none. Put it into ${name.toLowerCase()}.key in the config folder.`,
 	away: (name) => `${name} does not answer, so its posters may be missing.`,
 	answer: (name) => `${name} gave an answer that Captionarr does not understand, so its posters may be missing.`

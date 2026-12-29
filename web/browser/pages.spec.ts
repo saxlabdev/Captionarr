@@ -132,6 +132,14 @@ test('posters that are on their way appear by themselves, and what stops them is
 	await expect(page.locator('.grid img').first()).toBeVisible();
 });
 
+test('posters come although one question got no answer', async ({ page }) => {
+	let asked = 0;
+	await page.route(/\/api\/v1\/artwork$/, (route) => (asked++ ? route.fallback() : route.abort()));
+	await page.goto('/library/1'); // it asks only once by itself
+	await expect(page.locator('.hero img').first()).toBeVisible();
+	expect(asked).toBeGreaterThan(1);
+});
+
 for (const width of [1000, 1290, 1400])
 	test(`the title of a show stays clear of the backdrop at ${width}`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 800 });

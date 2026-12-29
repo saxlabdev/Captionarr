@@ -7,7 +7,9 @@ import pathlib
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
 from captionarr import access, artwork, sharing
 from captionarr.artwork import Entry, Gallery, Wanted, match
@@ -33,16 +35,21 @@ class Matching(unittest.TestCase):
     def test_the_same_title_with_another_number_is_another_show(self):
         self.assertIsNone(self.found(Wanted(1, "Harbor", 2020, False, {"tvdb": "5"}), entry(tvdb="6")))
 
-    def test_a_number_at_tmdb_counts_for_the_same_kind_only(self):
-        film, series = entry("A", film=True, tmdb="5"), entry("B", tmdb="5")
-        self.assertIs(self.found(Wanted(1, "x", None, True, {"tmdb": "5"}), series, film), film)
-        self.assertIs(self.found(Wanted(1, "x", None, False, {"tmdb": "5"}), series, film), series)
-        self.assertIsNone(self.found(Wanted(1, "x", None, None, {"tmdb": "5"}), series))
+    def test_a_number_at_tmdb_or_tvdb_counts_for_the_same_kind_only(self):
+        for name in ("tmdb", "tvdb"):
+            film, series = entry("A", film=True, **{name: "5"}), entry("B", **{name: "5"})
+            self.assertIs(self.found(Wanted(1, "x", None, True, {name: "5"}), series, film), film)
+            self.assertIs(self.found(Wanted(1, "x", None, False, {name: "5"}), series, film), series)
+            self.assertIsNone(self.found(Wanted(1, "x", None, None, {name: "5"}), series))
+
+    def test_a_number_is_one_whatever_its_letters(self):
+        self.assertEqual(artwork._ids({"Imdb": "TT12", "tvdb": True, "tmdb": 0}), {"imdb": "tt12"})
 
     def test_a_title_needs_the_year_and_has_to_be_the_only_one(self):
         old, new = entry(year=1990), entry("harbor!", 2020)
         self.assertIs(self.found(Wanted(1, "Harbor", 2020, False, {}), old, new), new)
-        self.assertIsNone(self.found(Wanted(1, "Harbor", None, False, {}), old, new))
+        for one in ((old, new), (old,), (entry(year=None),)):  # without a year a title says too little
+            self.assertIsNone(self.found(Wanted(1, "Harbor", None, False, {}), *one))
         self.assertIsNone(self.found(Wanted(1, "Harbor", 2021, False, {}), old, new))
         self.assertIsNone(self.found(Wanted(1, "!!", None, False, {}), entry("??")))
 
@@ -53,7 +60,7 @@ class Setting(unittest.TestCase):
         self.assertEqual([(s.name, a) for s, a in found], [("Sonarr", "http://192.168.1.5:8989/sonarr")])
 
     def test_what_is_no_address_is_refused_and_not_repeated(self):
-        for bad in ("192.168.1.5", "ftp://a", "http://me:secret@a", "http://a/?key=secret", "http://a/../b", "http://a:x"):
+        for bad in ("192.168.1.5", "ftp://a", "http://me:secret@a", "http://a/?key=secret", "http://a/../b", "http://a:x", "http://a:0"):
             with self.subTest(bad), self.assertRaises(ValueError) as caught:
                 artwork.named({"CAPTIONARR_SONARR": bad})
             self.assertNotIn("secret", str(caught.exception))
@@ -67,7 +74,7 @@ class Served(unittest.TestCase):
     """Three made-up services at one address, each below a path of its own."""
 
     def setUp(self):
-        self.asked, self.status = [], 200
+        self.asked, self.status, self.closes, self.special = [], 200, False, {}
         self.lists = {
             "/s/api/v3/series": [{"id": 7, "title": "Harbor", "year": 2020, "tvdbId": 5, "tmdbId": 0, "images": [
                 {"coverType": "poster", "url": "/MediaCover/7/poster.jpg?lastWrite=1"},
@@ -84,11 +91,15 @@ class Served(unittest.TestCase):
             def do_GET(self):
                 case.asked.append((self.path, dict(self.headers)))
                 path = self.path.partition("?")[0]
+                if path in case.special:
+                    return case.special[path](self)
                 body = json.dumps(case.lists[path]).encode() if path in case.lists else case.pictures[path[:2]]
                 self.send_response(case.status)
                 self.send_header("Content-Length", str(len(body)))
                 if case.status == 302:
                     self.send_header("Location", "/s/elsewhere")
+                if case.closes:
+                    self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -233,9 +244,120 @@ class Served(unittest.TestCase):
         self.pictures["/s"] = b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"
         self.assertEqual(self.looked().shows, ())
 
+    def many(self, count=5):
+        """Shows 11 and so on, each with a poster at Sonarr."""
+        with Store(self.folder) as store:
+            for n in range(11, 11 + count):
+                self.add(store, n, f"Show {n}", 2000)
+        self.lists["/s/api/v3/series"] = [
+            {"id": n, "title": f"Show {n}", "year": 2000, "images": [{"coverType": "poster"}]} for n in range(11, 11 + count)]
+
+    def sends(self, headers, *parts, wait=0.0):
+        def answer(handler):
+            handler.send_response(200)
+            for name, value in headers.items():
+                handler.send_header(name, value)
+            handler.end_headers()
+            with contextlib.suppress(OSError):
+                for part in parts:
+                    handler.wfile.write(part)
+                    handler.wfile.flush()
+                    time.sleep(wait)
+            handler.close_connection = True
+
+        return answer
+
+    def test_a_permission_that_is_taken_back_during_a_visit_ends_it(self):
+        for closes in (False, True):
+            with self.subTest(closes=closes):
+                self.closes = closes
+                if not closes:
+                    self.many()
+                body = json.dumps(self.lists["/s/api/v3/series"]).encode()
+
+                def answer(handler, body=body):
+                    self.allow("Sonarr", False)
+                    self.sends({"Content-Length": len(body), **({"Connection": "close"} if self.closes else {})}, body)(handler)
+                    handler.close_connection = self.closes
+
+                self.special["/s/api/v3/series"] = answer
+                self.allow("Sonarr")
+                self.asked.clear()
+                self.gallery.look()
+                self.gallery._thread.join(20)
+                self.assertEqual([p for p, _ in self.asked], ["/s/api/v3/series"])
+                self.assertEqual((self.gallery.look().shows, self.state("Sonarr")), ((), "off"))
+
+    def test_a_service_that_ends_every_connection_still_gives_all_and_each_is_in_the_record(self):
+        self.many()
+        self.closes = True
+        self.allow("Sonarr")
+        self.assertEqual([s.show for s in self.looked().shows], [11, 12, 13, 14, 15])
+        self.assertEqual(len(self.access.record.read(None, 100, "send").lines), 6)
+
+    def test_a_bad_picture_holds_up_no_other_one(self):
+        self.many()
+        self.allow("Sonarr")
+        path = "/s/api/v3/mediacover/12/poster-500.jpg"
+        large = JPEG + bytes(artwork.PICTURE)
+        for name, answer in {
+            "too large": self.sends({"Content-Length": len(large)}, large),
+            "cut off": self.sends({"Content-Length": 1000}, JPEG),
+            "slow": self.sends({"Content-Length": 1000}, JPEG, *[b"x"] * 60, wait=0.05),
+            "silent": self.sends({}),
+        }.items():
+            with self.subTest(name), mock.patch.object(artwork, "EACH", 0.5):
+                self.special[path] = answer
+                found = self.looked()
+                self.assertEqual([s.show for s in found.shows], [11, 13, 14, 15])
+                self.assertEqual(found.sources[1].state, "good")
+                self.gallery._forget("Sonarr")
+        self.special.clear()
+        self.assertEqual(len(self.looked().shows), 5)
+
+    def test_a_visit_that_takes_too_long_is_ended_and_taken_up_again(self):
+        self.many()
+        self.allow("Sonarr")
+        slow = self.sends({"Content-Length": len(JPEG)}, b"", JPEG, wait=0.25)
+        self.special = {f"/s/api/v3/mediacover/{n}/poster-500.jpg": slow for n in range(11, 16)}
+        with mock.patch.object(artwork, "LONGEST", 0.7):
+            self.gallery.look()
+            self.gallery._thread.join(20)
+            self.assertLess(len(self.gallery._found["Sonarr"]), 5)
+            for _ in range(8):
+                self.looked()
+        self.assertEqual(len(self.looked().shows), 5)
+
+    def test_an_old_picture_stays_if_the_new_one_does_not_come(self):
+        self.allow("Sonarr")
+        self.looked()
+        self.lists["/s/api/v3/series"][0]["images"][0]["url"] = "changed"
+        self.special["/s/api/v3/mediacover/7/poster-500.jpg"] = self.sends({"Content-Length": 1000}, JPEG)
+        self.now += artwork.FRESH
+        self.looked()
+        self.assertEqual(self.gallery.picture(1, "poster").data, JPEG)
+
+    def test_what_is_forbidden_takes_no_room_and_a_full_one_is_said(self):
+        self.allow("Jellyfin")
+        with mock.patch.object(artwork, "ROOM", artwork.PICTURE + 5):  # for one picture
+            self.assertTrue(self.looked().shows)
+            self.allow("Sonarr")
+            self.assertEqual(self.state("Sonarr"), "full")
+            self.allow("Jellyfin", False)
+            self.now += artwork.FRESH
+            self.looked()
+            self.assertEqual(self.gallery.picture(1, "poster").data, JPEG)
+
+    def test_the_log_holds_no_key_and_no_address(self):
+        self.allow("Sonarr")
+        with (mock.patch.object(self.sharing, "sending", side_effect=sqlite3.OperationalError(KEY)),
+              self.assertLogs("uvicorn.error") as log):  # fmt: skip
+            self.assertEqual(self.state("Sonarr"), "away")
+        self.assertEqual([r.getMessage() for r in log.records], ["No pictures from Sonarr: OperationalError"])
+
     def test_a_key_never_crosses_the_internet_openly(self):
         for address in ("http://93.184.216.34:80", "http://169.254.169.254:80", "https://169.254.169.254:443"):
-            with self.subTest(address), self.assertRaisesRegex(artwork.Unusable, "away"):
+            with self.subTest(address), self.assertRaisesRegex(artwork.Unusable, "address"):
                 artwork._Link(artwork.SERVICES[1], address, KEY)
 
 

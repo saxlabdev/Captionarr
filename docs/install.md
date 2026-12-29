@@ -548,7 +548,8 @@ character names online.
 2. Write its API key into `config/jellyfin.key`, `config/sonarr.key` or `config/radarr.key`, so that only you can read it.
 3. Restart the web interface, and allow the service on the page Access. The page Library says if something is missing.
 
-Captionarr only reads there. A show without a certain match, by its public number or by title and year, has no poster.
+Captionarr only reads there. A show without a certain match, by its public number or by title and year, has no poster. If the folder of a
+show names no year, it needs the number.
 
 **From another device.** Do not take `127.0.0.1` out of `compose.yaml`: the password would then go through the network
 readable. Two ways are encrypted:

@@ -4,7 +4,7 @@ It only reads there, and only with a permission of :mod:`captionarr.sharing` for
 to them and never sees a key: this program fetches the pictures and keeps them in memory, so nothing has to be stored
 or cleaned up. Jellyfin comes first, because a person chooses the pictures there.
 
-A show gets the pictures of an entry with the same public number, or else of the only one with its title and year.
+A show gets the pictures of an entry with the same public number, or else of the only one with its title and year. Without a year a title says too little.
 Without a certain match it has none, and the page draws a card with its title.
 
 Each service has two variables, such as ``CAPTIONARR_SONARR``, the address, and ``CAPTIONARR_SONARR_KEY``, the file with
@@ -30,6 +30,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from . import views
+from .access import Refused
 from .remote import HOME
 from .sharing import Share, Sharing
 
@@ -38,7 +39,8 @@ FRESH = 3600.0  # seconds until a service is asked again
 AGAIN = 300.0  # the same after it did not answer
 SOON = 30.0  # the same when there is a show that it was not asked about
 TIMEOUT = 10.0  # seconds without a byte
-LONGEST = 300.0  # seconds for all pictures of one service
+EACH = 20.0  # seconds for one picture
+LONGEST = 300.0  # seconds for one visit
 LIST = 64 << 20  # bytes of a list
 PICTURE = 4 << 20  # bytes of a picture
 ROOM = 96 << 20  # bytes of all pictures
@@ -47,7 +49,11 @@ TYPES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"))
 
 
 class Unusable(Exception):
-    """The service gives no pictures now. The reason is a fixed word: "away", "key" or "answer"."""
+    """The service gives no pictures now. The reason is a fixed word: "away", "address", "key" or "answer"."""
+
+
+class _TooLarge(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -91,7 +97,8 @@ class Pictures:
 @dataclass(frozen=True)
 class Source:
     name: str
-    state: str  # "new", "good", "off" (not allowed), "key", "away" or "answer" (another one than expected)
+    state: str  # "new", "good", "off" (not allowed), "address" (not one that may be used), "key", "away",
+    #             "answer" (another one than expected) or "full" (no room for more pictures)
 
 
 @dataclass(frozen=True)
@@ -114,7 +121,7 @@ def _year(value) -> int | None:
 
 def _ids(found: Mapping) -> dict[str, str]:
     """The public numbers that say something. These services write 0 or nothing for one they do not know."""
-    named = {str(k).casefold(): str(v) for k, v in found.items() if isinstance(v, (str, int)) and v}
+    named = {str(k).casefold(): str(v).casefold() for k, v in found.items() if type(v) in (str, int) and v}
     return {k: named[k] for k in IDS if named.get(k, "0") != "0"}
 
 
@@ -177,7 +184,7 @@ def _split(service: Service, address: str) -> tuple[str, str, int, str]:
         port = parts.port or (443 if parts.scheme == "https" else 80)
     except ValueError:
         parts = None
-    if not parts or parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+    if not parts or parts.port == 0 or parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
         raise ValueError(f"{service.setting} has to be http:// or https:// with a name and a port")
     if parts.query or parts.fragment or not re.fullmatch(r"(/[A-Za-z0-9._~-]+)*/?", parts.path) or ".." in parts.path:
         raise ValueError(f"{service.setting} has to end after the port, or after a plain path")
@@ -228,22 +235,40 @@ class _Link:
         found = {row[4][0] for row in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
         where = [ipaddress.ip_address(a.partition("%")[0]) for a in found]
         if any(a.is_link_local for a in where):
-            raise Unusable("away")
+            raise Unusable("address")
         if scheme == "http" and not all(any(a in net for net in HOME) for a in where):
-            raise Unusable("away")  # the key would cross the internet openly
+            raise Unusable("address")  # the key would cross the internet openly
         if scheme == "https":
             self.link = http.client.HTTPSConnection(host, port, timeout=TIMEOUT)
         else:
             self.link = http.client.HTTPConnection(sorted(found)[0], port, timeout=TIMEOUT)  # and not looked up again
+        self.link.connect()
+        self.link.auto_open = 0  # or it would connect again by itself, without a look at the permission
         name = f"[{host}]" if ":" in host else host
         self.headers = {"Host": f"{name}:{port}", service.header: service.value.format(key), "User-Agent": "Captionarr"}
 
-    def get(self, path: str, largest: int) -> tuple[int, bytes]:
-        self.link.request("GET", self.top + path, headers=self.headers)
-        answer = self.link.getresponse()
-        data = answer.read(largest + 1)
+    def get(self, path: str, largest: int, seconds: float) -> tuple[int, bytes]:
+        """The whole answer. One that takes longer than this is ended, also if a byte comes now and then."""
+        sock, late = self.link.sock, threading.Event()
+
+        def end():
+            late.set()
+            with contextlib.suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+
+        timer = threading.Timer(seconds, end)
+        timer.daemon = True
+        timer.start()
+        try:
+            self.link.request("GET", self.top + path, headers=self.headers)
+            answer = self.link.getresponse()
+            data = answer.read(largest + 1)
+        finally:
+            timer.cancel()
         if len(data) > largest:
-            raise Unusable("answer")
+            raise _TooLarge
+        if late.is_set() or answer.length:  # http.client says nothing of an answer that ends too early
+            raise ConnectionError("the answer is not whole")
         return answer.status, data
 
 
@@ -259,14 +284,15 @@ def _plain(title: str) -> str:
 
 
 def match(one: Wanted, entries: list[Entry]) -> Entry | None:
-    """The entry that surely is this show. TMDB numbers films and series apart, so the kind has to be the same."""
+    """The entry that surely is this show. TMDB and TVDB number films and series
+    apart, so the kind has to be the same."""
     fit = [
         e for e in entries
         if one.film in (None, e.film) and all(e.ids.get(p, v) == v for p, v in one.ids.items())
     ]  # fmt: skip
-    same = [e for e in fit if any(p in e.ids and (p != "tmdb" or one.film is not None) for p in one.ids)]
+    same = [e for e in fit if any(p in e.ids and (p not in ("tmdb", "tvdb") or one.film is not None) for p in one.ids)]
     if not same:
-        same = [e for e in fit if _plain(e.title) == _plain(one.title) != "" and one.year in (None, e.year)]
+        same = [e for e in fit if _plain(e.title) == _plain(one.title) != "" and one.year == e.year is not None]
     return same[0] if len(same) == 1 else None
 
 
@@ -274,7 +300,7 @@ def wanted(db) -> tuple[Wanted, ...]:
     """The shows with an episode. A film is a show with nothing but films in it."""
     ids: dict[int, dict[str, str]] = {}
     for row in db.execute("SELECT show, provider, value FROM show_id"):
-        ids.setdefault(row["show"], {})[row["provider"]] = row["value"]
+        ids.setdefault(row["show"], {})[row["provider"]] = row["value"].casefold()
     rows = db.execute(
         "SELECT s.id, s.title, s.year, min(i.season IS NULL AND i.episode = 'Film') AS film,"
         " max(i.season IS NULL AND i.episode = 'Film') AS any FROM show s JOIN item i ON i.show = s.id"
@@ -297,6 +323,7 @@ class Gallery:
         self._found: dict[str, dict[tuple[int, str], Picture]] = {s.name: {} for s, _ in self.services}
         self._state = {s.name: "new" for s, _ in self.services}
         self._next = {s.name: float("-inf") for s, _ in self.services}
+        self._failed: set[str] = set()  # versions of pictures that did not come. They are asked for last
         self._asked: dict[str, tuple[float, frozenset[int]]] = {}
 
     def _allowed(self) -> list[tuple[Service, str]]:
@@ -313,6 +340,9 @@ class Gallery:
         allowed = self._allowed()
         shows = views.ask(self.folder, wanted) if self.services else ()
         with self._lock:
+            for service, _ in self.services:  # what is forbidden needs no room
+                if service not in [s for s, _ in allowed] and self._state[service.name] != "new":
+                    self._forget(service.name)
             due = [one for one in allowed if self._due(one[0], shows)] if shows else []
             if due and not (self._thread and self._thread.is_alive()):
                 self._thread = threading.Thread(target=self._fetch, args=(due, shows), daemon=True)
@@ -334,54 +364,107 @@ class Gallery:
     def picture(self, show: int, kind: str) -> Picture | None:
         return self._best({s.name for s, _ in self._allowed()}, show, kind)
 
+    def _forget(self, name: str) -> None:
+        """As before the first visit, so that a service is asked at once if it is allowed again."""
+        self._found[name], self._state[name], self._next[name] = {}, "new", float("-inf")
+        self._asked.pop(name, None)
+
     def _fetch(self, due, shows) -> None:
         for service, address in due:
-            state = "away"
+            state, wait = "away", AGAIN
             try:
-                self._ask(service, address, shows)
-                state = "good"
+                state, wait = self._ask(service, address, shows)
+            except Refused:  # the permission was taken back
+                with self._lock:
+                    self._forget(service.name)
+                continue
             except Unusable as error:
                 state = str(error)
-            except (KeyError, TypeError, ValueError, AttributeError):  # a list of another form
+            except _TooLarge:
                 state = "answer"
             except (OSError, http.client.HTTPException):
                 pass
-            except Exception as error:  # noqa: BLE001 -- the permission is gone, or the record cannot be written
+            except (KeyError, TypeError, ValueError, AttributeError):  # a list of another form
+                state = "answer"
+            except Exception as error:  # noqa: BLE001 -- the record cannot be written
                 logging.getLogger("uvicorn.error").error("No pictures from %s: %s", service.name, type(error).__name__)
             with self._lock:
                 now = self.clock()
-                self._state[service.name] = state
-                self._next[service.name] = now + (FRESH if state == "good" else AGAIN)
+                self._state[service.name], self._next[service.name] = state, now + wait
                 self._asked[service.name] = now, frozenset(w.show for w in shows)
 
-    def _ask(self, service: Service, address: str, shows: tuple[Wanted, ...]) -> None:
-        """Reads the list and the pictures that are new, over one connection and with one line in the record."""
-        key, end = _key(service, self.environ), time.monotonic() + LONGEST
+    @contextlib.contextmanager
+    def _linked(self, service: Service, address: str, key: str):
+        """One connection, with a look at the permission and a line in the record before it."""
         with self.sharing.sending(share(service, address)):
             link = _Link(service, address, key)
             with contextlib.closing(link.link):
-                status, data = link.get(service.path, LIST)
-                if status != 200:
-                    raise Unusable("key" if status in (401, 403) else "answer")
-                entries = service.read(json.loads(data), service.film)
-                before, now = self._found[service.name], {}
-                self._found[service.name] = {k: p for k, p in before.items() if k[0] in {w.show for w in shows}}
-                for one in shows:
-                    entry = match(one, entries)
-                    for kind, (path, tag) in (entry.pictures if entry else {}).items():
-                        version = hashlib.sha256(f"{service.name} {path} {tag}".encode()).hexdigest()[:16]
-                        old = before.get((one.show, kind))
-                        if old and old.version == version:
-                            now[one.show, kind] = old
-                            continue
-                        if time.monotonic() > end or self._size() > ROOM:
-                            continue
-                        status, data = link.get(path, PICTURE)
-                        if status == 200 and (type_ := _type(data)):
-                            now[one.show, kind] = Picture(version, type_, data)
-                            # Shown at once. A dictionary is replaced and never changed, because others read it.
-                            self._found[service.name] = {**self._found[service.name], (one.show, kind): now[one.show, kind]}
-                self._found[service.name] = now
+                yield link
+
+    def _ask(self, service: Service, address: str, shows: tuple[Wanted, ...]) -> tuple[str, float]:
+        """Reads the list and the pictures that are new. The state, and how long the service is left alone."""
+        key, end = _key(service, self.environ), time.monotonic() + LONGEST
+        with self._linked(service, address, key) as link:
+            status, data = link.get(service.path, LIST, LONGEST)
+            if status != 200:
+                raise Unusable("key" if status in (401, 403) else "answer")
+            entries = service.read(json.loads(data), service.film)
+            before, found, new = self._found[service.name], {}, []
+            for one in shows:
+                entry = match(one, entries)
+                for kind, (path, tag) in (entry.pictures if entry else {}).items():
+                    version = hashlib.sha256(f"{service.name} {path} {tag}".encode()).hexdigest()[:16]
+                    if old := before.get((one.show, kind)):  # an older one stays until the new one is here
+                        found[one.show, kind] = old
+                    if not old or old.version != version:
+                        new.append((one.show, kind, path, version))
+            self._found[service.name] = found
+            new.sort(key=lambda n: n[3] in self._failed)  # so that none of those keeps the others waiting
+            count, tried, idle = len(new), set(), 0  # connections in a row without a picture
+            full = self._get(service, address, link, new, tried, end)
+        while new and idle < 3 and time.monotonic() < end:
+            left = len(new)
+            with self._linked(service, address, key) as link:
+                full = self._get(service, address, link, new, tried, end) or full
+            idle = idle + 1 if len(new) == left else 0
+        if new:  # go on at once if that is of use
+            return ("good", 0.0) if len(new) < count and time.monotonic() >= end else ("away", AGAIN)
+        return ("full" if full else "good"), FRESH
+
+    def _get(self, service, address, link: _Link, new: list, tried: set[str], end: float) -> bool:
+        """Takes pictures from the front of ``new`` until this connection ends. Whether there was no room for one."""
+        full = False
+        while new and link.link.sock and (left := end - time.monotonic()) > 0:
+            show, kind, path, version = new[0]
+            old = self._found[service.name].get((show, kind))
+            if self._size() - (len(old.data) if old else 0) + PICTURE > ROOM:
+                new.pop(0)
+                full = True
+                continue
+            if not self.sharing.allows(share(service, address)):
+                raise Refused("permission")
+            try:
+                status, data = link.get(path, PICTURE, min(left, EACH))
+            except _TooLarge:
+                new.pop(0)
+                self._failed.add(version)
+                return full  # the rest of it is still on its way here
+            except (OSError, http.client.HTTPException):
+                if time.monotonic() >= end:  # the visit is over, which says nothing about the picture
+                    return full
+                if version in tried:  # the first time, the service may only have ended an idle connection
+                    new.pop(0)
+                    self._failed.add(version)
+                tried.add(version)
+                return full
+            new.pop(0)
+            if status == 200 and (type_ := _type(data)):
+                self._failed.discard(version)
+                # Shown at once. A dictionary is replaced and never changed, because others read it.
+                self._found[service.name] = {**self._found[service.name], (show, kind): Picture(version, type_, data)}
+            else:
+                self._failed.add(version)
+        return full
 
     def _size(self) -> int:
         return sum(len(p.data) for found in self._found.values() for p in found.values())

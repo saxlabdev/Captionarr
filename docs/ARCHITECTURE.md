@@ -538,7 +538,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 
 ### Posters (C45)
 
-[`captionarr/artwork.py`](../captionarr/artwork.py) reads the lists of the operator's own Jellyfin, Sonarr and Radarr and fetches the pictures of the shows that are in the library ([decision 0022](decisions/0022-posters.md)). Each needs an address, a key file and a permission on the page Access. It asks once an hour, when a page wants to know, and fetches only pictures that changed. They are in memory, at most 96 MB, and gone after a restart.
+[`captionarr/artwork.py`](../captionarr/artwork.py) reads the lists of the operator's own Jellyfin, Sonarr and Radarr and fetches the pictures of the shows that are in the library ([decision 0022](decisions/0022-posters.md)). Each needs an address, a key file and a permission on the page Access. It asks once an hour, when a page wants to know, and fetches only pictures that changed. They are in memory, at most 96 MB (the page says so when that is not enough), and gone after a restart.
 
 ### Naming the library folders (C45)
 

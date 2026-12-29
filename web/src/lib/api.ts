@@ -38,7 +38,7 @@ export interface Pictures {
 
 export interface Source {
 	name: string;
-	state: 'new' | 'good' | 'off' | 'key' | 'away' | 'answer';
+	state: 'new' | 'good' | 'off' | 'address' | 'key' | 'away' | 'answer' | 'full';
 }
 
 export interface Artwork {

@@ -99,7 +99,11 @@ class Live {
 		const turn = ++this.#pictured;
 		clearTimeout(this.#wait);
 		const found = await get<Artwork>('artwork').catch(() => null);
-		if (turn !== this.#pictured || !found) return;
+		if (turn !== this.#pictured) return;
+		if (!found) {
+			this.#wait = setTimeout(() => this.pictures(), AGAIN);
+			return;
+		}
 		const there = new Set(found.shows.map((s) => s.show));
 		for (const show of this.art.keys()) if (!there.has(show)) this.art.delete(show);
 		for (const one of found.shows) this.art.set(one.show, one);
