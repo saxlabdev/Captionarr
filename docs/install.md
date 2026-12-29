@@ -273,7 +273,8 @@ are not pinned yet.
 
 **What leaves the machine: nothing, until a provider is enabled.** The only network step on this page is
 `provision_model.py` fetching a model; the container that works on episodes runs with `network_mode: none`, and no
-telemetry, update check or remote call exists in the code. The container of the web interface needs a network to be
+telemetry, update check or remote call exists in the code. `onnxruntime`, which finds the pauses,
+would report to Microsoft by itself; Captionarr turns that off before it loads it. The container of the web interface needs a network to be
 reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
 
 ## On Unraid

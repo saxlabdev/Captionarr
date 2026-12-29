@@ -61,6 +61,8 @@ def chosen(environ: Mapping[str, str] = os.environ) -> str:
 
 
 def _library(name: str):
+    # onnxruntime, which finds the pauses, reports to Microsoft from its import on. Its own function would be too late.
+    os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     try:
         return importlib.import_module(name)
     except ImportError as error:

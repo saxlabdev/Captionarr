@@ -1,6 +1,7 @@
 """C21: the faster-whisper adapter, with a stand-in for the library. Nothing is loaded, heard or downloaded."""
 
 import contextlib
+import os
 import pathlib
 import struct
 import sys
@@ -43,6 +44,19 @@ def segment(words, start=0.0, end=0.5, **signals):
 def info(**options):
     limits = {"log_prob_threshold": -1.0, "compression_ratio_threshold": 2.4, "no_speech_threshold": 0.6}
     return types.SimpleNamespace(transcription_options=types.SimpleNamespace(**{**limits, **options}))
+
+
+class Quiet(unittest.TestCase):
+    def test_no_library_is_loaded_before_the_telemetry_of_onnxruntime_is_off(self):
+        """It reports to Microsoft from its import on, and calling its own function after that is too late (#330)."""
+        for before in ({}, {"ORT_DISABLE_TELEMETRY": "0"}):
+            seen = []
+            with (self.subTest(before=before), mock.patch.dict("os.environ", before),
+                  mock.patch("importlib.import_module", lambda name: seen.append(os.environ.get("ORT_DISABLE_TELEMETRY")))):  # fmt: skip
+                if not before:
+                    os.environ.pop("ORT_DISABLE_TELEMETRY", None)
+                whisper._library("onnxruntime")
+            self.assertEqual(seen, ["1"])
 
 
 class Adapter(unittest.TestCase):
