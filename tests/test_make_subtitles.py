@@ -397,7 +397,9 @@ class Correcting(Case):
                              (show, "Orrin Vale"))  # fmt: skip
             found = {t.text: t.source for t in tool._terms(store, show, True)}
             self.assertEqual((found, tool._terms(store, None, True)), ({"Orryn": "personal"}, ()))
-            self.assertEqual([t.text for t in tool._terms(store, show, False)], ["Orryn"])
+            store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', 'Vess', 1)", (show,))
+            self.assertEqual({t.text for t in tool._terms(store, show, True)}, {"Orryn", "Vess"})
+            self.assertEqual([t.text for t in tool._terms(store, show, False)], ["Orryn"])  # what was looked up is not used
 
     def found(self, *names):
         """What a lookup found before. Gives the store and the show."""

@@ -63,7 +63,7 @@ class Names(unittest.TestCase):
         self.say("Orin Vale", "is", " Orrin Vale ")
         self.assertEqual(self.holds(), {"Orrin Vale": "personal", "Quillon": "wiki_metadata"})
         self.assertEqual(self.rows()["Orin Vale"].text, "Orrin Vale")
-        self.assertEqual(self.holds(self.other), {})  # for this show alone
+        self.assertEqual((self.holds(self.other), self.rows(self.other)), ({}, {}))  # for this show alone
         self.say("Orin Vale", "open")
         self.assertEqual(self.holds(), {"Orin Vale": "wiki_metadata", "Quillon": "wiki_metadata"})
 
