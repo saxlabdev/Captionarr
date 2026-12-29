@@ -81,7 +81,7 @@ The same rule is stated in the admission section above and in the architecture, 
 
 ## The repair at OpenRouter
 
-[`captionarr/rewrite.py`](../captionarr/rewrite.py) follows this page, with these differences and numbers:
+[`captionarr/rewrite.py`](../captionarr/rewrite.py) follows this page, with these differences and numbers, accepted by the owner in [decision 0020](decisions/0020-repair-for-everybody.md):
 
 | Subject | Rule |
 | --- | --- |
