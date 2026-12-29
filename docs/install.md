@@ -1,8 +1,8 @@
 # Install from source, the pre-release, or in a container
 
 How to get a working installation on a Linux machine, from source, from pre-release images, or from a local
-container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.3**, and its images can be pulled from GHCR.
-The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
+container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.4**, and its images can be pulled from GHCR.
+The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the plan](PLAN.md)
 carries those under C41.
 
 Every source command and every number below was run on 24 and 25 December 2026, on a Linux host with Python 3.13.5
@@ -37,14 +37,13 @@ libraries — and that they have to be findable.
 Without one:
 
 - Let [another computer of yours](#hear-on-another-computer) hear that has a card.
-- Or set `CAPTIONARR_DEVICE=cpu` to hear with the processor. It needs nothing extra and works offline, but it is much
+- Or set `CAPTIONARR_DEVICE=cpu` to hear with the processor. It needs nothing extra, but it is much
   slower: about 4 minutes instead of 46 seconds for an episode of 25 minutes on one computer. That is enough for a few
   new episodes, and too slow for a large library. Its words can differ from those of a card.
 
 ## 2. A model
 
-`provision_model.py` is the only code in this project that opens a network connection, and it does so only when
-a model is named. It fetches at a **pinned commit**, checks every file against the **size and SHA-256 in the
+`provision_model.py` opens a network connection only when a model is named. It fetches at a **pinned commit**, checks every file against the **size and SHA-256 in the
 catalogue**, writes only files the library reads, and puts the record of the fetch beside the folder as
 `<name>.json`. Nothing half-built becomes the model: files land in a folder beside the target and move into
 place once every one of them has been proven.
@@ -59,6 +58,12 @@ python3 -B tools/provision_model.py large-v3-turbo --into models
 | `large-v3-turbo` | 1.5 GiB | 5 | `dropbox-dash/faster-whisper-large-v3-turbo` | MIT | **yes, and heard — the default** |
 | `small` | 464 MiB | 4 | `Systran/faster-whisper-small` | MIT, as Whisper is | **yes, and heard — offered as a choice** |
 | `large-v3` | 2.9 GiB | 5 | `Systran/faster-whisper-large-v3` | MIT, as Whisper is | fetched and verified, not loaded here — offered as a choice |
+
+**A second, small model always comes along:** `wav2vec2-base-960h`, 360 MiB, finds where each word begins. It is fetched
+with the first speech model and stands beside it. If you had a speech model before, fetch it by its name:
+`python3 -B tools/provision_model.py wav2vec2-base-960h --into models`. The file is from `Xenova/wav2vec2-base-960h`,
+which names no licence itself. The model that it was made from, `facebook/wav2vec2-base-960h`, is under Apache 2.0. It
+needs up to 2.6 GB of memory while it works, and on one computer about 40 seconds for an episode of 25 minutes.
 
 Two notes on that table, both from mistakes worth keeping:
 
@@ -86,7 +91,7 @@ never the location — so both sides say the same thing. That is checked rather 
 place, `whisper.Whisper(folder).request().revision` begins `3745925472e9…` for `large-v3-turbo` and `8d64e4da…`
 for `small`, exactly the digests the provisioner printed. A test compares the two functions directly.
 
-**After this step nothing in the project goes to the network.** `whisper.py` loads with `local_files_only`, and a
+**Nothing else ever fetches a model.** `whisper.py` loads with `local_files_only`, and a
 missing file is an error before anything is loaded rather than a quiet download.
 
 A failed fetch says which file and why — a wrong length, a wrong digest, an HTTP status — and leaves nothing
@@ -99,6 +104,7 @@ the old model and its record stay until the new ones are in place, and come back
 $ python3 -B tools/check_install.py --model models/large-v3-turbo --state state
 ok  ffprobe and ffmpeg are on the path
 ok  a model of 1547 MiB, all 5 files there
+ok  the model for the start of each word is there
 ok  faster-whisper, ctranslate2, tokenizers and onnxruntime are installed
 ok  the state folder can be written
 ```
@@ -116,6 +122,7 @@ if the folder has a name from there. For any other folder the line says that onl
 | `the model's model.bin has … bytes where its record says …` | the file was changed or cut short | provision it again with `--force` |
 | `the record of … cannot be read` | the file `<name>.json` beside the folder is damaged | provision it again with `--force` |
 | `the model's model.bin is empty` | a download that did not finish | provision it again with the same name |
+| `there is no model folder at wav2vec2-base-960h; …` | the small model is not beside the speech model | fetch it as the line says |
 | `faster_whisper is not installed` | a model was asked for, so speech is expected | `python3 -m pip install -r requirements-speech.txt` |
 | `a file cannot be used: record.db: …` | the record or the login is damaged, and nothing sensitive is done without them | move the named file away; without `access.db` the login has to be set up again |
 | `the state folder cannot be written` | a run could not keep anything | give the folder to the user that runs Captionarr |
@@ -191,16 +198,16 @@ new folder.
 
 ## The published pre-release
 
-The newest pre-release is **v0.1.0-pre.3**, listed under
+The newest pre-release is **v0.1.0-pre.4**, listed under
 [Releases](https://github.com/saxlabdev/Captionarr/releases). It is the normal and web images, which need no login:
 
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3` — the normal image
-- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web` — the web interface
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4` — the normal image
+- `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4-web` — the web interface
 
 The images of `v0.1.0-pre.1` were removed. The images carry build provenance attestations, made by the release
 workflow. An attestation proves the workflow and the run, not by itself which commit was built; the
 built commit is in the image label `org.opencontainers.image.revision`. Verify a digest with
-`gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 --repo saxlabdev/Captionarr`.
+`gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 --repo saxlabdev/Captionarr`.
 
 There is no `latest` tag, no stable promise, and the NVIDIA image is **not published** in this pre-release (its
 NVIDIA cuBLAS/cuDNN libraries need a licence review; build the `gpu` target locally as below). Pull the normal image
@@ -208,16 +215,16 @@ and run it with the three host paths; provision a model into the Models host pat
 `CAPTIONARR_DEVICE=cpu` when the machine has no NVIDIA card and no speech service:
 
 ```sh
-docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3
+docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4
 docker run -d --name captionarr --init --restart unless-stopped --network none \
   -e CAPTIONARR_MODEL=large-v3-turbo -e CAPTIONARR_DEVICE=cpu \
   -v ./models:/models:ro -v ./config:/config -v ./media:/media:ro \
-  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 \
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 \
   python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
 ```
 
 The web image is started the same way as the [web interface section](#the-web-interface) shows, with its fixed tag:
-`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web`.
+`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4-web`.
 
 The release workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml), on the default branch
 `main`. It is started by hand, checks that the named commit is on `next` with green checks, builds and tests both
@@ -234,7 +241,7 @@ the first step refuses every branch but `main`. A change to it on `next` counts 
 
 The repository carries a `Dockerfile` with three targets — `standard` (the default, and the last stage), `gpu` and
 [`web`](#the-web-interface) — and a `compose.yaml`, which can also start the [speech service](#hear-on-another-computer). For development, build from a clone as below; the pre-release images are the same targets. No model is in any image: models live in
-the `/models` volume, and `provision_model.py` is still the only code that uses the network.
+the `/models` volume, and `provision_model.py` is the only code that fetches one.
 
 ```sh
 docker build -t captionarr .
@@ -248,7 +255,7 @@ docker compose ps
 The healthcheck runs `python3 -B tools/check_install.py --state /config/state --model /models/$CAPTIONARR_MODEL`,
 with `CAPTIONARR_MODEL=large-v3-turbo` by default; set it to the model you provisioned. The compose file mounts
 `./models` read-only, `./config` writable and `./media` read-only (change these with `CAPTIONARR_MODELS`,
-`CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`) and sets `network_mode: none`, unless `CAPTIONARR_NETWORK` says otherwise.
+`CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`). It needs a network for [the repair of the lines](#the-key-for-the-repair).
 
 The container runs `run_library.py`, which waits until you have [named your folders](#make-the-library) and asked for a
 sample. `docker compose logs captionarr` shows what it waits for, without names. Subtitles go into
@@ -271,41 +278,55 @@ The container runs as root for now, so the host's `config` folder is written as 
 come. The base image digest and the direct requirements are pinned; transitive packages and Debian's `ffmpeg`
 are not pinned yet.
 
-**What leaves the machine: nothing, until a provider is enabled.** The only network step on this page is
-`provision_model.py` fetching a model; the container that works on episodes runs with `network_mode: none`, and no
-telemetry, update check or remote call exists in the code. The container of the web interface needs a network to be
-reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it. A remote speech provider (C61) is a separate, explicit opt-in and is off.
+### The key for the repair
+
+A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. **Without it no subtitle is made.** An
+episode of 25 minutes costs about 0.003 dollars, and Captionarr stops at 0.05 dollars for an episode, 2 in a day and 10 in
+30 days. The pre-releases so far do not have this step.
+
+1. Make a key at OpenRouter and put some credit on the account.
+2. Write the key into `config/openrouter.key`, so that only you can read it. From source, name the file in
+   `CAPTIONARR_REPAIR_KEY`.
+3. Allow OpenRouter on the page Access of the [web interface](#the-web-interface).
+
+The dashboard and the log say it when one of these is missing.
+
+**What leaves the machine: only what you allow on the page Access.** OpenRouter gets the lines of the subtitle, the
+translation of the same moment and the names of the episode, but no title and no file name. Besides that,
+`provision_model.py` fetches a model. No telemetry or update check exists in the code. `onnxruntime`, which finds the pauses,
+would report to Microsoft by itself; Captionarr turns that off before it loads it. The container of the web interface needs a network to be
+reached. Nothing in its code connects to anywhere, but Docker does not prevent it. Your [own speech service](#hear-on-another-computer) is used only if you name and allow it.
 
 ## On Unraid
 
 The repository carries a Community Applications template at [`unraid/captionarr.xml`](../unraid/captionarr.xml). It
-names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3`. Add the template in
+names the fixed pre-release tag `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4`. Add the template in
 **Docker → Add Container** and apply it. The template mounts the
 same three container paths as `compose.yaml` and the tools:
 
 | Template path | Container path | Mode | What to put there |
 | --- | --- | --- | --- |
 | Models | `/models` | read-only | the provisioned model folder (`large-v3-turbo` by default) and its record |
-| Config | `/config` | read-write | state, speech key and everything Captionarr writes |
+| Config | `/config` | read-write | state, the keys and everything Captionarr writes |
 | Media | `/media` | read-only | the videos and their subtitles; never changed |
 
 Provision the model into the **Models host folder** before the first start unless you use your own speech service. The
-image carries the provisioner, so no Python is needed on the Unraid host; this one command is the only network step and
+image carries the provisioner, so no Python is needed on the Unraid host; this one command fetches the model and
 the container itself never fetches a model, whatever its network:
 
 ```sh
 docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
-    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3 \
+    ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 \
     python3 -B tools/provision_model.py large-v3-turbo --into /models
 ```
 
 With your own speech service no model is needed at all; set `CAPTIONARR_SPEECH` and put its key in the Config folder
 instead (see below). A computer without an NVIDIA card and with no speech service needs `CAPTIONARR_DEVICE=cpu` so the
-processor hears; otherwise the healthcheck fails and names the choices. The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is
-the folder you provisioned), `CAPTIONARR_DEVICE=` (empty by default), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It defaults to the
-`bridge` network so your [own speech service](#hear-on-another-computer) can be reached when you set
-`CAPTIONARR_SPEECH`; with no published ports nothing can reach the container from the network. If you do not use a
-speech service, set the container's Network to `none` in the GUI for the same no-network default as the compose file.
+processor hears; otherwise the healthcheck fails and names the choices. Put [your OpenRouter key](#the-key-for-the-repair)
+into `openrouter.key` in the Config folder. The template sets `CAPTIONARR_MODEL=large-v3-turbo` (change it to `small` or `large-v3` if that is
+the folder you provisioned), `CAPTIONARR_DEVICE=` (empty by default), `CAPTIONARR_SPEECH=` and `CAPTIONARR_SPEECH_KEY=/config/speech.key`. It uses the
+`bridge` network for the repair and your [own speech service](#hear-on-another-computer); with no published ports nothing
+can reach the container from the network.
 The healthcheck runs `tools/check_install.py` against `/config/state` and `/models/$CAPTIONARR_MODEL`, and `<PostArgs>`
 runs the same `run_library.py` command as compose.
 
@@ -313,7 +334,7 @@ For an NVIDIA card, build the GPU target (`docker build -t captionarr:gpu --targ
 Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to its ExtraParams. The
 template runs as root for now, as the image does, so files it writes in the Config folder belong to root.
 
-The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web`, or build it locally with
+The web interface is its own image (`ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4-web`, or build it locally with
 `docker build -t captionarr:web --target web .`). Without Compose on Unraid, start
 it with the same settings as `compose.yaml` — only `127.0.0.1` is published, the root filesystem is read-only, and the
 same capabilities are dropped/added. Start the Captionarr container first, because it makes the library, and then the web
@@ -328,7 +349,7 @@ docker run -d --name captionarr-web --restart unless-stopped \
   --read-only --tmpfs /tmp \
   --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
   --security-opt no-new-privileges:true \
-  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.3-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
+  ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4-web python3 -m captionarr.web --in-container --port=8686 --state=/config/state
 ```
 
 Leave out `-e CAPTIONARR_SPEECH=...` when you have no own speech service. Reach `127.0.0.1:8686` over an SSH tunnel or a
@@ -428,18 +449,13 @@ shows the list:
 docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 ```
 
-**Names of characters** are often misheard. If you allow Wikidata and Anime News Network on the page Access of the
-[web interface](#the-web-interface), Captionarr looks up the names for the shows it works on, hears each episode
-once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
+**Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access of the
+[web interface](#the-web-interface), Captionarr first looks up the names of all shows in the library. AniList gets the
+title of a show where there is no number for it. For a large library this can take an hour or two, once. Then it hears each episode once more with those that its translation has, and corrects misheard ones. Where the two hearings have other words
 too, the translation decides which one fits better. That takes about half a minute more for an
 episode on a graphics card and much longer on a processor. Without the permission nothing is asked. A subtitle that is
-there already stays as it is.
-
-**Your own names:** the page Library leads to the names of each show. There you can paste a list, for example one that
-you copied from a wiki, and correct or leave out what the lookup found. These names also work without the permission,
-and they too are used only where the video has an English translation with the name in it.
-
-The lookup needs a network: `CAPTIONARR_NETWORK=bridge` in `.env`.
+there already stays as it is. If a name was found in a wrong spelling, open its show in the Library: under Names you can
+correct it or leave it out.
 
 ## Hear on another computer
 
@@ -477,7 +493,6 @@ this into `.env` beside `compose.yaml`:
 
 ```sh
 CAPTIONARR_SPEECH=http://192.168.1.20:8687
-CAPTIONARR_NETWORK=bridge
 ```
 
 Then, in this order:
@@ -521,11 +536,21 @@ character names online.
 - **Its login** is `access.db` in the same folder. It is not in a backup, so set it up again after a restore.
 - **What was done** with the login and with sharing is in `record.db`, and on the page Access. A backup takes it along.
 - **Sharing** with other services is off, unless you say yes to that question. The page Access changes it later: names
-  need Wikidata, and Anime News Network adds more.
+  need Wikidata or AniList, and Anime News Network adds more to Wikidata.
   Captionarr then [corrects misheard names and some other words](#make-the-library) too.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.
 - **Another port:** `CAPTIONARR_WEB_PORT`.
+
+**Posters** come from your own Jellyfin, Sonarr or Radarr. Any one of them is enough; Jellyfin's pictures come first.
+
+1. Name the address, for example `CAPTIONARR_JELLYFIN=http://192.168.1.20:8096`, in `.env` beside `compose.yaml`. The
+   others are `CAPTIONARR_SONARR` and `CAPTIONARR_RADARR`. Plain `http` works for addresses of the home network only.
+2. Write its API key into `config/jellyfin.key`, `config/sonarr.key` or `config/radarr.key`, so that only you can read it.
+3. Restart the web interface, and allow the service on the page Access. The page Library says if something is missing.
+
+Captionarr only reads there. A show without a certain match, by its public number or by title and year, has no poster. If the folder of a
+show names no year, it needs the number.
 
 **From another device.** Do not take `127.0.0.1` out of `compose.yaml`: the password would then go through the network
 readable. Two ways are encrypted:

@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Episode, Item, Job, Reason, Seen, Sound, Work } from './api';
+import type { Episode, Item, Job, Reason, Seen, Sound, Source, Work } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -19,6 +19,16 @@ export function standing(item: Item): { mark: Mark; text: string } {
 	if (item.open) return { mark: 'doubt', text: `Done, ${item.open} to check` };
 	return item.subtitle ? { mark: 'done', text: 'Done' } : { mark: 'new', text: 'New' };
 }
+
+const NO_POSTERS: Record<string, (name: string) => string> = {
+	off: (name) => `Posters from ${name} are off until you allow them.`,
+	address: (name) => `Captionarr may not use the address for ${name}. Plain http works for the home network only.`,
+	full: () => 'There are more posters than Captionarr keeps in memory, so some are missing.',
+	key: (name) => `${name} did not accept its key, or there is none. Put it into ${name.toLowerCase()}.key in the config folder.`,
+	away: (name) => `${name} does not answer, so its posters may be missing.`,
+	answer: (name) => `${name} gave an answer that Captionarr does not understand, so its posters may be missing.`
+};
+export const noPosters = (source: Source) => NO_POSTERS[source.state]?.(source.name) ?? '';
 
 const ACTIONS: Record<string, string> = {
 	speech: 'Listening to the dub',
@@ -143,8 +153,6 @@ const NOT_KEPT: Record<string, string> = {
 	episode: 'Write the episode like S01E05, S01E05-E06, E12, OVA 1 or film. Nothing was kept.',
 	same_title: 'Two shows have this title. Choose one of them in the list.',
 	name: 'This is no name. It needs a letter and at most 120 signs. Nothing was kept.',
-	many: 'That would be more than 2000 names for this show. Nothing was kept.',
-	size: 'That is too much at once, so nothing was kept. Add it in parts.',
 	version: 'Another version of Captionarr wrote this library, so nothing was kept. Use the same version for both.',
 	silent: 'Captionarr does not answer, so it is not known whether this was kept.',
 	files: FILES
@@ -156,9 +164,15 @@ const HOLDS: Record<string, string> = {
 	closed: 'the folder for the subtitles cannot be written to.',
 	not_allowed: 'the speech service has to be allowed first, on the page Access.',
 	service_away: 'the speech service does not answer or is busy.',
+	names_away: 'a service for character names does not answer. The videos that are left wait for it, for about an hour at most.',
 	key: 'the key file for the speech service is missing or has another key. Copy speech.key from that computer into the config folder.',
 	clock: 'the clock of this computer and the one of the speech service differ.',
 	model: 'the speech model is missing or does not run here.',
+	repair_key: 'the key for OpenRouter is missing or not valid. Put it into openrouter.key in the config folder.',
+	repair_off: 'OpenRouter, which repairs misheard lines, has to be allowed first, on the page Access.',
+	repair_credit: 'your account at OpenRouter has no credit left.',
+	repair_limit: 'the spending limit for the repair of lines is reached. It goes on by itself once there is room again.',
+	repair_away: 'OpenRouter does not answer.',
 	another_run: 'another run is at work, or was stopped less than 15 minutes ago.',
 	trouble: 'the log of the Captionarr container says why.'
 };

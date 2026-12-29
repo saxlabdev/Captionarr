@@ -26,6 +26,25 @@ export interface Item {
 	state: 'working' | 'attention' | 'waiting' | 'idle';
 	subtitle: boolean;
 	open: number;
+	show: number | null;
+}
+
+/** The version of each picture of a show. */
+export interface Pictures {
+	show: number;
+	poster: string | null;
+	backdrop: string | null;
+}
+
+export interface Source {
+	name: string;
+	state: 'new' | 'good' | 'off' | 'address' | 'key' | 'away' | 'answer' | 'full';
+}
+
+export interface Artwork {
+	looking: boolean;
+	shows: Pictures[];
+	sources: Source[];
 }
 
 export interface Library {
@@ -157,7 +176,7 @@ export interface Sample {
 }
 
 export interface Work {
-	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'key' | 'clock' | 'model' | 'another_run' | 'trouble' | null;
+	worker: 'idle' | 'working' | 'nothing' | 'videos_away' | 'closed' | 'not_allowed' | 'service_away' | 'names_away' | 'key' | 'clock' | 'model' | 'repair_key' | 'repair_off' | 'repair_credit' | 'repair_limit' | 'repair_away' | 'another_run' | 'trouble' | null;
 	order: number;
 	answer: 'sample' | 'all' | 'stop' | null;
 	end: 'done' | 'nothing_ready' | 'failed' | null;
@@ -214,20 +233,7 @@ export interface Folders {
 	more: boolean;
 }
 
-export interface Counted {
-	show: number;
-	title: string;
-	year: number | null;
-	found: number;
-	own: number;
-}
-
-export interface ShowNames {
-	lookup: boolean;
-	shows: Counted[];
-}
-
-export interface Source {
+export interface NameSource {
 	service: string;
 	page: string;
 }
@@ -242,10 +248,9 @@ export interface Name {
 
 export interface Names {
 	show: number;
-	title: string;
 	answer: string;
 	names: Name[];
-	sources: Source[];
+	sources: NameSource[];
 }
 
 export interface Choice {

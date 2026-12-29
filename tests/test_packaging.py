@@ -71,8 +71,8 @@ class ComposeTest(unittest.TestCase):
             self.assertIn(line, self.text)
         self.assertIn("--state /config/state", self.text)
 
-    def test_the_service_is_offline_built_from_standard_and_reaps_children(self):
-        self.assertIn("network_mode: none", self.text)
+    def test_the_service_is_built_from_standard_and_reaps_children(self):
+        self.assertIn("CAPTIONARR_REPAIR_KEY: /config/openrouter.key", self.text)
         self.assertIn("target: standard\n    image: captionarr\n", self.text)
         self.assertIn("CAPTIONARR_DEVICE: ${CAPTIONARR_DEVICE:-}", self.text)  # never the processor by itself
         self.assertIn("init: true", self.text)
@@ -166,7 +166,7 @@ class InstallPageTest(unittest.TestCase):
         self.assertIn("/models", page)
         self.assertIn("/config", page)
         self.assertIn("what leaves the machine", page.lower())
-        self.assertIn("nothing, until a provider is enabled", page.lower())
+        self.assertIn("only what you allow on the page access", page.lower())
 
     def test_the_page_names_the_default_model_and_the_zero_word_run(self):
         page = (ROOT / "docs/install.md").read_text(encoding="utf-8")

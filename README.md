@@ -7,13 +7,13 @@ English performance, recovers uncertain lines where possible and publishes reada
 your media. The aim is to let you approve a name once, watch a season and correct an occasional line without
 reprocessing the whole show.
 
-**Status · pre-release `v0.1.0-pre.3`.** The normal and web images can be pulled from
-`ghcr.io/saxlabdev/captionarr`. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/ROADMAP.md#where-it-stands).
+**Status · pre-release `v0.1.0-pre.4`.** The normal and web images can be pulled from
+`ghcr.io/saxlabdev/captionarr`. There is no `latest` tag and the NVIDIA image is not published yet. See [Install](docs/install.md) and [where the work stands](docs/PLAN.md#now-the-subtitles).
 
 **What it does now:** the container works through your library once you said so on the dashboard, after one sample.
 
-**What it cannot do yet:** some stretches of dialogue get no punctuation, and songs can get words that nobody said, so
-watch the sample before you go on. There is no editor, and it has not passed the quality checks needed for a release.
+**What it cannot do yet:** names of characters are often wrong unless you turn on name lookup, and songs can get words
+that nobody said, so watch the sample before you go on. There is no editor, and it has not passed the quality checks needed for a release.
 Subtitles go into a folder of their own or, if you ask for it, beside the videos. This repository also defines the 1.0 scope, development rules and acceptance tests.
 
 ## What the first working version must prove
@@ -27,10 +27,10 @@ Subtitles go into a folder of their own or, if you ask for it, beside the videos
 
 | If you want to… | Read |
 | --- | --- |
-| See the user experience | [Product](PRODUCT.md) |
-| Find a milestone and its exit criteria | [Roadmap](docs/ROADMAP.md) |
-| Understand the scope and first decisions | [Plan](docs/PLAN.md) · [Decision index](docs/decisions/README.md) |
-| Work on the pipeline | [Architecture](docs/ARCHITECTURE.md) · [Quality](docs/QUALITY.md) |
+| Know the goal, what comes next and the targets | [Plan](docs/PLAN.md) |
+| See what was tested, and the results | [Results](docs/benchmarks/README.md) |
+| Know what was decided, and why | [Decisions](docs/DECISIONS.md) |
+| Work on the pipeline | [Architecture](docs/ARCHITECTURE.md) |
 | Take an issue or review a change | [Development](docs/DEVELOPMENT.md) · [Agent instructions](AGENTS.md) |
 | Install it | [Install from source, the pre-release or a container](docs/install.md) |
 

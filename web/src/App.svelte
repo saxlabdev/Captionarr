@@ -6,11 +6,11 @@
 	import Appearance from './pages/Appearance.svelte';
 	import Dashboard from './pages/Dashboard.svelte';
 	import Door from './pages/Door.svelte';
-	import Glossary from './pages/Glossary.svelte';
 	import Library from './pages/Library.svelte';
 	import Names from './pages/Names.svelte';
 	import Questions from './pages/Questions.svelte';
 	import Review from './pages/Review.svelte';
+	import Show from './pages/Show.svelte';
 
 	const PAGES = [
 		{ path: '/', name: 'Dashboard', icon: 'M3 9.5 10 3l7 6.5V17h-5v-4.5H8V17H3Z', page: Dashboard },
@@ -19,9 +19,10 @@
 		{ path: '/review', name: 'Review', icon: 'M3 4h14v9.5h-7L6 17v-3.500H3ZM6.5 7.500h7M6.5 10.300h4', page: Review },
 		{ path: '/appearance', name: 'Appearance', icon: 'M10 3a7 7 0 1 0 0 14c1.5 0 1.7-1 1.2-2-.6-1.2.1-2.2 1.5-2.200H15a2 2 0 0 0 2-2C17 6.3 14 3 10 3ZM6.5 9.500h0M9 6.500h0M12.8 7h0', page: Appearance }
 	];
-	const NAMES = { path: '/names', name: 'Names', page: Glossary }; // the page Library leads there
 	const ACCESS = { path: '/access', name: 'Access', page: Access };
-	const open = $derived([...PAGES, NAMES, ACCESS].find((p) => p.path === route.path) ?? PAGES[0]!);
+	/** The number of an episode, on the page of its show. */
+	const one = $derived(Number(/^\/library\/(\d+)$/.exec(route.path)?.[1] ?? 0));
+	const open = $derived([...PAGES, ACCESS].find((p) => p.path === (one ? '/library' : route.path)) ?? PAGES[0]!);
 	const waiting = $derived(live.held.length + live.places.length);
 	let main: HTMLElement | undefined = $state();
 	function skip(event: MouseEvent) {
@@ -44,12 +45,12 @@
 <div class="frame" onclick={route.follow}>
 	<a class="skip" href="#content" onclick={skip}>Skip to the content</a>
 	<header>
-		<p class="name">Captionarr</p>
+		<p class="name"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M7 14h11M21.500 14H25M7 20h5M15.500 20H25" /></svg>Captionarr</p>
 		<nav aria-label="Pages">
 			<ul>
 				{#each PAGES as { path, name, icon } (path)}
 					<li>
-						<a href={path} aria-current={open.path === path ? 'page' : open === NAMES && path === '/library' ? 'true' : undefined}>
+						<a href={path} aria-current={open.path === path ? (one ? 'true' : 'page') : undefined}>
 							<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d={icon} /></svg>
 							<span>{name}</span>
 							{#if path === '/review' && waiting}
@@ -69,7 +70,7 @@
 	</header>
 	<main id="content" tabindex="-1" bind:this={main}>
 		{#if door.madeUp}<p class="made-up">Everything here is made up. Start Captionarr with <code>--state</code> to see your own library.</p>{/if}
-		<open.page />
+		{#if one}{#key one}<Show id={one} />{/key}{:else}<open.page />{/if}
 	</main>
 </div>
 {/if}
@@ -88,14 +89,25 @@
 		flex-direction: column;
 		gap: 1.5rem;
 		padding: 1.5rem 0.9rem;
-		background: var(--panel);
+		background: var(--back);
 		border-right: 1px solid var(--line);
 	}
 	.name {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
 		padding: 0 0.7rem;
 		font-weight: 720;
 		font-size: 1.15rem;
 		letter-spacing: -0.02em;
+	}
+	.name svg {
+		border-radius: var(--small);
+		background: var(--fill);
+		fill: none;
+		stroke: var(--on-fill);
+		stroke-width: 3;
+		stroke-linecap: round;
 	}
 	nav li + li {
 		margin-top: 0.2rem;
@@ -106,7 +118,7 @@
 		gap: 0.7rem;
 		min-height: 2.75rem;
 		padding: 0 0.7rem;
-		border-radius: 8px;
+		border-radius: var(--small);
 		color: var(--soft);
 		text-decoration: none;
 	}
@@ -134,7 +146,7 @@
 		margin-left: auto;
 		min-width: 1.5rem;
 		padding: 0 0.4rem;
-		border-radius: 99px;
+		border-radius: var(--pill);
 		background: var(--fill);
 		color: var(--on-fill);
 		font-size: 0.8rem;
@@ -188,7 +200,7 @@
 	}
 	main {
 		width: 100%;
-		max-width: 68rem;
+		max-width: 84rem;
 		padding: 1.5rem clamp(1rem, 4vw, 3rem) 4rem;
 	}
 	main:focus {
@@ -205,7 +217,7 @@
 		top: 0.5rem;
 		left: 0.5rem;
 		padding: 0.6rem 1rem;
-		border-radius: 8px;
+		border-radius: var(--small);
 		background: var(--fill);
 		color: var(--on-fill);
 	}

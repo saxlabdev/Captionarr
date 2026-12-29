@@ -23,12 +23,12 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, answers, demo, folders, jobs, presence, reasons, record, sharing, shownames, themes, views, web, work
+from captionarr import access, answers, artwork, demo, folders, jobs, presence, reasons, record, sharing, shownames, themes, views, web, work
 from captionarr.store import Store
 
 GOOD = "a made-up password"
 PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
-         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos", "/api/v1/names", "/api/v1/names/1",
+         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos", "/api/v1/names/1", "/api/v1/artwork", "/api/v1/artwork/1/poster",
          "/api/v1/videos/asks/which_episode", "/api/v1/openapi.json")  # fmt: skip
 
 
@@ -125,13 +125,22 @@ class Addresses(Served):
             self.assertEqual(answer.headers["x-content-type-options"], "nosniff")
             self.assertIn(demo.OTHER, [i["work"] for i in json.load(answer)["items"]])
 
+    def test_a_show_has_pictures_and_nothing_else_is_served_as_one(self):
+        show = self.json("/api/v1/artwork")["shows"][0]["show"]
+        for kind in ("poster", "backdrop"):
+            with self.get(f"/api/v1/artwork/{show}/{kind}") as answer:
+                self.assertEqual((answer.status, answer.headers["content-type"]), (200, "image/png"))
+                self.assertTrue(answer.read().startswith(b"\x89PNG"))
+        self.assertEqual(self.get("/api/v1/artwork/999/poster").status, 404)
+        self.assertEqual(self.get(f"/api/v1/artwork/{show}/other").status, 422)
+
     def test_a_wrong_number_is_refused(self):
         for query in ("limit=0", "limit=201", "before=-1", "before=x", f"before={2**63}"):
             self.assertEqual(self.get(f"/api/v1/jobs?{query}").status, 422, query)
 
     def test_nothing_can_be_changed(self):
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work", "/api/v1/folders"} if method == "POST" else set()):  # see Answers
+            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work", "/api/v1/folders", "/api/v1/names/1"} if method == "POST" else set()):  # see Answers
                 self.assertEqual(self.change(page, method).status, 405, (method, page))
 
     def test_there_is_no_page_that_loads_something_from_elsewhere(self):
@@ -151,7 +160,7 @@ class Closed(Served):
 
     def test_every_address_but_the_way_in_says_nothing(self):
         ways_in = {(m, p) for m, p in self.every_address() if (m, p) in web.OPEN}
-        shell = {"/", "/library", "/names", "/questions", "/review", "/appearance", "/access", "/theme.js", "/icon.svg",
+        shell = {"/", "/library", "/questions", "/review", "/appearance", "/access", "/theme.js", "/icon.svg",
                  "/themes.css"}  # fmt: skip
         self.assertEqual(web.OPEN, {("GET", p) for p in (*shell, "/api/v1/access")} | {
             ("POST", "/api/v1/access/setup"), ("POST", "/api/v1/access/session"),
@@ -517,35 +526,27 @@ class Answers(Served):
         self.assertEqual((lines[1]["about"], lines[1]["result"]), (f"folder {one['number']}: anime", "done"))
         self.assertNotIn(one["name"], json.dumps(lines))
 
-    def test_a_person_says_which_names_a_show_has(self):
-        all_of_them = self.json("/api/v1/names")
-        show = next(s for s in all_of_them["shows"] if s["found"])
-        path, first = f"/api/v1/names/{show['show']}", self.json(f"/api/v1/names/{show['show']}")
-        self.assertEqual((all_of_them["lookup"], len(first["names"]), show["own"]), (False, show["found"], 0))
-        one = first["names"][0]["name"]
-        before = self.dump()
-        right = {"name": one, "answer": "is", "text": "Private Name", "seen": 0}
-        for end, given, expected in (
-            ("add", {"names": []}, (422, "request")), ("add", {"names": "Vess"}, (422, "request")),
-            ("add", {"names": ["Vess", "12"]}, (422, "name")), ("add", {"names": ["x" * 17000]}, (413, "size")),
-            ("say", {**right, "text": ""}, (422, "name")), ("say", {**right, "seen": 7}, (409, "changed")),
-            ("say", {**right, "answer": "maybe"}, (422, "request")), ("say", {**right, "name": "Nobody"}, (409, "changed")),
+    def test_a_person_says_what_holds_for_a_name_of_a_show(self):
+        (show,) = self.store.db.execute("SELECT DISTINCT show FROM show_name").fetchone()
+        path = f"/api/v1/names/{show}"
+        one = self.json(path)["names"][0]["name"]
+        before, right = self.dump(), {"name": one, "answer": "is", "text": "Private Name", "seen": 0}
+        for given, expected in (
+            ({**right, "text": ""}, (422, "name")), ({**right, "seen": 7}, (409, "changed")), ({}, (422, "request")),
+            ({**right, "answer": "maybe"}, (422, "request")), ({**right, "name": "Nobody"}, (409, "changed")),
         ):  # fmt: skip
-            status, said = self.said(f"{path}/{end}", "POST", given)
+            status, said = self.said(path, "POST", given)
             self.assertEqual((status, said["reason"]), expected, given)
-        self.assertEqual(self.said("/api/v1/names/99/add", "POST", {"names": ["Vess"]})[1]["reason"], "changed")
-        self.assertEqual(self.get("/api/v1/names/99").status, 409)
+        self.assertEqual((self.said("/api/v1/names/99", "POST", right)[0], self.get("/api/v1/names/99").status), (409, 409))
         for wrong, status in (({"Cookie": None}, 401), ({"X_Captionarr_Key": None}, 403), ({"Origin": None}, 403)):
-            self.assertEqual(self.said(f"{path}/say", "POST", right, **wrong)[0], status)
+            self.assertEqual(self.said(path, "POST", right, **wrong)[0], status)
         self.assertEqual(self.dump(), before)
-        status, now = self.said(f"{path}/say", "POST", right)
+        status, now = self.said(path, "POST", right)
         self.assertEqual((status, now), (200, self.json(path)))
         self.assertEqual([n["text"] for n in now["names"] if n["name"] == one], ["Private Name"])
-        now = self.said(f"{path}/add", "POST", {"names": ["Vess", "Sable Quay"]})[1]
-        self.assertEqual([n["name"] for n in now["names"] if not n["services"]], ["Vess", "Sable Quay"])
         lines = self.json("/api/v1/record?what=answer")["lines"]
-        self.assertEqual([x["about"] for x in lines[:2]], [f"names of show {show['show']}: {what}" for what in ("2 added", "is")])
-        self.assertFalse([w for w in ("Private", "Vess", one) if w in json.dumps(lines)])
+        self.assertEqual((lines[0]["about"], lines[0]["result"]), (f"a name of show {show}: is", "done"))
+        self.assertFalse([w for w in ("Private", one) if w in json.dumps(lines)])
 
 
 class Real(Served):
@@ -629,7 +630,7 @@ class Pages(Served):
         return web.make(folder, built)
 
     def test_every_page_is_the_same_file_and_may_load_its_own_only(self):
-        for place in web.PLACES:
+        for place in (*web.PLACES, "/library/12"):
             with self.get(place) as answer:
                 self.assertEqual((answer.status, answer.read().decode()), (200, self.HOME))
                 self.assertEqual(answer.headers.get_content_type(), "text/html")
@@ -664,7 +665,7 @@ class Pages(Served):
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
                  answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice,
                  reasons.Reason, reasons.Reasons, reasons.Seen, reasons.Listed, folders.Named, folders.Offered, folders.Folders,
-                 shownames.Counted, shownames.ShowNames, shownames.Source, shownames.Name, shownames.Names,
+                 artwork.Pictures, artwork.Source, artwork.Artwork, shownames.NameSource, shownames.Name, shownames.Names,
                  web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 

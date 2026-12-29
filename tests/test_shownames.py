@@ -20,7 +20,7 @@ class Names(unittest.TestCase):
         self.store = self.enterContext(Store(top / "state"))
         library.add(self.store, top / "media", "anime")
         library.sweep(self.store, now=0)
-        self.show, self.other = (one.show for one in shownames.shows(self.store).shows)
+        self.show, self.other = (n for n, in self.store.db.execute("SELECT id FROM show ORDER BY title"))
         for service, entry, text in (("wikidata", "Q7", "Orin Vale"), ("ann", "11", "Orin Vale"), ("ann", "11", "Quillon")):
             sql = "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, ?, ?, ?, 1)"
             self.store.db.execute(sql, (self.show, service, entry, text))
@@ -54,29 +54,16 @@ class Names(unittest.TestCase):
             ("wikidata", "https://www.wikidata.org/wiki/Q7"),
             ("ann", "https://www.animenewsnetwork.com/encyclopedia/anime.php?id=11"),
         ])  # fmt: skip
-        self.assertEqual((now.title, now.answer, self.rows(self.other)), ("Glass Tide", "unused", {}))
-        self.store.db.execute("UPDATE file SET state = 'ready', reason = 'no_captions'")
-        self.assertEqual(shownames.names(self.store, self.show).answer, "no_number")
-
-    def test_added_names_hold_for_this_show_alone(self):
-        shownames.add(self.store, self.show, ["Vess", "Sable  Harbor", "Vess"])
-        self.assertEqual(self.holds(), {"Orin Vale": "wiki_metadata", "Quillon": "wiki_metadata",
-                                        "Vess": "personal", "Sable Harbor": "personal"})  # fmt: skip
-        self.assertEqual((self.holds(self.other), self.rows()["Vess"].services), ({}, ()))
-        self.assertEqual([(s.title, s.found, s.own) for s in shownames.shows(self.store).shows],
-                         [("Glass Tide", 2, 2), ("Paper Moon", 0, 0)])  # fmt: skip
-
-    def test_adding_changes_nothing_that_was_decided(self):
-        self.say("Orin Vale", "is", "Orrin Vale")
-        self.say("Quillon", "out")
-        before = self.store._all("SELECT * FROM spelling_choice")
-        shownames.add(self.store, self.show, ["Orin Vale", "Quillon", "Orrin Vale"])
-        self.assertEqual(self.store._all("SELECT * FROM spelling_choice"), before)
+        self.assertEqual((now.answer, self.rows(self.other)), ("no_number", {}))
+        self.assertEqual(shownames.names(self.store, self.show, titles=True).answer, "open")
+        self.store.db.execute("UPDATE file SET state = 'skipped', reason = 'official_captions'")
+        self.assertEqual(shownames.names(self.store, self.show).answer, "unused")
 
     def test_a_corrected_name_replaces_the_found_one(self):
         self.say("Orin Vale", "is", " Orrin Vale ")
         self.assertEqual(self.holds(), {"Orrin Vale": "personal", "Quillon": "wiki_metadata"})
         self.assertEqual(self.rows()["Orin Vale"].text, "Orrin Vale")
+        self.assertEqual(self.holds(self.other), {})  # for this show alone
         self.say("Orin Vale", "open")
         self.assertEqual(self.holds(), {"Orin Vale": "wiki_metadata", "Quillon": "wiki_metadata"})
 
@@ -88,11 +75,6 @@ class Names(unittest.TestCase):
         self.say("Orin Vale", "open")  # and not the older correction
         self.assertEqual(self.rows()["Orin Vale"].text, "Orin Vale")
         self.assertIn("Orin Vale", self.holds())
-
-    def test_an_added_name_is_gone_once_it_is_taken_back(self):
-        shownames.add(self.store, self.show, ["Vess"])
-        self.say("Vess", "open")
-        self.assertEqual((self.holds().get("Vess"), "Vess" in self.rows()), (None, False))
 
     def test_what_a_person_said_stays_when_the_lookup_is_forgotten(self):
         self.say("Orin Vale", "is", "Orrin Vale")
@@ -111,29 +93,18 @@ class Names(unittest.TestCase):
             with self.assertRaisesRegex(Refused, "changed"):
                 shownames.names(self.store, show)
             with self.assertRaisesRegex(Refused, "changed"):
-                shownames.add(self.store, show, ["Vess"])
+                shownames.say(self.store, show, "Quillon", "out", None, 0)
 
-    def test_what_is_no_name_is_refused_and_nothing_of_it_is_kept(self):
+    def test_what_is_no_name_is_refused(self):
         for text in ("", "  ", "x" * 121, "\ud800", "12", "a\x07b", None):
             self.assertEqual(self.refused("Quillon", "is", text), "name", repr(text))
-            if text is not None:
-                with self.assertRaisesRegex(Refused, "name"):
-                    shownames.add(self.store, self.show, ["Vess", text])
-        self.assertNotIn("Vess", self.rows())
-
-    def test_there_is_a_limit_for_each_show(self):
-        shownames.add(self.store, self.show, [f"Name {n}" for n in range(shownames.MOST)])
-        with self.assertRaisesRegex(Refused, "many"):
-            shownames.add(self.store, self.show, ["Vess"])
-        shownames.add(self.store, self.other, ["Vess"])
 
     def test_an_older_version_has_the_choices_but_leaves_nothing_out(self):
         self.say("Quillon", "out")
-        shownames.add(self.store, self.show, ["Vess"])
+        self.say("Orin Vale", "is", "Orrin Vale")
         st.migrate(self.store.db, self.store.folder, MIGRATIONS.index(LEFT_OUT))
         st.migrate(self.store.db, self.store.folder)
-        self.assertEqual({n: r.text for n, r in self.rows().items()},
-                         {"Orin Vale": "Orin Vale", "Quillon": "Quillon", "Vess": "Vess"})  # fmt: skip
+        self.assertEqual({n: r.text for n, r in self.rows().items()}, {"Orin Vale": "Orrin Vale", "Quillon": "Quillon"})
 
 
 if __name__ == "__main__":

@@ -398,6 +398,21 @@ UNDONE = (
 OFFERED = (("CREATE TABLE offered (id INTEGER PRIMARY KEY AUTOINCREMENT, path BLOB NOT NULL UNIQUE) STRICT",),
            ("DROP TABLE offered",))  # fmt: skip
 
+# What was asked of a service that costs money, before it is sent. ``held`` is the most that it can cost and counts until
+# there is a ``cost``. Without an ``answer`` it is not known whether it was billed, unless the cost is 0.
+PAID = (
+    (
+        """CREATE TABLE paid_request (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, transcript INTEGER NOT NULL REFERENCES transcript (id),
+            model TEXT NOT NULL, question TEXT NOT NULL, held REAL NOT NULL CHECK (held > 0),
+            cost REAL CHECK (cost >= 0), answer TEXT, created REAL NOT NULL
+        ) STRICT""",
+        "CREATE INDEX paid_request_transcript ON paid_request (transcript)",
+        "CREATE INDEX paid_request_created ON paid_request (created)",
+    ),
+    ("DROP TABLE paid_request",),
+)
+
 # A personal choice that a name is not used for its show. An older version knows only spellings, so there it is one: the
 # name as it was found.
 LEFT_OUT = (("CREATE TABLE left_out (choice INTEGER PRIMARY KEY REFERENCES spelling_choice (id)) STRICT",),
@@ -405,5 +420,5 @@ LEFT_OUT = (("CREATE TABLE left_out (choice INTEGER PRIMARY KEY REFERENCES spell
 
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE, OFFERED, LEFT_OUT,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE, OFFERED, PAID, LEFT_OUT,
 )  # fmt: skip

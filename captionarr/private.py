@@ -21,7 +21,7 @@ class Refused(Exception):
     this may not leave the computer. ``version``: another Captionarr wrote the library.
 
     An answer to a question about the library: ``changed``: it is asked no longer, or in another way. ``title``,
-    ``episode`` or ``name``: this is none. ``same_title``: two shows have it. ``many``: there is no room for more."""
+    ``episode`` or ``name``: this is none. ``same_title``: two shows have it."""
 
     def __init__(self, reason: str, wait: int = 0):
         super().__init__(reason)

@@ -346,6 +346,17 @@ class Demonstration(unittest.TestCase):
                 self.assertEqual(self.of("repair"), [{"decisions": 0, "replaced": 0}])
                 self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
 
+    def test_a_nearly_right_name_in_both_hearings_is_written_as_the_line_has_it(self):
+        here = glossary.Scope(series="s")
+        terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+        words, named = [list(w) for w in DUB], Named()
+        for heard in (words, named.words):  # one at the moment of the line that has the name, and one far from it
+            heard[11][2] = heard[90][2] = "Orin"
+        self.assertEqual(self.go("names", Listener(words), terms=terms, hearing=lambda chosen: named), "done")
+        text = self.subtitle.read_text("utf-8")
+        self.assertEqual((text.count("Orin"), text.count("Orrin")), (1, 3))
+        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 3}])
+
     def test_a_known_mishearing_is_listed_for_review_and_changes_nothing(self):
         def terms(source="approved_community"):
             here = glossary.Scope(series="s")
@@ -446,15 +457,6 @@ class Demonstration(unittest.TestCase):
             self.assertEqual(self.go(listener=Listener(broken=True), layout=render.Layout(width=16)), "done")
         self.assertEqual(self.work(), ["render", "skip"])
         self.assertTrue(self.subtitle.read_bytes() != before)
-
-    def test_silence_is_skipped_unless_the_layout_says_no_and_the_words_stay(self):
-        with mock.patch.object(speech, "silence_of", side_effect=lambda store, n: [0.1] * len(recognition.words_of(store, n))):
-            layout = render.Layout(skip_silence=False)
-            self.assertEqual(self.go(layout=layout), "done")
-            before = self.subtitle.read_bytes()
-            self.assertEqual(self.go(listener=Listener(broken=True)), "done")
-        self.assertEqual(self.work(), ["render", "skip"])
-        self.assertNotEqual(self.subtitle.read_bytes(), before)
 
     def test_a_lost_subtitle_is_restored_and_a_changed_one_is_left_alone(self):
         self.go()

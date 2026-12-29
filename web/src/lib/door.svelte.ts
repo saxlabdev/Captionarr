@@ -79,9 +79,8 @@ class Way {
 	folder = (number: number, kind: 'anime' | 'mixed', then: (now: Folders) => void) =>
 		this.#send('POST', '/api/v1/folders', then, { number, kind });
 
-	/** What a person says about the names of a show. */
-	names = (show: number, end: 'add' | 'say', body: object, then: (now: Names) => void) =>
-		this.#send('POST', `/api/v1/names/${show}/${end}`, then, body);
+	/** What a person says about a name of a show. */
+	name = (show: number, said: object, then: (now: Names) => void) => this.#send('POST', `/api/v1/names/${show}`, then, said);
 
 	/** Null if it worked. */
 	async #send<T>(method: string, path: string, then: (said: T) => void, body?: object): Promise<No | null> {

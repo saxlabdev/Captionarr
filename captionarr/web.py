@@ -28,10 +28,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import Field
 from starlette.exceptions import HTTPException
 
-from . import answers, demo, folders, presence, reasons, record, remote, sharing, shownames, themes, views, work
+from . import answers, artwork, demo, folders, presence, reasons, record, remote, sharing, shownames, themes, views, work
 from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -40,10 +39,11 @@ HOST = "127.0.0.1"
 PORT = 8686
 PAGES = pathlib.Path(__file__).parents[1] / "web" / "dist"  # made by "npm run build" in web/
 FILES = ("theme.js", "icon.svg")  # what the page names beside its assets
-PLACES = ("/", "/library", "/names", "/questions", "/review", "/appearance", "/access")  # the pages. All of them are one file
+PLACES = ("/", "/library", "/questions", "/review", "/appearance", "/access")  # the pages. All of them are one file
 DOOR = "/api/v1/access"
 SETUP, SESSION, SESSIONS = f"{DOOR}/setup", f"{DOOR}/session", f"{DOOR}/sessions"
 PROOF = f"{DOOR}/proof"
+OF_SHOW = re.compile(r"/library/[0-9]{1,18}")  # the page of one show, by the number of one of its episodes
 # What answers without a session, and nothing else does: the empty page with its files, and the way in.
 OPEN = {("GET", path) for path in (*PLACES, *(f"/{name}" for name in FILES), "/themes.css", DOOR)} | {
     ("POST", SETUP),
@@ -56,7 +56,7 @@ KEY = b"x-captionarr-key"  # comes along with every change
 LARGEST = 16384  # bytes of a request
 STATUS = {"code": 403, "password": 403, "short": 422, "long": 422, "wait": 429, "session": 401, "setup": 409,
           "done": 409, "proof": 403, "share": 404, "permission": 403, "version": 503, "changed": 409, "same_title": 409, "title": 422,
-          "episode": 422, "name": 422, "many": 409}  # fmt: skip
+          "episode": 422, "name": 422}  # fmt: skip
 EVERY = 1.0  # seconds between two looks at the store while a page listens
 SAFE = (
     (b"cache-control", b"no-store"),
@@ -170,13 +170,8 @@ class ForFolder:
 
 
 @dataclass(frozen=True)
-class NewNames:
-    names: Annotated[list[str], Field(min_length=1)] = field(repr=False)
-
-
-@dataclass(frozen=True)
 class ForName:
-    """``name`` is as it was found or added, and ``seen`` is the number of the choice that the page showed."""
+    """``name`` is as it was found, and ``seen`` is the number of the choice that the page showed."""
 
     name: str = field(repr=False)
     answer: Literal["is", "out", "open"]
@@ -219,7 +214,8 @@ class Guard:
         if known:
             state["token"] = token
         file = method == "GET" and path.startswith(OPEN_FILES) and ".." not in path.split("/")
-        if file or ("GET" if method == "HEAD" else method, path) in OPEN:
+        page = method in ("GET", "HEAD") and OF_SHOW.fullmatch(path)
+        if file or page or ("GET" if method == "HEAD" else method, path) in OPEN:
             change = False
         elif not known:
             return 401, "session"
@@ -286,7 +282,9 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     access = app.state.access = Access(folder)
     app.add_middleware(Guard, access=access, address=address)
     app.state.ending = lambda: False
-    shared = app.state.sharing = sharing.Sharing(access, demo.SHARES if made_up else remote.known())
+    shares_ = demo.SHARES if made_up else (*remote.known(), *artwork.known())
+    shared = app.state.sharing = sharing.Sharing(access, shares_)
+    gallery = app.state.gallery = demo.Gallery(folder) if made_up else artwork.Gallery(folder, shared)
 
     @app.exception_handler(Refused)
     def refused(_, no: Refused):
@@ -374,6 +372,17 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     def library(after: Number = 0, limit: Limit = views.MOST) -> views.Library:
         return views.ask(folder, views.library, after, limit)
 
+    @app.get("/api/v1/artwork")
+    def pictures() -> artwork.Artwork:
+        """Which shows have a poster or a backdrop. Asking may begin a visit to the services that are allowed."""
+        return gallery.look()
+
+    @app.get("/api/v1/artwork/{show}/{kind}", response_class=Response)
+    def picture(show: int, kind: Literal["poster", "backdrop"]):
+        if found := gallery.picture(show, kind):
+            return Response(found.data, media_type=found.type)
+        raise HTTPException(404)
+
     @app.get("/api/v1/review")
     def review(limit: Limit = views.MOST) -> views.Review:
         return views.ask(folder, views.review, limit)
@@ -448,30 +457,18 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
             folders.choose(store, given.number, given.kind)
         return named()
 
-    @app.get("/api/v1/names")
-    def shows_with_names() -> shownames.ShowNames:
-        allowed = any(one.allowed for one in shared.choices() if one.purpose == "character names")
-        with answers.opened(folder) as store:
-            return shownames.shows(store, allowed)
-
     @app.get("/api/v1/names/{show}")
     def names_of(show: int) -> shownames.Names:
+        titles = any(one.allowed for one in shared.choices() if one.id == sharing.ANILIST.id)
         with answers.opened(folder) as store:
-            return shownames.names(store, show)
+            return shownames.names(store, show, titles)
 
-    def told(request: Request, show: int, what: str, answer, *given) -> shownames.Names:
-        about = f"names of show {show}: {what}"  # and never which ones
-        with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
-            answer(store, show, *given)
-        return names_of(show)
-
-    @app.post("/api/v1/names/{show}/add")
-    def add_names(show: int, given: NewNames, request: Request) -> shownames.Names:
-        return told(request, show, f"{len(given.names)} added", shownames.add, given.names)
-
-    @app.post("/api/v1/names/{show}/say")
+    @app.post("/api/v1/names/{show}")
     def for_name(show: int, given: ForName, request: Request) -> shownames.Names:
-        return told(request, show, given.answer, shownames.say, given.name, given.answer, given.text, given.seen)
+        about = f"a name of show {show}: {given.answer}"  # and never which one
+        with access.record.doing("answer", label(request.state.token), about), answers.opened(folder, True) as store:
+            shownames.say(store, show, given.name, given.answer, given.text, given.seen)
+        return names_of(show)
 
     @app.get("/api/v1/events", response_class=EventSourceResponse)
     async def events(
@@ -515,6 +512,7 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         return app
     for place in PLACES:
         app.add_api_route(place, lambda: FileResponse(pages / "index.html"), include_in_schema=False)
+    app.add_api_route("/library/{item:int}", lambda item: FileResponse(pages / "index.html"), include_in_schema=False)
     for name in FILES:
         app.add_api_route(f"/{name}", lambda name=name: FileResponse(pages / name), include_in_schema=False)
     app.mount("/assets", StaticFiles(directory=pages / "assets"))

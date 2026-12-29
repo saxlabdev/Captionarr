@@ -2,6 +2,7 @@
 	import type { Job } from '../lib/api';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
+	import Poster from '../lib/Poster.svelte';
 	import Work from './Work.svelte';
 	import { action, ago, episode, finished, reason, show, type Mark as Shape } from '../lib/words';
 
@@ -37,6 +38,7 @@
 		{#each jobs as job (job.id)}
 			{const item = $derived(live.items.get(job.item))}
 			<li>
+				<span class="thumb"><Poster show={item?.show} /></span>
 				<Mark mark={shape(job)} />
 				<div>
 					<p class="title">{show(item)}</p>
@@ -104,6 +106,10 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 		column-gap: 1.25rem;
+	}
+	.thumb {
+		flex: none;
+		width: 2.2rem;
 	}
 	li div {
 		min-width: 0;

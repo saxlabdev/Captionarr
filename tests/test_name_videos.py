@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import backup, library, naming
+from captionarr import backup, library, naming, rewrite
 from captionarr import store as st
 from captionarr.migrations import MIGRATIONS, NAMES
 from captionarr.store import Store
@@ -526,7 +526,8 @@ class Whole(unittest.TestCase):
         demo.episode(top / "anime" / "loose.mkv")
         with (
             mock.patch.object(library, "SETTLED", 0.0), contextlib.redirect_stdout(io.StringIO()),
-            mock.patch.object(make_subtitles, "Whisper", lambda _: demo.Listener()), Store(top / "state") as store,
+            mock.patch.object(make_subtitles, "Whisper", lambda _: demo.Listener()),
+            mock.patch.object(rewrite, "chosen", lambda _: None), Store(top / "state") as store,
         ):  # fmt: skip
             library.add(store, top / "anime", "anime")
             library.sweep(store)
