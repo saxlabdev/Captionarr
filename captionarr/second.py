@@ -16,10 +16,13 @@ from collections.abc import Iterable, Sequence
 
 from .names import SMALL, _bare, _tokens
 from .recognition import Word
-from .repair import Answer, Candidate, Doubt, Question, Unavailable
+from .repair import Answer, Candidate, Doubt, Question, Reading, Unavailable
 
 REASON = "a second hearing that was given names has a name here"
 OTHER = "a second hearing has other words here"
+NEAR = "this is nearly the spelling of a sent name"
+NEARLY = 0.70  # as alike as this to one sent name at least
+SHORT = 4  # letters of such a name at least
 REPLACED = 4  # words of the first hearing at most
 LONGER = 1  # words more than it replaces at most
 HEARD = 2  # words at least, to take the second hearing where the translation says nothing
@@ -150,3 +153,42 @@ class Translated(Names):
         new = {_stem(w) for w in _words(other) if w.lower() not in COMMON or w[0].isupper()}
         known = {_stem(w) for text in (heard, *lines) for w in _words(text)}
         return bool(new & self.told - known)
+
+
+def near(first: Sequence[Word], names: Iterable[str], taken: Iterable[Reading] = ()) -> tuple[Doubt, ...]:
+    """Single words with a capital that are nearly one of the sent ``names``, for :class:`Spelled`. Both hearings can
+    have such a spelling, and then :func:`doubts` finds nothing. What is ``taken`` already is left alone."""
+    parts = [part for name in names for part in name.split()]
+    known = {_key(part) for part in parts}
+    whole = {key: part for part in parts if len(key := _key(part)) >= SHORT}
+    settled = {n for r in taken for n in range(r.first, r.last + 1)}
+    out = []
+    for token in _tokens(first):
+        text = _bare(token.text)
+        key = _key(text)
+        if not text[:1].isupper() or key in known or " " in text or "-" in text:
+            continue
+        if not settled.isdisjoint(range(token.first, token.last + 1)):
+            continue
+        like = [n for n in whole if difflib.SequenceMatcher(None, key, n, autojunk=False).ratio() >= NEARLY]
+        if len(like) == 1:
+            ending = "'s" if re.search(r"['’]s$", text) else ""
+            out.append(Doubt(token.first, token.last, NEAR, (Candidate(whole[like[0]] + ending, "glossary"),)))
+    return tuple(out)
+
+
+class Spelled:
+    """A ``repair.Chooser`` without a model, for :func:`near`. It takes the name if a translated line of the moment has
+    it and does not have the heard word. The spelling is the sent one.
+
+    This is the rule of docs/benchmarks/2026-12-29-near-names.md."""
+
+    name = "near spelling of a sent name 1"
+
+    def choose(self, question: Question) -> Answer:
+        if len(question.candidates) != 1 or question.candidates[0].source != "glossary":
+            raise Unavailable
+        said = {_key(w) for line in question.translation for w in _words(line)}
+        if _key(question.candidates[0].text) in said and _key(question.heard) not in said:
+            return Answer(0, "a translated line has the name")
+        return Answer(None, "no translated line has the name alone")

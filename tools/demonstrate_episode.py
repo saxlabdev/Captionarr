@@ -201,6 +201,9 @@ class Episode:
             if self.lines:
                 chooser = second.Translated(sent)
         decisions = repair.settle(self.store, transcript, heard, chooser, translation=self.lines)
+        if self.named is not None and self.lines:
+            close = second.near(words, sent, repair.readings(self.store, transcript, decisions))
+            decisions += repair.settle(self.store, transcript, close, second.Spelled(), translation=self.lines)
         if self.terms:
             found = names.select(self.terms, words)
             # Where both doubt a word, the one that listened again goes first. A known mishearing says only that a word
