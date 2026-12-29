@@ -61,6 +61,11 @@ class Validation(Fresh):
         for wrong in (-1, float("inf"), True, None):
             self.assertEqual(self.check(layout=render.Layout(opening=wrong)).reason, "invalid_output")
 
+    def test_a_video_of_which_nothing_is_left_is_not_published(self):
+        transcript = self.heard(words=[Word("Please", 1.0, 1.3), Word("subscribe.", 1.3, 1.8)])
+        result = self.check(transcript=transcript, data=render.ass([]))
+        self.assertEqual((result.work, result.reason), ("recover", "hallucination"))
+
     def test_valid_bytes_for_another_stream_cannot_publish(self):
         other = self.store.record(self.root / "b.mkv", video(picture="other", sound="new")).source
         result = self.check(track=Track(other, 1))

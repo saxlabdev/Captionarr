@@ -22,7 +22,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 2  # raise it when the same words and layout give another file
+VERSION = 3  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -41,6 +41,19 @@ STOCK = frozenset({
     "you", "thank you", "thank you very much", "thank you so much", "thanks for watching", "thank you for watching",
     "thank you so much for watching", "please subscribe",
 })  # fmt: skip
+
+# A subtitle with one of these is left out wherever it stands. The list and the rule of ``_stuck`` are from DubTitlerr
+# (GPL-3.0, SaxxyToo/DubTitlerr at 68154488: data/hallucination_blocklist.txt and pipeline/hallucination.py).
+UNSAID = re.compile(
+    r"amara\.org|(thank you|thanks) for watching[.!]*\s*$|thanks for your support[.!]*\s*$|please subscribe"
+    r"|subscribe to (the|our|my) channel|like and subscribe|see you (in the )?next (video|time)"
+    r"|subtitles by|captions? by|transcri(bed|ption) by|translated by|^\W*this video is a derivative work"
+    r"|^\W*original script:|^\W*i.?m sorry for the (poor quality|lack of subtitles)\W*$|copyright|\bwww\.|http"
+    r"|^\W*to be continued\W*$|we.?ll be right back"
+    r"|[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9d]",  # Japanese script, which an English dub has no use for
+    re.IGNORECASE,
+)
+STUCK = 10  # times in a row. People repeat a phrase up to 7 times, and a recogniser that is stuck 13 times or more
 
 
 class RenderError(Exception):
@@ -91,10 +104,6 @@ def revision(layout: Layout = Layout(), *, duration: float | None = None) -> str
     # Preserve existing revisions unless the old calculation could have clipped the last cue differently.
     if duration is not None and (limit := picture_end(duration)) != int(duration * 100):
         values["picture_end"] = limit
-    if not layout.skip_silence:
-        del values["skip_silence"]  # the name from before it existed, for the same file
-    if not layout.opening:
-        del values["opening"]  # as above
     text = json.dumps({"version": VERSION, "weights": breaks.WEIGHTS, **values}, sort_keys=True)
     return f"ass-{VERSION}-" + hashlib.sha256(text.encode()).hexdigest()[:16]
 
@@ -150,6 +159,28 @@ def invented(words: Sequence[Word], opening: float) -> frozenset[int]:
 def without(text: Iterable[Shown], gone: frozenset[int]) -> list[Shown]:
     """What is left when these words are not shown. A reading that also stands for another word stays."""
     return [one for one in text if not gone.issuperset(one.words)]
+
+
+def _stuck(text: Sequence[Shown]) -> list[Shown]:
+    """Of a phrase of 2 to 6 words that comes ``STUCK`` times in a row or more, only the first, to the end of its
+    sentence. A single word stays, because people do shout a name that often."""
+    keys = [" ".join(re.findall(r"[a-z0-9]+", one.text.lower())) for one in text]
+    out: list[Shown] = []
+    i = 0
+    while i < len(text):
+        for size in range(2, 7):
+            j = i + size
+            while j < len(text) and keys[j] == keys[j - size]:
+                j += 1
+            if j - i >= size * STUCK and all(keys[i : i + size]) and len(set(keys[i : i + size])) > 1:
+                ends = (n for n in range(size, 2 * size) if breaks.ends_sentence(text[i + n - 1].text))
+                out.extend(text[i : i + next(ends, size)])
+                i = j
+                break
+        else:
+            out.append(text[i])
+            i += 1
+    return out
 
 
 def shown(
@@ -271,6 +302,24 @@ def cues(text: Sequence[Shown], layout: Layout = Layout(), duration: float | Non
         Cue(start, end, rows, tuple(n for one in part for n in one.words))
         for (start, end), rows, part in zip(times, laid, parts, strict=True)
     ]
+
+
+def finished(
+    words: Sequence[Word], silence: Sequence[float | None], readings: Iterable[Reading] = (),
+    layout: Layout = Layout(), duration: float | None = None, voices: Mapping[int, object] | None = None,
+) -> tuple[list[Cue], frozenset[int]]:  # fmt: skip
+    """The subtitles of a transcript without what nobody said, as far as this can tell, and the numbers of the words that
+    were left out for it. They stay in the store."""
+    if not words:
+        return [], frozenset()
+    placed = voiced(words, silence) if layout.skip_silence else words
+    text = shown(placed, voices, readings)
+    said = _stuck(without(text, invented(words, layout.opening)))
+    gone = {n for one in text for n in one.words} - {n for one in said for n in one.words}
+    made = cues(said, layout, duration)
+    unsaid = [cue for cue in made if UNSAID.search(" ".join(cue.lines))]
+    gone.update(n for cue in unsaid for n in cue.words)
+    return [cue for cue in made if cue not in unsaid], frozenset(gone)
 
 
 HEADER = """[Script Info]

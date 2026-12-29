@@ -242,11 +242,8 @@ class Episode:
     def render(self, job, track, transcript, correction, plan, destination):
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
-        gone = render.invented(words, self.layout.opening)
-        if self.layout.skip_silence:
-            words = render.voiced(words, speech.silence_of(self.store, transcript))
-        shown = render.shown(words, readings=repair.readings(self.store, transcript, decisions)) if words else []
-        cues = render.cues(render.without(shown, gone), self.layout, self.duration)
+        cues, gone = render.finished(words, speech.silence_of(self.store, transcript),
+                                     repair.readings(self.store, transcript, decisions), self.layout, self.duration)  # fmt: skip
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))
@@ -256,7 +253,8 @@ class Episode:
             self.store, track=track, transcript=transcript, plan=plan, data=data, duration=self.duration,
             findings=(), attempts=0, decisions=decisions, layout=self.layout, top=self.top,
         )  # fmt: skip
-        self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review))
+        self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review),
+                   left_out=len(gone))  # fmt: skip
         if checked.work != "publish":
             raise Held(checked.reason)
         job.renew()

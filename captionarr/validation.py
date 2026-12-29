@@ -115,11 +115,11 @@ def check(
             or type(layout.skip_silence) is not bool or type(layout.fps) not in (int, float) or not math.isfinite(layout.fps) or layout.fps <= 0):
         return hold("invalid_output", "Check the layout and frame rate.")
     try:
-        placed = render.voiced(words, silence) if layout.skip_silence else words
-        gone = render.invented(words, layout.opening)
-        cues = render.cues(render.without(render.shown(placed, voices, readings), gone), layout, duration)
+        cues, gone = render.finished(words, silence, readings, layout, duration, voices)
     except (render.RenderError, OverflowError):
         return hold("invalid_output", "Repair the cue timing and render again.")
+    if not cues:  # nothing is left of what was heard
+        return recover("hallucination")
     if [n for cue in cues for n in cue.words] != [n for n in range(len(words)) if n not in gone]:
         return hold("invalid_output", "Rebuild the cue map from all transcript words in order.")
     limit = render.picture_end(duration)
