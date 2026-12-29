@@ -64,12 +64,14 @@
 		await focus(one.name);
 	}
 	async function correct(one: Name) {
+		no = '';
 		correcting = one.name;
 		instead = one.name;
 		await tick();
 		field?.select();
 	}
 	function cancel(one: Name) {
+		no = '';
 		correcting = null;
 		focus(one.name);
 	}
@@ -78,8 +80,9 @@
 <details class="panel" bind:open>
 	<summary><h2>Names</h2></summary>
 	<p class="soft">
-		Captionarr looks these up by itself and uses them to correct misheard names. You only need to change one that is wrong.
-		Subtitles that are already made stay as they are.
+		Captionarr looks these up by itself and corrects misheard names with them, as long as you allow it on the page Access.
+		You only need to change one that is wrong, and your corrections are always used. Subtitles that are already made stay as
+		they are.
 	</p>
 	{#if failed}<p class="no" role="alert">The names cannot be read now. Load the page again.</p>{/if}
 	<p class="no" role="alert">{no}</p>
@@ -119,6 +122,9 @@
 			{/each}
 		</ul>
 		{#if fits.length > MOST}<p class="soft">Only the first {MOST} of {fits.length} are listed. Search for the others.</p>{/if}
+	{/if}
+	{#if now?.names.some((one) => one.seen)}
+		<p class="soft">Take back uses the found name again. What you wrote stays in the private database of Captionarr.</p>
 	{/if}
 	{#if now?.sources.length}
 		<p class="soft">

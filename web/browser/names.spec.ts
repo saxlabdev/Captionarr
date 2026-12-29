@@ -45,6 +45,18 @@ test('an old page changes nothing and shows what holds now', async ({ page, cont
 	await expect(row(page, 'Quillon')).toContainText('Left out by you');
 });
 
+test('a text that is no name is refused, and the message goes with it', async ({ page }) => {
+	await names(page);
+	await button(page, 'Correct: Quillon').click();
+	await page.getByLabel('Write Quillon as').fill('123');
+	await button(page, 'Keep').click();
+	const said = page.getByRole('alert').filter({ hasText: 'This is no name' });
+	await expect(said).toBeVisible();
+	await button(page, 'Cancel').click();
+	await expect(said).toHaveCount(0);
+	await expect(button(page, 'Correct: Quillon')).toBeFocused();
+});
+
 test('every source is named with its link, and a name is only text', async ({ page }) => {
 	await names(page);
 	await expect(page.getByRole('link', { name: 'Anime News Network' })).toHaveAttribute('href', /animenewsnetwork\.com\/encyclopedia/);

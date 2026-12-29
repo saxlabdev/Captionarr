@@ -4,8 +4,9 @@ import pathlib
 import tempfile
 import unittest
 
-from captionarr import glossary, library, lookup, shownames, store as st
+from captionarr import library, lookup, shownames, store as st
 from captionarr.migrations import LEFT_OUT, MIGRATIONS
+from captionarr.names import hint
 from captionarr.private import Refused
 from captionarr.store import Store
 
@@ -28,12 +29,20 @@ class Names(unittest.TestCase):
     def rows(self, show=None):
         return {n.name: n for n in shownames.names(self.store, show or self.show).names}
 
-    def holds(self, show=None):
+    def holds(self, show=None, allowed=True):
         """What an episode would get."""
         show = show or self.show
-        scope = glossary.Scope(series=str(show))
-        found = glossary.resolve(lookup.spellings(self.store, show, scope), glossary.choices(self.store), scope)
-        return {t.text: t.source for t in found}
+        return {t.text: t.source for t in shownames.terms(self.store, show, allowed)}
+
+    def sent(self, line, allowed=True):
+        """The names that an episode with this translated line would be heard with."""
+        return [n.text for n in hint(shownames.terms(self.store, self.show, allowed), [line]).names]
+
+    def find(self, *names):
+        """What another lookup found, in place of what was there."""
+        self.store.db.execute("DELETE FROM show_name")
+        sql = "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', ?, 1)"
+        self.store.db.executemany(sql, [(self.show, name) for name in names])
 
     def say(self, name, answer, text=None, seen=None, show=None):
         seen = self.rows(show)[name].seen if seen is None and name in self.rows(show) else seen or 0
@@ -105,6 +114,45 @@ class Names(unittest.TestCase):
         st.migrate(self.store.db, self.store.folder, MIGRATIONS.index(LEFT_OUT))
         st.migrate(self.store.db, self.store.folder)
         self.assertEqual({n: r.text for n, r in self.rows().items()}, {"Orin Vale": "Orrin Vale", "Quillon": "Quillon"})
+
+    def test_a_correction_holds_where_the_translation_has_the_found_name(self):
+        self.find("Orrin", "Vess")
+        self.say("Orrin", "is", "Orryn")
+        line = "Then Orrin and Vess left."
+        self.assertEqual(sorted(self.sent(line)), ["Orryn", "Vess"])
+        self.assertEqual(self.sent(line, allowed=False), ["Orryn"])  # what was only looked up needs the permission
+        for names in ((), ("Vess",), ("Orrin Vale",)):  # it is no longer found, or only a longer one
+            self.find(*names)
+            self.assertIn("Orryn", self.sent(line), names)
+            self.assertNotIn("Orrin", self.sent(line), names)
+        self.say("Orrin", "open")
+        self.assertEqual(self.sent(line, allowed=False), [])
+
+    def test_a_corrected_full_name_is_known_by_its_parts_too(self):
+        self.say("Orin Vale", "is", "Orrin Vale")
+        self.assertEqual(self.sent("Then Orin left."), ["Orrin"])
+        self.say("Orin Vale", "is", "Orrin")
+        self.assertEqual(self.sent("Then Orin Vale left."), ["Orrin"])
+        self.assertEqual(self.sent("Then Vale left."), [])  # which part became which is not known
+
+    def test_spellings_that_differ_in_capitals_or_apostrophes_are_one_name(self):
+        for one, other in (("Orrin", "ORRIN"), ("O'Rin", "O\u2019Rin"), ("Or\u00edn", "Ori\u0301n")):
+            for names in ((one, other), (other, one)):
+                self.find(*names)
+                (row,) = self.rows().values()
+                self.assertEqual((row.name, row.services), (names[0], ("ann",)))
+                self.say(row.name, "is", "Orryn")
+                for text in names:
+                    self.assertEqual(self.sent(f"Then {text} left."), ["Orryn"], names)
+                self.find(*reversed(names))
+                (row,) = self.rows().values()
+                self.assertEqual((row.name, row.text), (names[0], "Orryn"))  # another order later is no other name
+                self.assertEqual(self.refused(names[1], "is", "Orren", 0), "changed")  # from a page of before
+                self.say(row.name, "out")
+                self.assertEqual((self.holds(), self.sent(f"Then {names[1]} left.")), ({}, []))
+                self.say(row.name, "open")
+        self.find("Orrin", "Orr\u00edn")
+        self.assertEqual(len(self.rows()), 2)  # another accent is another name
 
 
 if __name__ == "__main__":

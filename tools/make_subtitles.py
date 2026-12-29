@@ -41,7 +41,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import captions, exports, glossary, library, lookup, publish, remote, rewrite, signs  # noqa: E402
+from captionarr import captions, exports, glossary, library, lookup, publish, remote, rewrite, shownames, signs  # noqa: E402
 from captionarr.access import Access  # noqa: E402
 from captionarr.observe import Unusable  # noqa: E402
 from captionarr.sharing import ANILIST, WIKIDATA, Sharing  # noqa: E402
@@ -136,11 +136,7 @@ def _allowed(state) -> Sharing | None:
 
 def _terms(store: Store, show: int | None, allowed: bool) -> tuple[glossary.Term, ...]:
     """The personal names of this show, and below them what a lookup found, if that is ``allowed``."""
-    if show is None:
-        return ()
-    scope = glossary.Scope(series=str(show))
-    found = lookup.spellings(store, show, scope) if allowed else ()
-    return glossary.resolve(found, glossary.choices(store), scope)
+    return () if show is None else shownames.terms(store, show, allowed)
 
 
 def _lines(path: str) -> list[str]:

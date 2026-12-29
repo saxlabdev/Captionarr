@@ -410,12 +410,11 @@ class Correcting(Case):
         return store, show
 
     def test_a_name_that_a_person_corrected_is_used_without_the_permission(self):
-        store, show = self.found("Orin", "Quillon")
-        shownames.say(store, show, "Orin", "is", "Orrin", 0)
+        store, show = self.found("Orrin", "Quillon")
+        shownames.say(store, show, "Orrin", "is", "Orryn", 0)  # and the translation has the found one
         code, said, _ = self.run_tool()
-        self.assertEqual((code, self.asked, self.given), (0, [], [["Orrin"]]))
-        self.assertEqual([t.count("Orrin") for t in self.texts()], [2])
-        self.assertNotIn("Orrin", "".join(said))
+        self.assertEqual((code, self.asked, self.given), (0, [], [["Orryn"]]))
+        self.assertNotIn("Orr", "".join(said))
 
     def test_a_name_that_is_left_out_is_not_given(self):
         self.allow()
