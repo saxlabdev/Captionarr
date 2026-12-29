@@ -33,7 +33,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import library, recognition, remote, speech  # noqa: E402
+from captionarr import library, recognition, remote, rewrite, speech  # noqa: E402
 from captionarr.private import AccessError, Refused  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
@@ -123,7 +123,7 @@ def slow(recognizer) -> None:
         print("The processor hears, as chosen. A graphics card is much faster.", file=sys.stderr)
 
 
-STOPS = (Refused, StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error)
+STOPS = (Refused, rewrite.Stopped, StoreError, Changed, Missing, remote.Away, AccessError, OSError, sqlite3.Error)
 
 
 def why(error) -> str:

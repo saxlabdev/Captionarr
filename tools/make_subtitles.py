@@ -11,6 +11,9 @@ With ``--beside`` in place of the output folder, a subtitle goes next to its vid
 Captionarr writes into the library folders. A file that somebody else put there is never replaced, and
 ``remove_subtitles.py`` takes back what was put there.
 
+A language model at OpenRouter repairs the lines. That needs the permission on the page Access, and the file with your key
+there in ``CAPTIONARR_REPAIR_KEY``. Without them nothing is made.
+
 A video that has its subtitle there already is not done again. ``--each 1`` makes one for every show, and what is there
 already counts. What was heard is kept in the state folder, so a run that was stopped goes on. The episode it was at is
 held for up to 15 minutes, in case the other run is still alive.
@@ -38,10 +41,10 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import captions, exports, glossary, library, lookup, publish, remote, signs  # noqa: E402
+from captionarr import captions, exports, glossary, library, lookup, publish, remote, rewrite, signs  # noqa: E402
 from captionarr.access import Access  # noqa: E402
 from captionarr.observe import Unusable  # noqa: E402
-from captionarr.sharing import WIKIDATA, Sharing  # noqa: E402
+from captionarr.sharing import ANILIST, WIKIDATA, Sharing  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Whisper  # noqa: E402
 from tools.demonstrate_episode import WORKER, run  # noqa: E402
@@ -56,7 +59,7 @@ FOR_ALL = {
     "clock": "the clock of this computer and the one of the speech service differ",
     "permission": "the speech service has to be allowed first, on the page Access of this library",
     "another_worker": "another run is at work, or was stopped less than 15 minutes ago",
-}
+} | rewrite.Stopped.WHY
 
 CLOSED = "Stopped: the folder of a subtitle cannot be written to any more; what was heard is kept"
 
@@ -66,6 +69,8 @@ SHOWN = (
     ("check", "cues", ", {} subtitles"),
     ("check", "review", ", {} places to review"),
     ("top", "shown", ", {} signs and lyrics"),
+    ("lines", "changed", ", {} lines repaired"),
+    ("lines", "dollars", " for {} dollars"),
 )
 
 
@@ -148,14 +153,19 @@ def _lines(path: str) -> list[str]:
 
 
 def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
-    failed = [service for _, service, answer in lookup.look_up(store, allowed, only=shows) if answer == "failed"]
+    list(lookup.look_up(store, allowed, only=shows))
+    _named(store, allowed, shows, say)
+
+
+def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
+    """Says how many shows have names, and why others have none. Asks nothing."""
     named = {show for show in shows if _terms(store, show, True)}
-    why = collections.Counter(s.answer for s in lookup.states(store) if s.show in shows - named)
+    why = collections.Counter(s.answer for s in lookup.states(store, allowed.allows(ANILIST)) if s.show in shows - named)
     line = f"{len(named)} of {len(shows)} shows have names to correct with"
     say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
-    if not allowed.access.permitted(WIKIDATA.id):
-        say("Wikidata is not allowed, and without it no names are looked up, also not at Anime News Network")
-    if failed:
+    if not any(allowed.allows(one) for one in (WIKIDATA, ANILIST)):
+        say("Neither Wikidata nor AniList is allowed, and Anime News Network alone finds no names")
+    if shows & lookup.due(store, allowed, time.time()).keys():
         say("A service for names does not answer now, so names can be missing in this run")
 
 
@@ -164,7 +174,8 @@ class Maker:
     are looked up. Those and the ones that a person gave are corrected, and ``hearing`` makes a recogniser for them."""
 
     def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
-                 hearing=None, worker=WORKER):  # fmt: skip
+                 hearing=None, worker=WORKER, writer=None):  # fmt: skip
+        self.writer = writer
         self.store, self.recognizer, self.out, self.say, self.top = store, recognizer, out, say, top
         self.allowed, self.hearing, self.said, self.worker = allowed, hearing, {}, worker
 
@@ -232,7 +243,8 @@ class Maker:
         terms = _terms(self.store, one.show, bool(self.allowed))
         result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
                      into=place, signs_too=self.top, anyway=one.reason == "chosen",
-                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker)  # fmt: skip
+                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker,
+                     writer=self.writer)  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):
@@ -257,6 +269,8 @@ def make(maker: Maker, limit: int | None, each: int | None) -> bool:
         maker.say(f"{len(maker.taken)} are left out, because another file has the name of the subtitle")
     if maker.out is None and not all(os.access(os.path.dirname(f.path), os.W_OK | os.X_OK) for f in todo):
         raise StoreError("a folder of these videos cannot be written to; nothing was heard or changed")
+    if maker.writer and todo:
+        maker.say(f"The repair of the lines costs about {rewrite.USUAL * len(todo):.2f} dollars at OpenRouter")
     maker.look_up(todo)
     for n, one in enumerate(todo, 1):
         result = maker.make(n, one)
@@ -297,8 +311,9 @@ def main(argv=None) -> int:
         slow(recognizer)
         recognizer.request()  # a model that is not there is said now
         with Store(args.state) as store:
+            writer = rewrite.chosen(args.state)
             maker = Maker(store, recognizer, out, lambda t: print(t, flush=True), args.signs, _allowed(args.state),
-                          lambda names: ears(names=names))  # fmt: skip
+                          lambda names: ears(names=names), writer=writer)  # fmt: skip
             whole = make(maker, args.limit, args.each)
             return 0 if whole else 1
     except KeyboardInterrupt:

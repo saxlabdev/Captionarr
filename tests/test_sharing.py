@@ -31,7 +31,7 @@ class Permission(Case):
         page = pathlib.Path(__file__).parents[1] / "web/src/pages/Names.svelte"
         self.assertIn("one.purpose === 'character names'", page.read_text("utf-8"))
         asked = [s.recipient for s in sharing.KNOWN if s.purpose == "character names"]
-        self.assertEqual(asked, ["Wikidata", "Anime News Network"])
+        self.assertEqual(asked, ["Wikidata", "Anime News Network", "AniList"])
 
     def count(self, listening):
         with contextlib.suppress(OSError):
@@ -140,15 +140,15 @@ class Package(Case):
     def test_every_service_is_off_at_first(self):
         self.ready()
         choices = Sharing(self.access).choices()
-        self.assertEqual([c.recipient for c in choices], ["Wikidata", "Anime News Network"])
-        self.assertEqual([c.allowed for c in choices], [False, False])
+        self.assertEqual([c.recipient for c in choices], ["Wikidata", "Anime News Network", "AniList", "OpenRouter"])
+        self.assertEqual([c.allowed for c in choices], [False] * 4)
 
     def test_only_one_module_can_connect_to_somewhere(self):
         """Whoever adds a service meets this test, and then docs/PROVIDERS.md."""
         ways = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "requests", "httpx", "aiohttp", "urllib3"}
         for path in pathlib.Path(sharing.__file__).parent.rglob("*.py"):
-            # Their own tests are test_lookup and test_ear. ``ear`` only answers.
-            if path.name in ("online.py", "remote.py", "ear.py"):
+            # Their own tests are test_lookup, test_ear and test_artwork. ``ear`` only answers.
+            if path.name in ("online.py", "remote.py", "ear.py", "artwork.py"):
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else []

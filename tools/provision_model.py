@@ -1,4 +1,4 @@
-"""Fetches one speech model into a folder, and checks it afterwards.
+"""Fetches a speech model into a folder, with the small model that finds where each word begins, and checks them.
 
 A model is a folder holding at least ``config.json``, ``model.bin`` and ``tokenizer.json``; without the last the
 library would go to the network for it, which is why :mod:`captionarr.whisper` refuses a folder that lacks it.
@@ -34,6 +34,7 @@ import urllib.error
 import urllib.request
 
 NEEDED = ("config.json", "model.bin", "tokenizer.json")
+LETTERS = "wav2vec2-base-960h"  # finds where each word begins. Every speech model needs it beside itself
 SOURCE = "https://huggingface.co"
 STAGE = ".part"
 
@@ -43,6 +44,14 @@ STAGE = ".part"
 # or another digest is a different model, and neither is taken quietly. The catalogue is deliberately short:
 # which models an installation offers is the owner's decision, not a default.
 MODELS: dict[str, dict] = {
+    LETTERS: {
+        "repo": "Xenova/wav2vec2-base-960h",
+        "commit": "a19f851b3d42865797e410752b4c570c871e4825",
+        "folder": "onnx/",
+        "files": {
+            "model.onnx": (377887594, "e46614273f03ff4b87923a965e417fa72004825522cb007c9c25633b8475490d"),
+        },
+    },
     "large-v3": {
         "repo": "Systran/faster-whisper-large-v3",
         "commit": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
@@ -102,7 +111,7 @@ def address(source: str, spec: dict, name: str) -> str:
     base = source.rstrip("/")
     if not base.startswith(("http://", "https://", "file://")):
         base = pathlib.Path(base).resolve().as_uri()
-    return f"{base}/{spec['repo']}/resolve/{spec['commit']}/{name}"
+    return f"{base}/{spec['repo']}/resolve/{spec['commit']}/{spec.get('folder', '')}{name}"
 
 
 def fetch(url: str, path: pathlib.Path, size: int, want: str) -> None:
@@ -137,13 +146,18 @@ def fetch(url: str, path: pathlib.Path, size: int, want: str) -> None:
             part.unlink()
 
 
-def digest(folder: pathlib.Path) -> tuple[str, dict]:
+def needed(name: str) -> tuple[str, ...]:
+    """The files without which this model is none."""
+    return tuple(MODELS[LETTERS]["files"]) if name == LETTERS else NEEDED
+
+
+def digest(folder: pathlib.Path, needs=NEEDED) -> tuple[str, dict]:
     """Which model this is: the names and bytes of its files, never where they are — as ``whisper`` reads it."""
     try:
         files = {p.name: p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")}
     except OSError as error:
         raise Refused("the folder of the speech model cannot be read") from error
-    if missing := [name for name in NEEDED if name not in files]:
+    if missing := [name for name in needs if name not in files]:
         raise Refused(f"the speech model has no {missing[0]}")
     whole, each = hashlib.sha256(), {}
     try:
@@ -213,7 +227,7 @@ def _provision(name: str, into: pathlib.Path, source: str, force: bool) -> str:
     try:
         for file_name, (size, want) in sorted(spec["files"].items()):
             fetch(address(source, spec, file_name), staging / file_name, size, want)
-        whole, each = digest(staging)
+        whole, each = digest(staging, needed(name))
         record = {
             "name": name,
             "repo": spec["repo"],
@@ -248,7 +262,7 @@ def check(name: str, into: pathlib.Path) -> str:
     if not record.is_file():
         raise Refused(f"{name} has no record beside it, so what it should be is not known")
     want, _, files = recorded(record)
-    whole, each = digest(folder)
+    whole, each = digest(folder, needed(name))
     if whole != want:
         changed = sorted(set(each) ^ set(files)) or [one for one in each if each[one] != files.get(one)]
         raise Refused(f"{name} is not what was fetched: {', '.join(changed[:3])} differs")
@@ -270,7 +284,12 @@ def main(argv: list[str] | None = None) -> int:
     if not said.name:
         parser.error("name a model, or say --list")
     try:
-        print(check(said.name, said.into) if said.check else provision(said.name, said.into, said.source, said.force))
+        if said.check:
+            print(check(said.name, said.into))
+        else:
+            print(provision(said.name, said.into, said.source, said.force))
+            if said.name != LETTERS and not (said.into / LETTERS).exists():
+                print(f"{LETTERS} {provision(LETTERS, said.into, said.source)}", file=sys.stderr)
     except Refused as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1

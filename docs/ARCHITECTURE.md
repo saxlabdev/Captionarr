@@ -1,6 +1,6 @@
 # Architecture and implementation contracts
 
-One self-contained application manages a local library. There are two images: `captionarr`, and `captionarr:gpu` with what an NVIDIA card needs. A remote speech server is optional. An offline installation with provisioned models and glossary data must work without contacting a service. Keep the coordinator and SQLite state on local persistent storage. A media share can hold videos and published outputs.
+One self-contained application manages a local library. There are two images: `captionarr`, and `captionarr:gpu` with what an NVIDIA card needs. A remote speech server is optional. Speech and glossary data work without contacting a service, but [the repair of the lines](#the-repair-of-the-lines) needs one. Keep the coordinator and SQLite state on local persistent storage. A media share can hold videos and published outputs.
 
 ## Candidate stack
 
@@ -39,7 +39,7 @@ flowchart TD
 
 ### What identifies an episode
 
-[`captionarr/store.py`](../captionarr/store.py) keeps four things apart, because each changes on its own. The [decision and its alternatives](decisions/0007-identity-store.md) are recorded.
+[`captionarr/store.py`](../captionarr/store.py) keeps four things apart, because each changes on its own. The [decision and its alternatives](DECISIONS.md) are recorded.
 
 | Record | What it is | What changes it |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ python3 -B tools/make_subtitles.py /config/state /config/subtitles --model /mode
 - **Into a folder of its own,** under the whole path of the video. The library folders are only read. Below a library folder it is refused.
 - **`--beside`,** in place of that folder, puts each subtitle next to its video, as `<video>.eng.ass`. This is the only way in which this command writes into a library folder, so it is never the default. A folder that cannot be written to stops the run before anything is heard, and one that closes later stops it at that video. If another file has that name, the video is left out and counted; the file stays, also after an answer for the show.
 - **`--signs`** also shows the [signs and lyrics](#signs-and-lyrics) of a translated track. A subtitle that is there already stays as it is, so give it another folder. Nothing is heard again for that.
-- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-and-ann) is allowed, by [decision 0016](decisions/0016-name-correction-on.md). The translation then also decides [at other words that differ](#where-the-translation-decides). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
+- **Names** are corrected where the [lookup](#names-of-a-show-from-wikidata-ann-and-anilist) is allowed, by [decision 0016](DECISIONS.md). The translation then also decides [at other words that differ](#where-the-translation-decides). It asks for the shows of the run only. The translations of up to three other episodes of a show, each read once in a run, tell which names are [ordinary words too](#which-names-are-in-an-episode). If a service does not answer, the names of its last answer count, and the subtitle is made in any case. A failed second hearing stops that one video.
 - **What is there already** is not made again, and counts for `--each`. A subtitle that was deleted comes back from the state folder. One that was renamed together with its video counts as there.
 - **One that cannot be done** is named with its reason and does not stop the others. If the speech service is away, or another run is at work, the run ends.
 - **After an interruption** the episode it was at is held for up to 15 minutes, as for every worker that disappears. What was heard stays.
@@ -221,7 +221,7 @@ python3 -B tools/remove_subtitles.py /config/state --remove
 
 ### Episodes that already have captions
 
-[`captionarr/captions.py`](../captionarr/captions.py) applies [decision 0006](decisions/0006-existing-captions.md). The caller recognizes speech of the selected dub in `windows(length)`. `inside(video)` and `beside(store, video)` read the text tracks, and `judge(heard, tracks, windows, choice)` answers `process`, `skip` or `ask` with a verdict for each track.
+[`captionarr/captions.py`](../captionarr/captions.py) applies [decision 0006](DECISIONS.md). The caller recognizes speech of the selected dub in `windows(length)`. `inside(video)` and `beside(store, video)` read the text tracks, and `judge(heard, tracks, windows, choice)` answers `process`, `skip` or `ask` with a verdict for each track.
 
 - **Tracks:** the subtitle streams and files that are English or do not say. Picture-based ones cannot be compared. Files that Captionarr published, by their bytes, and tracks with the mark of a generator never count.
 - **Score of a window:** the smaller of two shares, heard words found in the track and words of the track that were heard. Only runs of at least 4 words count, within 3 seconds.
@@ -255,7 +255,7 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 | --- | --- |
 | Sound | 16 kHz, one channel, in a temporary folder. A gap becomes silence, and so do the samples that an encoder put in front and a decoder skips. The first sample is where the stream starts. Until December 2026 a stream that starts after the picture got up to two thirds of that delay too much silence in front. Its words are asked for again: from 15 ms on, `start` is part of the request. In surround only the centre is heard. A file that is not the observed one, or a sound that is not as long as its stream, is refused |
 | Pieces | At most five minutes, cut at the quietest half second of the last minute. The same sound is always cut in the same way. Given windows must not overlap. One that is partly outside the sound is cut to it, and one without any sound is refused |
-| Checkpoint | A `piece` row holds the words of one piece, its bounds and a digest of its samples. No words is an answer too. It is written before the next piece starts and never changes. Its `signals` column says how sure the recogniser was of each passage: the chance that nobody speaks, how repetitive the text is, the average token probability, and whether it had to try again. **Nothing acts on them yet.** They are not part of the identity, so older transcripts stay usable, with their signals unknown. `speech.passages_of` reads them. No signal does not mean a good one: faster-whisper leaves out a passage without text and says nothing about it. The `limits` column holds the limits at which the recogniser tried again or left a passage out, and who chose them. They are not part of the identity either, and `speech.limits_of` reads them. Older pieces have none. The `silence` column says how long each word is quiet at its beginning, as described below. **Migration:** step 9 adds `signals`, step 10 `limits` and step 12 `silence`; going back drops them |
+| Checkpoint | A `piece` row holds the words of one piece, its bounds and a digest of its samples. No words is an answer too. It is written before the next piece starts and never changes. Its `signals` column says how sure the recogniser was of each passage: the chance that nobody speaks, how repetitive the text is, the average token probability, and whether it had to try again. **Nothing acts on them yet.** They are not part of the identity, so older transcripts stay usable, with their signals unknown. `speech.passages_of` reads them. No signal does not mean a good one: faster-whisper leaves out a passage without text and says nothing about it. The `limits` column holds the limits at which the recogniser tried again or left a passage out, and who chose them. They are not part of the identity either, and `speech.limits_of` reads them. Older pieces have none. The `silence` column is not used any more. **Migration:** step 9 adds `signals`, step 10 `limits` and step 12 `silence`; going back drops them |
 | Going on | The newest unfinished run with the same recognition identity continues at its first missing piece, if `Store.fits()` agrees and every kept piece has the bounds and samples of today. Otherwise a new run starts. An unknown input is never continued |
 | Stopping | `go_on` is called before decoding, before each piece and before the end. If `jobs.renew()` raises there, nothing more is heard and no transcript is written. A piece that was being heard at that moment is still kept, because it is evidence and not a delivery |
 | Finish | All pieces become one transcript in one transaction, with times from the start of the stream |
@@ -265,16 +265,15 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 - **The model is a local folder** and nothing is ever downloaded. A missing file is named before anything is loaded. The revision is a digest of the names and bytes of its files, so the same model in another folder is the same model. Before and after every load the files are checked against the request. If they changed, the run stops before the piece is kept, and goes on when the same bytes are back.
 - **The processor or graphics card, the way of calculating and the seed** are part of the request, because each can change the words. If the library would calculate in another way than asked, the run stops. **The processor only hears if it is chosen,** with `CAPTIONARR_DEVICE=cpu`: it is much slower, so a missing card is an error and never a silent change.
 - **Every piece is heard for itself,** by a freshly loaded model with the same seed. A hard passage is decoded by chance, and that chance goes on inside a loaded model. With one model for all pieces, a run that went on differed by a few words from one that never stopped.
-- **A recogniser often starts a word in the pause before it.** While the sound of a piece is there, `speech` measures how long each word stays at least 10 dB below its loudest 50 ms, in steps of 10 ms. Under 100 ms it is 0. `speech.silence_of` reads it. The heard times are never changed, and the measuring is not part of the identity, so older speech stays usable with its silence unknown.
-- **The renderer skips that silence by default.** A word starts where it is heard, but never earlier than its heard time, past the last 80 ms of the word, or past the next heard start. A word shorter than 80 ms keeps its heard start. The heard times stay in the store, and `render.Layout(skip_silence=False)` shows them as they are. Unknown silence moves nothing. The layout is part of the revision, and `validation` makes the same file again to compare. It [passed on two unused shows](benchmarks/2026-12-25-sound-starts.md). The owner chose it as the default on 25 December 2026, after stopping the blind playback without a verdict. A file from before is rendered again from the stored words. Words from before the silence was stored need a new hearing to gain from it, and nothing starts one for that alone.
-- **The model hears parts of at most 29.9 seconds that end in a pause.** Every second is heard: the detector that comes with the library only says where the pauses are. The parts are heard in batches (`BatchedInferencePipeline`), each for itself and without time marks. On 37 practice episodes this lowered word error and improved marks and card breaks ([#326](https://github.com/saxlabdev/Captionarr/issues/326)). The library can time a word up to a second outside its part, so times are kept inside it.
+- **Where a word begins comes from a second model.** The recogniser often starts a word in the pause before it. [`captionarr/align.py`](../captionarr/align.py) matches the letters of the heard words to the sound with a small model, on the processor, and `Whisper` replaces each start before the words are kept. The ends stay as heard. A word without a letter keeps its heard start, and no word starts before the one before it. The model stands beside the speech model as `wav2vec2-base-960h`, and its digest is part of the request. A second hearing with names only corrects the first, so its starts stay as heard. [The test](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-word-aligner.md) missed one limit, which the owner accepted.
+- **The model hears parts of at most 29.9 seconds that end in a pause.** Every second is heard: the detector that comes with the library only says where the pauses are. The parts are heard in batches (`BatchedInferencePipeline`), each for itself and without time marks. This lowered word error from 8.70% to 7.00% in [a test on eleven used shows](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-hear-in-parts.md). The library can time a word up to a second outside its part, so times are kept inside it.
 - **A part that repeats itself, or a voice without words, is heard once more.** A part whose text compresses by more than 2.4 goes to the usual call, which can try more than once. Where the detector hears a voice for 3 seconds or more between two words, that place is heard again, and its words count if their mean probability is at least 0.6. A second hearing with names only corrects the first, so it looks for nothing lost. All these values are part of the request.
-- **Names can be given to the recogniser,** for a second hearing only. `Whisper(names=...)` sends them before every part. There is room for 200 tokens, and the library would cut a longer list without a word. So names from the first one without room on are left out here, and the request holds what was sent. Sending them for the hearing that becomes the subtitle [did not pass](benchmarks/2026-12-25-names-first.md): it corrects many names and invents others. Taking only the corrections at names from such a second hearing [passed on two shows](benchmarks/2026-12-25-name-corrections.md). `captionarr/second.py` does that, [described below](#a-second-hearing-with-names).
+- **Names can be given to the recogniser,** for a second hearing only. `Whisper(names=...)` sends them before every part. There is room for 200 tokens, and the library would cut a longer list without a word. So names from the first one without room on are left out here, and the request holds what was sent. Sending them for the hearing that becomes the subtitle [did not pass](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-25-names-first.md): it corrects many names and invents others. Taking only the corrections at names from such a second hearing [passed on two shows](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-25-name-corrections.md). `captionarr/second.py` does that, [described below](#a-second-hearing-with-names).
 - **Three limits of the library are not used in batches:** `log_prob_threshold`, `compression_ratio_threshold` and `no_speech_threshold`. So every piece records that none was used, although a part that is heard again by the usual call has the library's own, and older speech keeps those that were used then.
 
 ### How a doubtful place is settled
 
-[`captionarr/repair.py`](../captionarr/repair.py) takes ranges of heard words with one or more things they could be instead, and lets a chooser pick one of them or keep what was heard. It never writes text of its own, because free rewriting put more wrong names in than it repaired ([evidence](https://github.com/SaxxyToo/DubTitlerr/issues/622)).
+[`captionarr/repair.py`](../captionarr/repair.py) takes ranges of heard words with one or more things they could be instead, and lets a chooser pick one of them or keep what was heard. A chooser never writes text of its own. Afterwards [the lines are repaired](#the-repair-of-the-lines), and there a model does write.
 
 | Part | Rule |
 | --- | --- |
@@ -288,9 +287,22 @@ Nothing is stored here. `library.choose` keeps the user's choice.
 
 `repair.readings()` names the ranges that are to be read differently. The heard words and their times stay as they are, and every range still points to them. A word that was never heard cannot be repaired here. That needs a second listen.
 
+### The repair of the lines
+
+[`captionarr/rewrite.py`](../captionarr/rewrite.py) sends every line to a language model, after all other corrections, and takes what comes back. The instructions are from DubTitlerr, and the result was [measured](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-line-repair.md). It is [on for everybody](DECISIONS.md).
+
+| Part | Rule |
+| --- | --- |
+| Question | Ten subtitle lines, the translation of the same moment beside each, and the names of the episode |
+| Answer | Counts only as a whole: valid JSON with one line for each line. A line is taken if it is different, printable and 0.6 to 1.5 times as long. Otherwise it stays as heard |
+| `decision` | One row for each changed line, with its first and last word, as for a doubtful place. The question holds `line` |
+| Words and times | A word that stays keeps its time. A new one takes the time of the word in its place. Every heard word still belongs to a piece of text, and the lines are laid out again |
+| `paid_request` | One row for each request, written before it is sent. See [what counts as paid](PROVIDERS.md#the-repair-at-openrouter) |
+| Something is missing | `rewrite.Stopped` with a fixed word: no key, no permission, no credit, the limit, or no answer. No subtitle is made, what was heard is kept, and the dashboard shows the reason |
+
 ### A second hearing with names
 
-[`captionarr/second.py`](../captionarr/second.py) compares the words with those of a second hearing that was given the names of the episode. `make_subtitles.py` does this where the lookup of names is allowed, by [decision 0016](decisions/0016-name-correction-on.md). The rule comes from [a test on two shows](benchmarks/2026-12-25-name-corrections.md), and with the names of the lookup it [passed on eleven others](benchmarks/2026-12-28-names-eleven-shows.md).
+[`captionarr/second.py`](../captionarr/second.py) compares the words with those of a second hearing that was given the names of the episode. `make_subtitles.py` does this where the lookup of names is allowed, by [decision 0016](DECISIONS.md). The rule comes from [a test on two shows](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-25-name-corrections.md), and with the names of the lookup it [passed on eleven others](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-28-names-eleven-shows.md).
 
 | Part | Rule |
 | --- | --- |
@@ -306,7 +318,7 @@ A failed second hearing stops the output, so that a subtitle without the correct
 
 #### Where the translation decides
 
-Where the names came from a translation inside the video, `second.Translated` takes the place of `second.Names`, by [decision 0017](decisions/0017-translation-decides.md). It passed [a test on eleven used shows](benchmarks/2026-12-28-translation-rule.md). One word for one word at a name is taken as before. All other places where the second hearing has up to four heard words differently are doubts too:
+Where the names came from a translation inside the video, `second.Translated` takes the place of `second.Names`, by [decision 0017](DECISIONS.md). It passed [a test on eleven used shows](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-28-translation-rule.md). One word for one word at a name is taken as before. All other places where the second hearing has up to four heard words differently are doubts too:
 
 | Step | Rule |
 | --- | --- |
@@ -318,9 +330,13 @@ Where the names came from a translation inside the video, `second.Translated` ta
 
 The translation still gives no words. It only chooses between two hearings of this dub.
 
+#### A name that both hearings nearly have
+
+Where both hearings have the same wrong spelling, they do not differ and there is no doubt between them. `second.near` finds such words after the corrections above: one word with a capital that is at least 0.70 alike to exactly one part of the sent names, or sounds the same as exactly one. `second.Spelled` takes the name if a translated line of the moment has it and does not have the heard word. The spelling is the sent one. Everything else stays as heard and is not listed for review. Both passed a test on eleven used shows: [spelling](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-near-names.md) and [sound](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-same-sound.md).
+
 ### Which spelling of a name holds
 
-[`captionarr/glossary.py`](../captionarr/glossary.py) answers this for one episode, from spellings and personal choices that are given to it. It keeps the personal choices and changes no dialogue. The rules are those of the [product](../PRODUCT.md#glossary-behavior) and of decisions [0011](decisions/0011-community-glossary-files.md) and [0012](decisions/0012-glossary-data-sources.md).
+[`captionarr/glossary.py`](../captionarr/glossary.py) answers this for one episode, from spellings and personal choices that are given to it. It keeps the personal choices and changes no dialogue. The rules are those of the [plan](PLAN.md#what-always-holds) and of decisions [0011](DECISIONS.md) and [0012](DECISIONS.md).
 
 | Part | Rule |
 | --- | --- |
@@ -336,7 +352,7 @@ The translation still gives no words. It only chooses between two hearings of th
 
 **On the page Names** a person adds, corrects or leaves out the names of one show, reached from the Library. [`captionarr/shownames.py`](../captionarr/shownames.py) keeps each as a personal choice for the show, so taking it back shows what was found. `left_out` marks a choice that the name is not used at all; an older version would use it as it was found. An added name never changes one that is there. An answer names the choice that the page showed and is refused if there is a newer one. The record says how many names were added to which show, never which ones.
 
-**Not here yet:** a screen for a season or a franchise, and reading a release file. The caller has to say which spellings are about the same name. In a release file the [shared `name`](decisions/0011-community-glossary-files.md#one-name-several-entries) of its entries says so, and `successors` takes the way from an entry to it.
+**Not here yet:** a screen for a season or a franchise, and reading a release file. The caller has to say which spellings are about the same name. In a release file the [shared `name`](DECISIONS.md) of its entries says so, and `successors` takes the way from an entry to it.
 
 ### Which names are in an episode
 
@@ -352,7 +368,7 @@ The translation still gives no words. It only chooses between two hearings of th
 | Capitals | A small letter does not match a form with a capital: an orange is a fruit, also if `Orange` is a mishearing. A difference in capitals alone is never a doubt |
 | Unknown | Words with a capital inside a sentence that no spelling knows and that are never written small, the most frequent first. They stay as heard and wait for a person |
 
-**The names for a second hearing** come from `names.hint`. It takes the spellings that hold for the episode and the lines of its translation, and gives the names to send, the most frequent first, each with the entries and sources it comes from. Given the translations of the show's other episodes too, it uses the rules by which the [test on two shows](benchmarks/2026-12-25-name-corrections.md) chose its names. On the 37 episodes of that test it then sends 381 names in place of 363, and without them 398. Most of the 19 that remain stand only in capitals there, which that test did not count. One name is missed. What the difference does to the words is not measured.
+**The names for a second hearing** come from `names.hint`. It takes the spellings that hold for the episode and the lines of its translation, and gives the names to send, the most frequent first, each with the entries and sources it comes from. Given the translations of the show's other episodes too, it uses the rules by which the [test on two shows](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-25-name-corrections.md) chose its names. On the 37 episodes of that test it then sends 381 names in place of 363, and without them 398. Most of the 19 that remain stand only in capitals there, which that test did not count. One name is missed. What the difference does to the words is not measured.
 
 | Part | Rule |
 | --- | --- |
@@ -369,15 +385,16 @@ The translation still gives no words. It only chooses between two hearings of th
 
 Store structured records in SQLite and large immutable assets in an application-managed store. Commit durable asset bytes before making a record reachable. Repair orphaned files conservatively. Persist human intent independently of cache cleanup.
 
-### Names of a show from Wikidata and ANN
+### Names of a show from Wikidata, ANN and AniList
 
-[`captionarr/lookup.py`](../captionarr/lookup.py) follows [decision 0015](decisions/0015-name-lookup.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. `make_subtitles.py` calls it for the shows of its run and uses the names for a [second hearing](#a-second-hearing-with-names). Without the permission only the names that a person gave are used, because they send nothing anywhere.
+[`captionarr/lookup.py`](../captionarr/lookup.py) follows decisions [0015](DECISIONS.md) and [0018](DECISIONS.md). `look_up(store, permissions)` asks for what is due and gives (show, service, answer) after each. `run_library.py` calls it for the whole library before anything is heard, one show at a time so that a stop is obeyed. `due` says which shows still have to be asked for and how long the services rest. Videos of such shows wait up to `PATIENCE`, and others go first. A show whose lookup failed is asked for after the others, and the one that failed most often last. `make_subtitles.py` calls it for the shows of its run; without the permission only the names that a person gave are used, because they send nothing anywhere. Both use the names for a [second hearing](#a-second-hearing-with-names).
 
-- **Which shows:** those with a video that gets a subtitle. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart. A show that has both episodes and a film is only looked for by numbers that do not make this difference, such as those of IMDb, and has `no_number` without one.
-- **Seasons:** ANN has an entry for each. The lookup follows ANN's own links between sequels, up to 12 entries, and no other relation.
-- **When again:** new episodes and an answer at least a week old, or other numbers after no match. A renamed or replaced file is nothing new.
+- **Which shows:** those with a video that gets a subtitle or was not read yet. Wikidata gets their public numbers and gives the entry, its characters and the numbers at ANN, which are with the show or only with its seasons. Numbers of TheTVDB and TMDB are looked for as a show or as a film, because the two are counted apart. A show that has both episodes and a film is only looked for by numbers that do not make this difference, such as those of IMDb, and has `no_number` without one.
+- **AniList** gets a number of its own or of MyAnimeList from the library, or else its numbers from Wikidata, or else the title and year. If the title finds nothing, it is asked again with an apostrophe put back, at most three times. Only a work with an equal title, of the same kind and of that year or one beside it, counts. The year itself goes first. Two of them are `two_answers`. The title is sent only when Wikidata has no number or is not allowed. Another way to ask, such as a number that is new, replaces the last answer. A part that is missing in an answer is passed over. Descriptions among the other names and names in other letters are left out.
+- **Seasons:** ANN and AniList have an entry for each. The lookup follows their own links between sequels, up to 12 entries, and no other relation.
+- **When again:** new episodes and an answer at least a week old, or other numbers after no match, and at ANN and AniList also after a match. An answer of Wikidata from before the numbers of AniList is asked for once more. A renamed or replaced file is nothing new.
 - **Without names:** `states` says why: `no_number`, `unknown`, `two_answers`, `none` or `open`.
-- **Pace:** `service_rest` holds until when a service is left alone, for all processes: 1.1 seconds after an answer, and after a refusal as long as the service says, or an hour. The names of the last answer stay.
+- **Pace:** `service_rest` holds until when a service is left alone, for all processes: 1.1 seconds after an answer, 2.2 at AniList, and after a refusal as long as the service says, or an hour. The names of the last answer stay.
 - **What is there:** `names` gives each name with its service, entry, time and page. ANN has to be named with that link wherever its names are shown. `spellings` gives them to the glossary, and `forget` deletes everything of one service.
 
 ## Planning and scheduling
@@ -425,11 +442,13 @@ Render after repair. Persist speech time separately from screen time. Generate d
 
 `captionarr/render.py` (C23) is that step. It takes the heard words, with the readings that the repair step chose, and keeps the numbers and times of the transcript words that each piece of text stands for. It groups the text into cues in one pass, times them in one pass and returns the ASS bytes. It writes nothing. `render.revision(layout, duration=duration)` names the renderer, its break weights and the layout, and is the `render` stage of an export revision. Dialogue, signs and validation use the same last whole hundredth of the picture. The revision includes that limit only when the old calculation gave a different result. Those files render again from stored words. Other files keep their previous revision and can still be restored. A recognizer can split a word, such as "five" and "-star". It stores the second piece without a leading space, and `recognition.joined` finds it. Such pieces are shown as one word, up to the width of a line and seven seconds. Another width gives other cues from the same words and speech times. The cue-to-word map comes back with every cue; storing it follows when the editor needs it.
 
-**A stock phrase before the first line is left out,** such as a "Thank you." that the recogniser writes over the music of an opening. `render.invented` takes a whole phrase of a short list if at least 2 seconds pass between it and the first other word of the video. Later ones stay, also those that nobody said: a rule for the whole episode was [counted](benchmarks/2026-12-27-invented-phrases.md) and was too broad for the owner. The recogniser's own chance that nobody speaks is no help: it was 0 at every such phrase that was looked at. The words stay in the store, `validation` leaves out the same words before it compares, and `render.Layout(opening=0)` shows them all.
+**A stock phrase before the first line is left out,** such as a "Thank you." that the recogniser writes over the music of an opening. `render.invented` takes a whole phrase of a short list if at least 2 seconds pass between it and the first other word of the video. Later ones stay, also those that nobody said, except the credits of the next paragraph: a rule for the whole episode was [counted](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-27-invented-phrases.md) and was too broad for the owner. The recogniser's own chance that nobody speaks is no help: it was 0 at every such phrase that was looked at. The words stay in the store, `validation` leaves out the same words before it compares, and `render.Layout(opening=0)` turns this rule off.
+
+**Text that no dub says is left out wherever it stands.** `render.finished` shows a phrase that comes ten times in a row only once, and leaves out subtitles with Japanese script or with credits of a video site. The rules are from DubTitlerr and were [measured here](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-unsaid.md). There is no switch. The words stay in the store, and `validation` uses the same function. A whole subtitle goes, so a short real line that shares it is lost too. If nothing is left, nothing is published.
 
 ### Signs and lyrics
 
-`captionarr/signs.py` (C36) shows the signs and lyrics of a translated track as plain text at the top, by [decision 0009](decisions/0009-presentation-priority.md). **It is off by default** until real episodes were measured (#195). The [episode demo](../tools/demonstrate_episode.py) turns it on with `--signs`.
+`captionarr/signs.py` (C36) shows the signs and lyrics of a translated track as plain text at the top, by [decision 0009](DECISIONS.md). **It is off by default** until real episodes were measured (#195). The [episode demo](../tools/demonstrate_episode.py) turns it on with `--signs`.
 
 - **Which track.** `captions.translated` gives the English text tracks inside the video that the comparison with the speech called different. One without a language is not used, and neither are pictures or files beside the video. `choose` takes the track with the most signs and lyrics, and never mixes two. If a track cannot be read again, the step stops and the installed file stays.
 - **Which lines.** `read` takes a track as FFmpeg writes it. A style named for songs, such as "OP", a music note or marked syllables mean a lyric. After that a style named for signs or an exact place means a sign, but a place says nothing if at least half of the texts have one. A line that is only at the top can be dialogue, so it is counted as doubtful and not shown. Romaji and Japanese lines, drawings and the single letters of typeset text are left out and counted. Copies of a sign, for its shadow or each frame, become one if each copy is marked as a sign itself. A copy without a mark counts as dialogue.
@@ -487,7 +506,7 @@ The option `--names` hears the episode once more with a list of names and passes
 
 ## The web interface (C40)
 
-[Decision 0013](decisions/0013-web-interface.md) chose FastAPI and Svelte. There are five pages to look at, dashboard, library, questions, review and appearance, and one to sign out. All that a page can change in the library are the [answers to its questions](#answers-on-a-page-c45), and [whether the work on it goes on](#the-work-on-the-dashboard-c44). [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
+[Decision 0013](DECISIONS.md) chose FastAPI and Svelte. There are five pages to look at, dashboard, library with a page for each show, questions, review and appearance, and one to sign out. All that a page can change in the library are the [answers to its questions](#answers-on-a-page-c45), and [whether the work on it goes on](#the-work-on-the-dashboard-c44). [`captionarr/views.py`](../captionarr/views.py) says what may be known about the store, needs no package and cannot write. [`captionarr/web.py`](../captionarr/web.py) serves that. Its [login](#administrator-access-c42) is not reviewed yet, so it serves only the library that [`captionarr/demo.py`](../captionarr/demo.py) makes up, on this computer only:
 
 ```sh
 pip install -r requirements-web.txt
@@ -501,6 +520,7 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 | --- | --- |
 | `/api/v1/jobs` | Pieces of work, newest first. `before` continues a long list |
 | `/api/v1/library` | Every episode: `working`, `attention`, `waiting` or `idle`, whether a subtitle was verified, and how many places are open. `after` continues |
+| `/api/v1/artwork` | Which shows have a poster or a backdrop, and how each service for them stands. `/{show}/{kind}` is the picture |
 | `/api/v1/review` | Failed work that was not asked for again, and the places that [the check](#before-offering-ass-to-the-publisher-c24) marks |
 | `/api/v1/questions` | What is asked about shows and videos, and what was answered. `/{show}` lists its episodes. `POST` to `/show`, `/episode` or `/video` keeps an answer or takes it back |
 | `/api/v1/events` | Every change of a job once, as server-sent events |
@@ -516,11 +536,15 @@ Node.js 22.12 or newer is needed for the second line only. Without it the addres
 - **What never goes out:** a path, apart from that of a video without a show, such as one with an unclear name or an extra, below its library folder, and those of the library folders and the ones on offer, a worker's name, the words of an episode apart from a place to review, or the text of an error. A reason that is not one plain word becomes `other`.
 - **Titles and words come from files.** They go out unchanged as JSON, and the pages show them as text.
 - **The pages** are in [`web/`](../web/src/App.svelte). This is how they looked on 26 December 2026, with made-up data: [dashboard](images/web/dashboard.png), [library](images/web/library.png), [review](images/web/review.png), [appearance](images/web/appearance.png) and [phone](images/web/phone.png). They keep every job by its number, take changes from the events, and say when the connection is lost. They load nothing from another site, and the headers forbid it.
-- **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
+- **Themes.** [`captionarr/themes.py`](../captionarr/themes.py) reads the `colors.toml` of [Omarchy](https://omarchy.org) and takes colours only. A theme that comes along can also name one of three shapes in that module, which set corners and letters. Text, states and edges are moved towards white or black where their contrast is below AA, so no theme can make a page unreadable. [`captionarr/palettes`](../captionarr/palettes/index.toml) holds the ones that come along, with the colours, the name and the licence of each creator. The choice, one for dark and one for light, stays in the browser. Adding a file of one's own through a page has to wait for the login.
+
+### Posters (C45)
+
+[`captionarr/artwork.py`](../captionarr/artwork.py) reads the lists of the operator's own Jellyfin, Sonarr and Radarr and fetches the pictures of the shows that are in the library ([decision 0022](DECISIONS.md)). Each needs an address, a key file and a permission on the page Access. It asks once an hour, when a page wants to know, and fetches only pictures that changed. They are in memory, at most 96 MB (the page says so when that is not enough), and gone after a restart.
 
 ### Naming the library folders (C45)
 
-The web process sees no videos ([decision 0014](decisions/0014-administrator-access.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is no longer on the list, or that overlaps with a library folder by then, is refused with `changed`. The list can be older than the disk, so a folder that was deleted since is taken at first and dropped by the worker at its next turn. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
+The web process sees no videos ([decision 0014](DECISIONS.md)). So the worker notes what may be chosen, and the page sends the number of one of those. A path from a page is never taken. A number belongs to one path for good, so an old page cannot name another folder by mistake; one that is no longer on the list, or that overlaps with a library folder by then, is refused with `changed`. The list can be older than the disk, so a folder that was deleted since is taken at first and dropped by the worker at its next turn. The line in `record.db` holds the number and the kind, no path. The page asks once more, because there is no way to take a library folder back.
 
 ### Why a video has a subtitle or none (C45)
 
@@ -530,7 +554,7 @@ The page Library shows the states and reasons of `library.files` in plain words,
 
 "Make one sample", "Go on with all" and "Stop" keep an answer in `library_order`, as `run_library.py --answer` does ([`captionarr/work.py`](../captionarr/work.py)). The web process itself hears nothing and writes no subtitle.
 
-- **"Go on with all" asks once more** and says how many videos that are, as [decision 0010](decisions/0010-web-ui-threat-model.md) wants for work in bulk. There is no limit on how often one can answer: only the newest answer counts, and one program works through one video at a time.
+- **"Go on with all" asks once more** and says how many videos that are, as [decision 0010](DECISIONS.md) wants for work in bulk. There is no limit on how often one can answer: only the newest answer counts, and one program works through one video at a time.
 - **An old page can stop but not start.** An answer names the order that the page showed. If there is a newer one, only `stop` is kept, and the rest is refused with `changed`.
 - **It says what is true now:** the program does not run, it waits for something, or it works. The dashboard asks every five seconds, because this is no change in the library.
 - As with the other answers, a line goes into `record.db` first.
@@ -548,10 +572,10 @@ The page Questions does what [`answer_questions.py`](../tools/answer_questions.p
 
 ## Administrator access (C42)
 
-[Decision 0014](decisions/0014-administrator-access.md) says who may open Captionarr. [`captionarr/access.py`](../captionarr/access.py) holds the setup code, the password and the sessions in `access.db`, beside `state.db` and outside every backup. The interface asks for it. What is done with it goes into `record.db` first ([`captionarr/record.py`](../captionarr/record.py)).
+[Decision 0014](DECISIONS.md) says who may open Captionarr. [`captionarr/access.py`](../captionarr/access.py) holds the setup code, the password and the sessions in `access.db`, beside `state.db` and outside every backup. The interface asks for it. What is done with it goes into `record.db` first ([`captionarr/record.py`](../captionarr/record.py)).
 
 - `invite` and `set_up` make the one administrator. `sign_in` gives the secret of a session, and `check` says whether one is still good.
-- **After `set_up`** the page asks one question, by [decision 0015](decisions/0015-name-lookup.md): may character names be looked up online? A yes allows every service with the purpose `character names`, and no other. It needs no password, because that was typed just now. The question is not kept: a page that is loaded again does not ask, and then the page Access has the same choice.
+- **After `set_up`** the page asks one question, by [decision 0015](DECISIONS.md): may character names be looked up online? A yes allows every service with the purpose `character names`, and no other. It needs no password, because that was typed just now. The question is not kept: a page that is loaded again does not ask, and then the page Access has the same choice.
 - `prove` takes the password once more before a sensitive change, and `may_change` looks at the key that has to come along with any change.
 - **Every address needs a session** except those in `OPEN` in [`captionarr/web.py`](../captionarr/web.py): the empty page with its files, and the three ways in. A new address is closed from the start. The page itself holds nothing about the library; it asks for that after signing in.
 - **Which library.** Without an option `captionarr.web` makes one up. `--state` opens a real one, and only if it has the same version. It reads it on a connection that cannot write, except for the one that keeps an answer. It never makes or upgrades one.

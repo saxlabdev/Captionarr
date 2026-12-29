@@ -39,7 +39,10 @@ jobs:
       - name: Verify documentation and run all synthetic tests
         env:
           CHECK_CI_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B tools/check_ci.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tests"  # with the one package that the tests of align.py calculate with
+          "$RUNNER_TEMP/tests/bin/pip" install --quiet "$(grep '^numpy==' requirements-speech.txt)"
+          "$RUNNER_TEMP/tests/bin/python" -B tools/check_ci.py
 
   web:
     name: Web interface

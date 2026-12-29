@@ -54,7 +54,7 @@ class Names(unittest.TestCase):
             ("wikidata", "https://www.wikidata.org/wiki/Q7"),
             ("ann", "https://www.animenewsnetwork.com/encyclopedia/anime.php?id=11"),
         ])  # fmt: skip
-        self.assertEqual((now.title, now.answer, self.rows(self.other)), ("Glass Tide", "unused", {}))
+        self.assertEqual((now.title, now.answer, self.rows(self.other)), ("Glass Tide", "no_number", {}))
         self.store.db.execute("UPDATE file SET state = 'ready', reason = 'no_captions'")
         self.assertEqual(shownames.names(self.store, self.show).answer, "no_number")
 

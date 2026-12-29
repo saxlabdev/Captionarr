@@ -1,6 +1,6 @@
 # Caption agreement v1 · 23 December 2026
 
-How the five timing and card targets in [Quality](../QUALITY.md) are counted. The [scorer](README.md#score-a-finished-subtitle) does it. They compare finished subtitles with hidden official dub captions. This is the separate score that [protocol v2](2026-12-23-v2.md#scorer-contract) asks for and does not define. It never replaces the acoustic timing there, and the two are reported under different names. C07 builds both.
+How the five timing and card targets in [the plan](../PLAN.md#targets) are counted. The [scorer](README.md#score-a-finished-subtitle) does it. They compare finished subtitles with hidden official dub captions. This is the separate score that [protocol v2](2026-12-23-v2.md#scorer-contract) asks for and does not define. It never replaces the acoustic timing there, and the two are reported under different names. C07 builds both.
 
 Every limit is fixed on this page, so it needs no registration field. A study with one of these as its primary measure still needs a new protocol version.
 

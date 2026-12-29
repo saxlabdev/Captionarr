@@ -1,10 +1,18 @@
 <script lang="ts">
+	import type { Place } from '../lib/api';
 	import { live } from '../lib/live.svelte';
 	import Mark from '../lib/Mark.svelte';
 	import { clock, episode, reason, show } from '../lib/words';
 
 	const shows = $derived([...Map.groupBy(live.places, (place) => place.item)]);
 </script>
+
+{#snippet line(name: string, place: Place, word: string)}
+	<figure class={{ other: word !== place.heard }}>
+		{#if name}<figcaption>{name}</figcaption>{/if}
+		<p class="line"><span>{place.before} <mark>{word}</mark> {place.after}</span></p>
+	</figure>
+{/snippet}
 
 <h1 tabindex="-1">Review</h1>
 <p class="lead">
@@ -38,18 +46,16 @@
 		<ul class="places">
 			{#each places as place (`${place.recording} ${place.first}`)}
 				<li class="panel">
-					<p class="line"><span>{place.before} <mark>{place.heard}</mark> {place.after}</span></p>
+					<div class="sides">
+						{@render line(place.candidates.length ? 'Heard' : '', place, place.heard)}
+						{#each place.candidates as candidate, n (n)}{@render line('Could also be', place, candidate)}{/each}
+					</div>
 					<dl>
 						{#if place.start !== null}
 							<div><dt>At</dt><dd class="time">{clock(place.start)}</dd></div>
 						{/if}
 						{#if place.kind === 'long_word' && place.start !== null && place.end !== null}
 							<div><dt>Problem</dt><dd>One word lasts {(place.end - place.start).toFixed(1)} seconds</dd></div>
-						{:else}
-							<div>
-								<dt>Could also be</dt>
-								<dd>{#each place.candidates as candidate, n (n)}<b>{candidate}</b>{/each}</dd>
-							</div>
 						{/if}
 					</dl>
 				</li>
@@ -77,6 +83,28 @@
 	}
 	.places li {
 		overflow: hidden;
+	}
+	.sides {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+		gap: 1px;
+	}
+	figure {
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		min-width: 0;
+	}
+	figcaption {
+		padding: 0.6rem 1rem;
+		color: var(--soft);
+		font-size: 0.9rem;
+	}
+	figure .line {
+		flex: 1;
+	}
+	.other mark {
+		text-decoration: underline #7ee2a8 2px;
 	}
 	/* The words as they look on the screen: white on black, at the bottom of a picture, whatever the theme. */
 	.line {
@@ -114,9 +142,6 @@
 	dt {
 		color: var(--soft);
 		font-size: 0.9rem;
-	}
-	dd b + b {
-		margin-left: 0.8rem;
 	}
 	.time {
 		font-variant-numeric: tabular-nums;

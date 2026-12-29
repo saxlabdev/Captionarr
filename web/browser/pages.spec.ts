@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { connected, fits, open, readable } from './helpers';
 import { expect, test } from './library';
 
-const PAGES = ['/', '/library', '/names', '/questions', '/review', '/appearance', '/access'];
+const PAGES = ['/', '/library', '/library/1', '/names', '/questions', '/review', '/appearance', '/access'];
 const rows = (page: Page, section: string) => page.locator(`section[aria-labelledby=${section}] li`);
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 const GRUVBOX = 'rgb(40, 40, 40)';
@@ -19,10 +19,10 @@ test.describe('changes', () => {
 	});
 
 	test('the library follows too', async ({ page, library }) => {
-		await open(page, '/library');
-		await expect(page.locator('svg.waiting')).toHaveCount(2);
+		await open(page, '/library/1');
+		await expect(page.locator('main svg.waiting')).toHaveCount(1);
 		await library.tell('finish');
-		await expect(page.locator('svg.waiting')).toHaveCount(1);
+		await expect(page.locator('main svg.waiting')).toHaveCount(0);
 	});
 
 	test('what finishes during a lost connection is there once', async ({ page, library }) => {
@@ -76,19 +76,23 @@ test('an empty library says that it is empty', async ({ page }) => {
 });
 
 test('a long library is read to its end', async ({ page }) => {
-	const item = (id: number) => ({ id, work: 'Long', season: 1, episode: `${id}`, state: 'idle', subtitle: true, open: 0 });
+	const item = (id: number) => ({ id, work: 'Long', season: 1, episode: `${id}`, state: 'idle', subtitle: true, open: 0, show: 1 });
 	await page.route(/\/api\/v1\/library/, (route) => {
 		const after = Number(new URL(route.request().url()).searchParams.get('after'));
 		const items = Array.from({ length: Math.min(200, 450 - after) }, (_, n) => item(after + n + 1));
 		return route.fulfill({ json: { last_event: 0, more: after + 200 < 450, items } });
 	});
 	await page.goto('/library');
+	await expect(page.locator('.grid li')).toHaveCount(1);
+	await expect(page.locator('.grid')).toContainText('450 of 450 done');
+	await page.locator('.grid a').click();
 	await expect(page.locator('main li')).toHaveCount(450);
 });
 
 test('a title with HTML in it is shown as text', async ({ page }) => {
 	await open(page, '/library');
-	await expect(page.getByRole('heading', { name: 'Clockwork <b>Orchard</b> & Sons' })).toBeVisible();
+	await page.getByRole('link', { name: 'Clockwork <b>Orchard</b> & Sons' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Clockwork <b>Orchard</b> & Sons' })).toBeFocused();
 	await expect(page.locator('main b')).toHaveCount(0);
 });
 
@@ -97,9 +101,57 @@ test('the library can be searched and filtered', async ({ page }) => {
 	await page.getByRole('radio', { name: 'All' }).focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('radio', { name: 'Needs you' })).toBeChecked();
-	await expect(page.locator('main li')).toHaveCount(2);
+	await expect(page.locator('.grid li')).toHaveCount(1);
 	await page.getByRole('searchbox').fill('nothing like it');
 	await expect(page.getByText('No episode fits this search.')).toBeVisible();
+});
+
+test('a show has its poster, and a tile where there is none', async ({ page }) => {
+	await open(page, '/library');
+	const poster = page.getByRole('link', { name: /Sable Harbor/ }).locator('img');
+	await expect.poll(() => poster.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+	await expect(page.getByRole('link', { name: /Orchard/ }).locator('img')).toHaveCount(0);
+	await page.route('**/api/v1/artwork/*/poster*', (route) => route.abort());
+	await page.reload();
+	await expect(page.getByRole('link', { name: /Sable Harbor/ })).toBeVisible();
+	await expect(poster).toHaveCount(0);
+});
+
+test('posters that are on their way appear by themselves, and what stops them is said', async ({ page }) => {
+	let looking = true;
+	await page.route(/\/api\/v1\/artwork$/, async (route) => {
+		const found = await (await route.fetch()).json();
+		const sources = [{ name: 'Jellyfin', state: 'off' }, { name: 'Sonarr', state: 'key' }];
+		await route.fulfill({ json: { looking, shows: looking ? [] : found.shows, sources } });
+	});
+	await open(page, '/library');
+	await expect(page.getByText('Posters from Jellyfin are off')).toBeVisible();
+	await expect(page.getByText('sonarr.key')).toBeVisible();
+	await expect(page.locator('.grid img')).toHaveCount(0);
+	looking = false;
+	await expect(page.locator('.grid img').first()).toBeVisible();
+});
+
+test('posters come although one question got no answer', async ({ page }) => {
+	let asked = 0;
+	await page.route(/\/api\/v1\/artwork$/, (route) => (asked++ ? route.fallback() : route.abort()));
+	await page.goto('/library/1'); // it asks only once by itself
+	await expect(page.locator('.hero img').first()).toBeVisible();
+	expect(asked).toBeGreaterThan(1);
+});
+
+for (const width of [1000, 1290, 1400])
+	test(`the title of a show stays clear of the backdrop at ${width}`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		await open(page, '/library/1');
+		await expect(page.locator('.hero > img')).toBeVisible();
+		const [title, back] = [(await page.locator('.about').boundingBox())!, (await page.locator('.hero > img').boundingBox())!];
+		expect(title.x + title.width <= back.x + 1 || title.y >= back.y + back.height).toBe(true);
+	});
+
+test('a show that is not there says so', async ({ page }) => {
+	await open(page, '/library/999');
+	await expect(page.getByText('This show is not in the library.')).toBeVisible();
 });
 
 test('everything can be reached with the keyboard, and the focus is seen', async ({ page }) => {
@@ -131,7 +183,7 @@ for (const path of PAGES)
 test('nothing moves for a person who asked for that', async ({ page }) => {
 	const animation = () => page.locator('svg.working path').first().evaluate((e) => getComputedStyle(e).animationName);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await open(page, '/library');
+	await open(page, '/library/1');
 	expect(await animation()).toBe('none');
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	expect(await animation()).not.toBe('none');

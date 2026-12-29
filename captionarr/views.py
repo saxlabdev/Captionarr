@@ -53,6 +53,7 @@ class Item:
     state: str  # "working", "attention", "waiting" or "idle"
     subtitle: bool  # one was written and verified. This does not say that the file is still there
     open: int  # places to look at
+    show: int | None  # episodes with the same number belong together
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,7 @@ def library(db, after: int = 0, limit: int = MOST) -> Library:
         len(rows) > limit,
         tuple(
             Item(r["id"], r["work"], r["season"], r["episode"], _state(states.get(r["id"], set())), r["id"] in done,
-                 open_.get(r["id"], 0))
+                 open_.get(r["id"], 0), r["show"])
             for r in rows[:limit]
         ),
     )  # fmt: skip

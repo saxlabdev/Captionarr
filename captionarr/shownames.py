@@ -37,7 +37,7 @@ class ShowNames:
 
 
 @dataclass(frozen=True)
-class Source:
+class NameSource:
     """An entry that names come from. ANN wants to be named with this link wherever its names are shown."""
 
     service: str  # "wikidata" or "ann"
@@ -58,7 +58,7 @@ class Names:
     title: str = field(repr=False)
     answer: str  # see ``lookup.State``, or "unused" for a show without a video that gets a subtitle
     names: tuple[Name, ...]  # those that only a person gave come first
-    sources: tuple[Source, ...]
+    sources: tuple[NameSource, ...]
 
 
 def _scope(show: int) -> glossary.Scope:
@@ -109,7 +109,7 @@ def names(store: Store, show: int) -> Names:
 
     order = [*(name for name in own if name not in services), *services]
     answer = next((s.answer for s in lookup.states(store) if s.show == show), "unused")
-    return Names(show, title, answer, tuple(map(row, order)), tuple(Source(*page) for page in pages))
+    return Names(show, title, answer, tuple(map(row, order)), tuple(NameSource(*page) for page in pages))
 
 
 def _line(text: str | None) -> str:

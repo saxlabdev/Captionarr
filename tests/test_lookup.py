@@ -1,4 +1,4 @@
-"""C31: the names of a show from Wikidata and ANN. Every answer here is made up, and no test leaves the computer."""
+"""C31: the names of a show from Wikidata, ANN and AniList. Every answer here is made up, and no test leaves the computer."""
 
 import contextlib
 import http.server
@@ -9,7 +9,7 @@ from unittest import mock
 
 from captionarr import glossary, library, lookup, names, online, sharing
 from captionarr import store as st
-from captionarr.lookup import ANN, WEEK, WIKIDATA
+from captionarr.lookup import ANILIST, ANN, WEEK, WIKIDATA
 from captionarr.migrations import MIGRATIONS, SHOW_NAMES
 from tests.test_access import Case as AccessCase
 from tests.test_library import Case as LibraryCase
@@ -35,13 +35,22 @@ def ann(*entries):
     return f"<ann>{''.join(entries)}</ann>".encode()
 
 
+def entry(number, title="Sable Harbor", year=2016, form="TV", names=("Mira Voss",), links=(), pages=1):
+    """What AniList has: a work, and the pages of its characters."""
+    return {
+        "id": number, "format": form, "startDate": {"year": year}, "synonyms": ["Port Sable"],
+        "title": {"romaji": title, "english": None, "native": None}, "names": names, "pages": pages,
+        "relations": {"edges": [{"relationType": how, "node": {"id": to, "type": kind}} for how, to, kind in links]},
+    }  # fmt: skip
+
+
 class Case(LibraryCase):
     def setUp(self):
         super().setUp()
         self.now, self.asked, self.slept = 1e9, [], []
         self.items, self.people = items(("Q7", "11")), table({"l": "Mira Voss", "a": "The Lamplighter"}, {"l": "Oren"})
         self.casts = {"11": cast("11", ("EN", "Mira Voss"), ("JA", "Tamsin Reed/Old Tamsin (young)"), ("FR", "Nul"))}
-        self.allowed, self.broken = {sharing.WIKIDATA, sharing.ANN}, {}
+        self.allowed, self.broken, self.works = {sharing.WIKIDATA, sharing.ANN}, {}, {}
 
     def video(self, name="Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E01.mkv", state="ready"):
         path = self.put(name, name)
@@ -49,15 +58,38 @@ class Case(LibraryCase):
         self.store.db.execute("UPDATE file SET state = ?, reason = 'no_captions' WHERE path = ?", (state, str(path).encode()))
         return path
 
+    def allows(self, share):
+        return share in self.allowed
+
     @contextlib.contextmanager
     def sending(self, share):
         if share not in self.allowed:
             raise sharing.Refused("permission")
         yield
 
-    def get(self, permissions, share, path, query, accept):
+    def search(self, work, given):
+        """As AniList does it: a missing apostrophe finds nothing."""
+        title = (work["title"] or {}).get("romaji") or ""
+        return "title" in given and ("'" not in title or title == given["title"])
+
+    def anilist(self, given):
+        found = [w for w in self.works.values()
+                 if w["id"] == given.get("id") or w["id"] == given.get("mal", 0) + 1000 or self.search(w, given)]  # fmt: skip
+        if "page" not in given:
+            return json.dumps({"data": {"Page": {"media": found}}}).encode()
+        out = []
+        for one in found:
+            edges = [{"node": {"name": {"full": n, "alternative": ["Lamplighter", "灯", "the third child of Oren", "A Child Of The Lamp"]}}} for n in one["names"]]
+            more = {"characters": {"edges": edges, "pageInfo": {"hasNextPage": given["page"] < one["pages"]}}}
+            out.append(one | more)
+        return json.dumps({"data": {"Page": {"media": out}}}).encode()
+
+    def get(self, permissions, share, path, query, accept, post=False):
+        self.assertEqual(post, share == sharing.ANILIST)
         with permissions.sending(share):
-            self.asked.append((share.recipient, next(iter(query.values()))))
+            self.asked.append((share.recipient, query["variables"] if post else next(iter(query.values()))))
+            if post and share not in self.broken:
+                return self.anilist(query["variables"])
             if share in self.broken:
                 raise self.broken[share]
             if share == sharing.ANN:
@@ -128,8 +160,8 @@ class Asking(Case):
         self.video()
         get = self.get
 
-        def once(*given):
-            answer = get(*given)
+        def once(*given, **more):
+            answer = get(*given, **more)
             self.allowed = set()
             return answer
 
@@ -223,6 +255,242 @@ class Again(Case):
         lookup.forget(self.store, ANN)
         self.assertEqual((self.texts(ANN), len(self.texts(WIKIDATA))), ([], 3))
         self.assertEqual(self.run_it(), [(ANN, "found")])
+
+
+class AniList(Case):
+    PLAIN = "Sable Harbor (2016)/Season 01/Sable Harbor - S01E01.mkv"
+
+    def setUp(self):
+        super().setUp()
+        self.allowed = {sharing.ANILIST}
+        self.works = {5: entry(5)}
+
+    def test_a_show_without_a_number_is_found_by_title_and_year(self):
+        self.video(self.PLAIN)
+        self.works = {5: entry(5, names=("Mira Voss", "灯 Tomori"))}
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        self.assertEqual(self.texts(), ["Mira Voss", "Lamplighter"])  # in letters that a dub is written in
+        self.assertEqual(lookup.names(self.store, 1)[0].page, "https://anilist.co/anime/5")
+        self.assertEqual([v for _, v in self.asked], [{"title": "Sable Harbor"}, {"id": 5, "page": 1}])
+        self.assertEqual((self.run_it(), self.state()), ([], ["found"]))
+
+    def test_only_the_same_title_and_year_is_the_show(self):
+        self.video(self.PLAIN)
+        for works, answer in (
+            ((entry(5, "Sable Harbor II"),), "unknown"), ((entry(5, year=2001),), "unknown"), ((), "unknown"),
+            ((entry(5, form="MOVIE"),), "unknown"), ((entry(5, form="MUSIC"),), "unknown"),
+            ((entry(5, "SABLE: harbor!"),), "found"), ((entry(5, "Something", names=("Oren",)),), "unknown"),
+            ((entry(5, year=2001), entry(6)), "found"), ((entry(5), entry(6)), "two_answers"),
+            ((entry(5, form="OVA"), entry(6)), "two_answers"), ((entry(5, form="OVA"), entry(6, year=2017)), "found"),
+            ((entry(5), entry(6, year=2017)), "found"), ((entry(5, year=2015), entry(6, year=2017)), "two_answers"),
+            ((entry(5, "Sable Harbor (2016)"), entry(6, year=2001)), "found"), ((entry(5, year=2017),), "found"), ((entry(5, year=None),), "unknown"),
+        ):  # fmt: skip
+            with self.subTest(works=[(w["title"]["romaji"], w["startDate"], w["format"]) for w in works]):
+                lookup.forget(self.store, ANILIST)
+                self.works = {w["id"]: w for w in works}
+                self.assertEqual(self.run_it(), [(ANILIST, answer)])
+
+    def test_another_name_of_the_work_counts(self):
+        self.video("Port Sable (2016)/Season 01/Port Sable - S01E01.mkv")
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+
+    def test_without_a_year_two_works_are_no_guess(self):
+        self.video("Sable Harbor/Season 01/Sable Harbor - S01E01.mkv")
+        self.works[6] = entry(6, "Sable Harbor (2001)", year=2001)
+        self.assertEqual((self.run_it(), self.texts()), ([(ANILIST, "two_answers")], []))
+
+    def test_a_film_is_a_film(self):
+        self.video("Sable Harbor (2016)/Sable Harbor (2016).mkv")
+        self.works = {5: entry(5), 6: entry(6, form="MOVIE", names=("Oren",))}
+        self.run_it()
+        self.assertEqual(self.texts()[0], "Oren")
+
+    def test_a_number_goes_before_the_title(self):
+        for provider, number, sent in (("anilist", "5", {"id": 5, "page": 1}), ("mal", "8", {"mal": 8})):
+            with self.subTest(provider):
+                self.video(self.PLAIN)
+                lookup.forget(self.store, ANILIST)
+                self.works = {n: entry(n, "Another Title") for n in (5, 1008)}
+                self.asked.clear()
+                self.store.db.execute("DELETE FROM show_id")
+                self.store.db.execute("INSERT INTO show_id VALUES (?, ?, 1)", (provider, number))
+                self.assertEqual((self.run_it(), self.asked[0][1]), ([(ANILIST, "found")], sent))
+                self.assertNotIn("Sable", str(self.asked))
+
+    def test_the_number_that_wikidata_has_goes_before_the_title(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
+        self.items = table(*({"w": "http://www.wikidata.org/entity/Q7", "a": "11", "n": n} for n in ("6", "5")))
+        self.works = {n: entry(n, "Another Title", names=(f"Name {n}",)) for n in (5, 6)}
+        self.assertEqual(self.run_it(), [(WIKIDATA, "found"), (ANILIST, "found")])
+        self.assertEqual([v for r, v in self.asked if r == "AniList"], [{"id": 5, "page": 1}, {"id": 6, "page": 1}])
+        self.assertIn("wdt:P8729", self.asked[0][1])
+        self.allowed.add(sharing.ANN)
+        self.asked.clear()
+        self.run_it()
+        self.assertEqual(self.asked, [("Anime News Network", "11")])  # which gets only its own
+
+    def test_a_title_without_its_apostrophe_is_found(self):
+        self.video("Orrins Lamps (2016)/Season 01/Orrins Lamps - S01E01.mkv")
+        self.works = {5: entry(5, "Orrin's Lamps")}
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        sent = [v.get("title") for _, v in self.asked]
+        self.assertEqual(sent, ["Orrins Lamps", "Orrin's Lamps", None])
+        lookup.forget(self.store, ANILIST)
+        self.asked.clear()
+        self.works = {}
+        self.assertEqual((self.run_it(), len(self.asked)), ([(ANILIST, "unknown")], 3))
+
+    def test_a_work_without_other_titles_does_not_hide_the_right_one(self):
+        self.video(self.PLAIN)
+        self.works[6] = entry(6, "Something") | {"synonyms": None}
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+
+    def test_every_page_and_season_is_read_but_no_other_work(self):
+        self.video(self.PLAIN)
+        self.works = {5: entry(5, pages=2, links=(("SEQUEL", 6, "ANIME"), ("SIDE_STORY", 7, "ANIME"), ("PREQUEL", 8, "MANGA"), ("PREQUEL", 9, "ANIME")))}
+        self.works |= {n: entry(n, names=(f"Name {n}",), year=2001) for n in (6, 7, 8, 9)}
+        self.run_it()
+        self.assertEqual([v for _, v in self.asked[1:]], [{"id": 5, "page": 1}, {"id": 5, "page": 2}, {"id": 6, "page": 1}, {"id": 9, "page": 1}])
+        self.assertIn("Name 6", self.texts())
+
+    def test_a_long_line_of_sequels_and_pages_ends(self):
+        self.video(self.PLAIN)
+        self.works = {n: entry(n, year=2016 if n == 5 else 1990, pages=99, links=(("SEQUEL", n + 1, "ANIME"),)) for n in range(5, 60)}
+        self.run_it()
+        self.assertEqual(len(self.asked), 1 + lookup.ENTRIES * lookup.PAGES_OF_ONE)
+
+    def test_it_is_asked_at_half_the_speed(self):
+        self.video(self.PLAIN)
+        self.run_it()
+        self.assertEqual([round(s, 1) for s in self.slept], [2.2])
+
+    def test_an_answer_of_another_form_is_a_failure(self):
+        self.video(self.PLAIN)
+        errors = b'{"data": {"Page": {"media": []}}, "errors": [{"message": "made up"}]}'
+        for data in (b"", b"[]", b'{"data": null}', b'{"data": {"Page": {"media": null}}}', errors):
+            with self.subTest(data=data), mock.patch.object(self, "anilist", lambda _, d=data: d):
+                self.assertEqual((self.run_it(), self.run_it()), ([(ANILIST, "failed")], []))
+                self.now += online.LATER + 1
+
+    def test_a_part_that_is_missing_holds_up_nothing(self):
+        self.video(self.PLAIN)
+        odd = {"id": 6, "format": None, "startDate": None, "title": None, "synonyms": None}
+        self.works |= {n: entry(n) | odd | {"id": n} for n in (6,)}
+        self.works[7] = entry(7, "Sable Harbor") | {"startDate": None}
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        for part in ({"characters": None}, {"relations": None}, {"characters": {"edges": [None, {"node": None}], "pageInfo": None}},
+                     {"characters": {"edges": [{"node": {"name": None}}, {"node": {"name": {"full": None, "alternative": [None, "Oren"]}}}],
+                                     "pageInfo": {}}, "relations": {"edges": [None, {"relationType": "SEQUEL", "node": None}]}}):  # fmt: skip
+            with self.subTest(part):
+                lookup.forget(self.store, ANILIST)
+                whole = {"id": 5, "characters": {"edges": [], "pageInfo": {"hasNextPage": False}}, "relations": {"edges": []}}
+                answer = json.dumps({"data": {"Page": {"media": [whole | part]}}}).encode()
+                real = self.anilist
+                with mock.patch.object(self, "anilist", lambda given, a=answer, r=real: a if "page" in given else r(given)):
+                    self.assertIn(self.run_it(), ([(ANILIST, "none")], [(ANILIST, "found")]))
+
+    def test_a_title_of_signs_alone_is_like_no_other(self):
+        self.assertEqual(lookup._same([entry(5, "***")], "!!!", None, False), [])
+
+    def test_a_better_way_to_ask_replaces_the_names_of_another_work(self):
+        self.video()
+        self.allowed = {sharing.ANILIST}
+        self.works = {5: entry(5, names=("Wrong",), year=1999), 6: entry(6, "Another Title", names=("Right",))}
+        self.run_it()
+        self.assertEqual(self.texts()[0], "Wrong")
+        self.store.db.execute("INSERT INTO show_id VALUES ('anilist', '6', 1)")
+        self.assertEqual((self.run_it(), self.texts()[0]), ([(ANILIST, "found")], "Right"))
+        self.assertEqual(self.run_it(), [])
+
+    def test_a_number_that_anilist_lacks_deletes_no_names(self):
+        self.video()
+        self.allowed = {sharing.ANILIST}
+        self.works = {5: entry(5, names=("Orrin",), year=1999)}
+        self.run_it()
+        before = self.texts()
+        self.store.db.execute("INSERT INTO show_id VALUES ('mal', '77', 1)")
+        self.assertEqual(self.run_it(), [(ANILIST, "unknown")])
+        self.assertEqual((self.texts(), [s.answer for s in lookup.states(self.store)]), (before, ["found"]))
+        self.assertEqual(self.run_it(), [])
+
+    def test_only_a_number_that_anilist_lacks_keeps_names(self):
+        self.video(self.PLAIN)
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        self.assertTrue(self.texts())
+        self.works[6] = entry(6)
+        self.store.db.execute("UPDATE show SET year = 2017")  # another way to ask, and now two works fit
+        self.works[5]["startDate"] = self.works[6]["startDate"] = {"year": 2017}
+        self.assertEqual((self.run_it(), self.texts()), ([(ANILIST, "two_answers")], []))
+        self.store.db.execute("INSERT INTO show_id VALUES ('mal', '77', 1)")
+        self.assertEqual(self.run_it(), [(ANILIST, "unknown")])
+        self.assertEqual([s.answer for s in lookup.states(self.store)], ["unknown"])  # there were no names to keep
+
+    def test_a_show_waits_only_as_long_as_the_first_service(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
+        self.store.db.execute("INSERT INTO show_id VALUES ('mal', '77', 1)")
+        for service, wait in ((WIKIDATA, 900), (ANILIST, 300)):
+            self.store.db.execute("INSERT INTO service_rest VALUES (?, ?)", (service, self.now + wait))
+        self.assertEqual(lookup.due(self.store, self, self.now), {1: 300})
+
+    def test_the_title_waits_for_a_number_that_wikidata_may_have(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
+        self.works = {5: entry(5, year=1999)}
+        self.broken = {sharing.WIKIDATA: online.Unanswered("the service answered 429", 1000)}
+        self.assertEqual(self.run_it(), [(WIKIDATA, "failed")])
+        self.assertEqual([r for r, _ in self.asked], ["Wikidata"])
+        self.broken = {}
+        self.now += 1001
+        self.assertEqual(self.run_it(), [(WIKIDATA, "found"), (ANILIST, "found")])
+
+    def test_an_answer_of_wikidata_from_before_is_asked_for_again_once(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA}
+        self.run_it()
+        self.store.db.execute("UPDATE asked SET leads = '[\"11\"]'")  # as an older version wrote it
+        self.assertEqual((self.run_it(), self.run_it()), ([(WIKIDATA, "found")], []))
+
+    def test_many_numbers_are_cut_to_the_limit(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
+        self.items, self.works = table(*({"w": "http://www.wikidata.org/entity/Q7", "n": str(n)} for n in range(100, 140))), {}
+        self.assertEqual(self.run_it()[-1], (ANILIST, "unknown"))
+        self.assertEqual(sum(r == "AniList" for r, _ in self.asked), lookup.ENTRIES)
+
+    def test_an_apostrophe_is_tried_three_times_at_most(self):
+        self.assertEqual(len(lookup._apostrophes("Orrins Lamps Burns Coals Winters")), 3)
+
+    def test_what_is_due_and_how_long_it_waits(self):
+        self.video(self.PLAIN)
+        due = lambda: lookup.due(self.store, self, self.now)
+        self.assertEqual(due(), {1: 0})
+        self.allowed = set()
+        self.assertEqual(due(), {})
+        self.allowed = {sharing.ANILIST}
+        self.broken = {sharing.ANILIST: online.Unanswered("the service answered 429", 60)}
+        self.run_it()
+        self.assertEqual(due(), {1: 60})
+        self.broken = {}
+        self.now += 61
+        self.assertEqual(due(), {1: 0})
+        self.run_it()
+        self.assertEqual(due(), {})
+
+    def test_the_others_are_asked_without_it_and_it_without_them(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANN, sharing.ANILIST}
+        self.works = {5: entry(5, year=1999)}  # the library knows no year here
+        self.assertEqual(self.run_it(), [(WIKIDATA, "found"), (ANN, "found"), (ANILIST, "found")])
+
+    def test_a_video_that_was_not_read_yet_counts_and_one_that_may_be_no_anime_does_not(self):
+        self.video(self.PLAIN)
+        for state, asked in (("ready", 1), (None, 1), ("skipped", 0), ("asks", 0), ("held", 0)):
+            with self.subTest(state):
+                lookup.forget(self.store, ANILIST)
+                self.store.db.execute("UPDATE file SET state = ?, reason = 'no_captions'", (state,))
+                self.assertEqual(len(self.run_it()), asked)
 
 
 class Seasons(Case):
@@ -327,6 +595,10 @@ class Online(AccessCase):
         case = self
 
         class Answer(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                case.sent = self.rfile.read(int(self.headers["Content-Length"]))
+                self.do_GET()
+
             def do_GET(self):
                 case.seen.append((self.path, dict(self.headers)))
                 status, headers, body = case.answer
@@ -368,6 +640,13 @@ class Online(AccessCase):
         self.assertEqual(self.get(), b"hello")
         path, headers = self.seen[0]
         self.assertEqual((path, headers["User-Agent"]), ("/x?q=a+b%26c", online.AGENT))
+
+    def test_a_question_can_go_in_the_body(self):
+        self.sharing.choose(self.token, self.share.id, True)
+        query = {"query": "x", "variables": {"id": 5}}
+        self.assertEqual(online.get(self.sharing, self.share, "/x", query, "text/plain", post=True), b"hello")
+        self.assertEqual((self.seen[0][0], json.loads(self.sent)), ("/x", query))
+        self.assertEqual(self.seen[0][1]["Content-Type"], "application/json")
 
     def test_it_goes_nowhere_else(self):
         self.sharing.choose(self.token, self.share.id, True)

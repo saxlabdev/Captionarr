@@ -30,7 +30,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from captionarr import captions, embed, exports, jobs, planner, publish, recognition, render, repair, sound, speech
-from captionarr import glossary, names, remote, second, signs, validation
+from captionarr import glossary, names, remote, rewrite, second, signs, validation
 from captionarr.observe import Unusable, observe
 from captionarr.store import Store
 from tools.read_library import slow
@@ -85,7 +85,8 @@ class Episode:
     """What is known about the video at one path while its outputs are made."""
 
     def __init__(self, store, video, recognizer, trace, layout, signs_too=False, named=None, terms=(), hearing=None,
-                 others=(), anyway=False, worker=WORKER):  # fmt: skip
+                 others=(), anyway=False, worker=WORKER, writer=None):  # fmt: skip
+        self.writer, self.sent = writer, []
         self.anyway, self.worker = anyway, worker
         self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
         self.trace, self.signs_too, self.top = trace, signs_too, None
@@ -119,18 +120,19 @@ class Episode:
         self.trace("captions", verdicts=[v.result for v in found.verdicts], result=found.action, reason=found.reason)
         if found.action != "process" and not self.anyway:
             raise Held(found.reason)
-        if self.signs_too or self.terms:
+        if self.signs_too or self.terms or self.writer:
             tracks = captions.translated(self.video, found.verdicts)  # once, because it reads the whole file
             if self.signs_too:
                 self.signs(tracks)
-            if self.terms:
+            if self.terms or self.writer:
                 self.names(tracks)
 
     def names(self, tracks):
         """Chooses the names for the second hearing by the translations. Without any there is no second hearing."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
-        self.named = self.hearing([n.text for n in found.names]) if found.names else None
+        self.sent = [n.text for n in found.names]
+        self.named = self.hearing(self.sent) if self.sent else None
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
         best = max(read, key=lambda one: one.dialogue, default=None)
@@ -201,6 +203,9 @@ class Episode:
             if self.lines:
                 chooser = second.Translated(sent)
         decisions = repair.settle(self.store, transcript, heard, chooser, translation=self.lines)
+        if self.named is not None and self.lines:
+            close = second.near(words, sent, repair.readings(self.store, transcript, decisions))
+            decisions += repair.settle(self.store, transcript, close, second.Spelled(), translation=self.lines)
         if self.terms:
             found = names.select(self.terms, words)
             # Where both doubt a word, the one that listened again goes first. A known mishearing says only that a word
@@ -211,6 +216,14 @@ class Episode:
             decisions += repair.settle(self.store, transcript, known, None)
             self.trace("glossary", heard=sum(bool(f.heard) for f in found.found), doubts=len(found.doubts),
                        listed=len(known), unknown=len(found.unknown))  # fmt: skip
+        if self.writer:
+            cues = rewrite.shown(self.store, transcript, decisions,
+                                 self.layout, self.duration)  # fmt: skip
+            asked = rewrite.lines(words, cues, self.lines)
+            changed = self.writer.decide(self.store, transcript, asked, self.sent)
+            decisions += changed
+            self.trace("lines", asked=len(asked), changed=len(changed),
+                       dollars=round(rewrite.spent(self.store, transcript=transcript), 4))  # fmt: skip
         return decisions
 
     def recognized(self, transcript):
@@ -239,11 +252,8 @@ class Episode:
     def render(self, job, track, transcript, correction, plan, destination):
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
-        gone = render.invented(words, self.layout.opening)
-        if self.layout.skip_silence:
-            words = render.voiced(words, speech.silence_of(self.store, transcript))
-        shown = render.shown(words, readings=repair.readings(self.store, transcript, decisions)) if words else []
-        cues = render.cues(render.without(shown, gone), self.layout, self.duration)
+        cues, gone = render.finished(words, repair.readings(self.store, transcript, decisions),
+                                     self.layout, self.duration)  # fmt: skip
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))
@@ -253,7 +263,8 @@ class Episode:
             self.store, track=track, transcript=transcript, plan=plan, data=data, duration=self.duration,
             findings=(), attempts=0, decisions=decisions, layout=self.layout, top=self.top,
         )  # fmt: skip
-        self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review))
+        self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review),
+                   left_out=len(gone))  # fmt: skip
         if checked.work != "publish":
             raise Held(checked.reason)
         job.renew()
@@ -308,7 +319,7 @@ def playback(video, subtitle, trace) -> None:
 
 
 def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, named=None,
-        terms=(), hearing=None, others=(), into=None, anyway=False, worker=WORKER) -> str:  # fmt: skip
+        terms=(), hearing=None, others=(), into=None, anyway=False, worker=WORKER, writer=None) -> str:  # fmt: skip
     """Makes the subtitles of one video, beside it or in the folder ``into``, and answers "done" or the reason why something is not there.
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
@@ -320,6 +331,8 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     ``others`` are the lines of the translations of the show's other episodes.
     ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
     ``worker`` is the name under which the work is claimed.
+    ``writer`` repairs the lines, as :mod:`captionarr.rewrite` says. A library always has one, and this demonstration
+    on made-up sound has none.
     ``videos`` is a folder for a second copy of the video with the subtitle inside. A failure leaves what was published
     before. Whether that still belongs to this video is in the trace and in the store, and never assumed."""
     video, result = os.path.abspath(video), "done"
@@ -327,7 +340,7 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     publish.recover(store)
     try:
         episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others,
-                          anyway, worker)  # fmt: skip
+                          anyway, worker, writer)  # fmt: skip
         found = sound.settle(store, episode.source, video, episode.seen)
         trace("select", kinds=[s.kind for s in found.streams], outputs=len(found.outputs), question=found.question)
         if found.question:

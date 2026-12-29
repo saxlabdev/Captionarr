@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.exceptions import HTTPException
 
-from . import answers, demo, folders, presence, reasons, record, remote, sharing, shownames, themes, views, work
+from . import answers, artwork, demo, folders, presence, reasons, record, remote, sharing, shownames, themes, views, work
 from .access import LONGEST, Access, AccessError, Refused, change_key, label, may_change
 from .migrations import MIGRATIONS
 from .private import why
@@ -44,6 +44,7 @@ PLACES = ("/", "/library", "/names", "/questions", "/review", "/appearance", "/a
 DOOR = "/api/v1/access"
 SETUP, SESSION, SESSIONS = f"{DOOR}/setup", f"{DOOR}/session", f"{DOOR}/sessions"
 PROOF = f"{DOOR}/proof"
+OF_SHOW = re.compile(r"/library/[0-9]{1,18}")  # the page of one show, by the number of one of its episodes
 # What answers without a session, and nothing else does: the empty page with its files, and the way in.
 OPEN = {("GET", path) for path in (*PLACES, *(f"/{name}" for name in FILES), "/themes.css", DOOR)} | {
     ("POST", SETUP),
@@ -219,7 +220,8 @@ class Guard:
         if known:
             state["token"] = token
         file = method == "GET" and path.startswith(OPEN_FILES) and ".." not in path.split("/")
-        if file or ("GET" if method == "HEAD" else method, path) in OPEN:
+        page = method in ("GET", "HEAD") and OF_SHOW.fullmatch(path)
+        if file or page or ("GET" if method == "HEAD" else method, path) in OPEN:
             change = False
         elif not known:
             return 401, "session"
@@ -286,7 +288,9 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     access = app.state.access = Access(folder)
     app.add_middleware(Guard, access=access, address=address)
     app.state.ending = lambda: False
-    shared = app.state.sharing = sharing.Sharing(access, demo.SHARES if made_up else remote.known())
+    shares_ = demo.SHARES if made_up else (*remote.known(), *artwork.known())
+    shared = app.state.sharing = sharing.Sharing(access, shares_)
+    gallery = app.state.gallery = demo.Gallery(folder) if made_up else artwork.Gallery(folder, shared)
 
     @app.exception_handler(Refused)
     def refused(_, no: Refused):
@@ -373,6 +377,17 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     @app.get("/api/v1/library")
     def library(after: Number = 0, limit: Limit = views.MOST) -> views.Library:
         return views.ask(folder, views.library, after, limit)
+
+    @app.get("/api/v1/artwork")
+    def pictures() -> artwork.Artwork:
+        """Which shows have a poster or a backdrop. Asking may begin a visit to the services that are allowed."""
+        return gallery.look()
+
+    @app.get("/api/v1/artwork/{show}/{kind}", response_class=Response)
+    def picture(show: int, kind: Literal["poster", "backdrop"]):
+        if found := gallery.picture(show, kind):
+            return Response(found.data, media_type=found.type)
+        raise HTTPException(404)
 
     @app.get("/api/v1/review")
     def review(limit: Limit = views.MOST) -> views.Review:
@@ -515,6 +530,7 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         return app
     for place in PLACES:
         app.add_api_route(place, lambda: FileResponse(pages / "index.html"), include_in_schema=False)
+    app.add_api_route("/library/{item:int}", lambda item: FileResponse(pages / "index.html"), include_in_schema=False)
     for name in FILES:
         app.add_api_route(f"/{name}", lambda name=name: FileResponse(pages / name), include_in_schema=False)
     app.mount("/assets", StaticFiles(directory=pages / "assets"))

@@ -3,6 +3,7 @@
 import contextlib
 import functools
 import io
+import json
 import os
 import pathlib
 import shutil
@@ -10,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import access, captions, glossary, library, lookup, online, remote, sharing, shownames
+from captionarr import access, captions, glossary, library, lookup, online, remote, rewrite, sharing, shownames
 from captionarr.store import Store
 from tests import test_demonstrate_episode as made
 from tests import test_lookup as answers
@@ -37,6 +38,10 @@ class Case(unittest.TestCase):
         files = ((ONE, 1, "a"), (ONE, 2, "b"), (TWO, 1, "c"), (TWO, 2, "captioned"))
         self.videos = [self.put(*one) for one in files]
         self.listener = made.Listener()
+        self.writer = None  # what repairs the lines
+        chosen = mock.patch.object(rewrite, "chosen", lambda _: self.writer)
+        chosen.start()
+        self.addCleanup(chosen.stop)
         with mock.patch.object(library, "SETTLED", 0.0), Store(self.state) as store:
             library.add(store, self.anime, "anime")
             library.sweep(store)
@@ -107,6 +112,43 @@ class Making(Case):
         self.assertEqual((code, len(said)), (0, 4))
         self.assertRegex(said[1], "^1: RuntimeError, ")
         self.assertEqual(self.subtitles(), self.videos[1:3])
+
+    def test_every_line_is_repaired_once(self):
+        asked = []
+
+        def get(_, share, path, query, accept, **how):
+            text = query["messages"][0]["content"]
+            asked.append(text)
+            rows = [line.split(" | ", 1) for line in text.split("LINES (", 1)[1].splitlines() if " | " in line]
+            rows = [{"i": int(n), "line": line.replace(made.SECRET, "Orrin")} for n, line in rows if n.isdigit()]
+            said = {"choices": [{"message": {"content": json.dumps(rows)}}], "usage": {"cost": 0.0001}}
+            return json.dumps(said).encode()
+
+        self.writer = rewrite.Writer(mock.Mock(), "made-up-key")
+        with mock.patch.object(online, "get", get), mock.patch.object(rewrite, "SHORT", 0.1):
+            code, said, _ = self.run_tool("--limit", 1)
+            self.assertEqual((code, said[1]), (0, "The repair of the lines costs about 0.00 dollars at OpenRouter"))
+            self.assertRegex(said[2], r"^1: done, .*, \d+ lines repaired for 0\.000\d dollars")
+            text = next(self.out.rglob("*.ass")).read_text("utf-8")
+            self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (len(made.DUB), 0))
+            before = len(asked)
+            self.assertEqual(self.run_tool("--each", 1)[0], 0)  # the other show, and nothing of the first
+            self.assertTrue(asked[before:] and not set(asked[:before]) - set(asked))
+            next(self.out.rglob("*Lanterns*.ass")).unlink()
+            before = len(asked)
+            self.assertEqual(self.run_tool("--each", 1)[0], 0)
+            self.assertEqual(len(asked), before)
+
+    def test_without_the_repair_nothing_is_made(self):
+        for reason in rewrite.Stopped.WHY:
+            self.writer = mock.Mock(decide=mock.Mock(side_effect=rewrite.Stopped(reason)))
+            code, said, _ = self.run_tool()
+            self.assertEqual((code, len(said), said[-1]), (1, 4, "Stopped: " + rewrite.Stopped.WHY[reason]))
+            self.assertEqual(self.subtitles(), [])
+        with mock.patch.object(rewrite, "chosen", side_effect=rewrite.Stopped("repair_key")):
+            code, said, error = self.run_tool()
+        self.assertEqual((code, said, error), (1, [], "Stopped: the key for OpenRouter is missing or not valid\n"))
+        self.assertEqual(self.listener.heard, 1)  # what was heard is kept
 
     def test_a_service_that_is_away_ends_the_run(self):
         self.listener.hear = mock.Mock(side_effect=remote.Away("away"))
@@ -234,7 +276,7 @@ class Correcting(Case):
         self.given.append(list(names))
         return self.named
 
-    def answer(self, permissions, share, path, query, accept):
+    def answer(self, permissions, share, path, query, accept, post=False):
         with permissions.sending(share):
             self.asked.append(share.recipient)
             if self.away:
@@ -295,7 +337,7 @@ class Correcting(Case):
         self.allow(shares=(sharing.ANN,))
         code, said, _ = self.run_tool()
         self.assertEqual((code, self.asked, self.given), (0, [], []))
-        self.assertIn("Wikidata is not allowed", said[2])
+        self.assertIn("Neither Wikidata nor AniList is allowed", said[2])
 
     def test_a_permission_that_is_taken_back_ends_the_correction_too(self):
         self.allow()
@@ -323,6 +365,7 @@ class Correcting(Case):
             said, states = [], [lookup.State(1, answer), lookup.State(2, "found"), lookup.State(3, "unknown")]
             with (
                 mock.patch.object(lookup, "look_up", return_value=[]),
+                mock.patch.object(lookup, "due", return_value={}),
                 mock.patch.object(lookup, "states", return_value=states),
                 mock.patch.object(tool, "_terms", side_effect=lambda _, show, __: ("Orrin",) if show == 2 else ()),
             ):

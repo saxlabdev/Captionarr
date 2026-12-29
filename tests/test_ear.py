@@ -398,7 +398,7 @@ class Whole(Case):
         with Store(self.root / name) as store:
             source = store.record(self.video, self.seen).source
             transcript = speech.transcribe(store, source, 0, self.video, self.seen, recognizer)
-            return recognition.words_of(store, transcript), speech.silence_of(store, transcript)
+            return recognition.words_of(store, transcript)
 
     def test_an_episode_is_the_same_and_goes_on_after_the_service_was_away(self):
         here = self.hear("here", Tones())

@@ -26,6 +26,7 @@ AROUND = 12  # words on each side at most, and never past the end of the sentenc
 LINES = 2  # translated lines at most
 ENDS = (".", "!", "?", "…")
 CLOSERS = "\"'”’)]"
+LINE = "line"  # what a question about a whole line has, of :mod:`captionarr.rewrite`
 
 
 @dataclass(frozen=True)
@@ -83,11 +84,12 @@ class Chooser(Protocol):
 
 @dataclass(frozen=True)
 class Reading:
-    """Words ``first`` to ``last`` are to be read as ``text``."""
+    """Words ``first`` to ``last`` are to be read as ``text``. A ``line`` is read so after all others."""
 
     first: int
     last: int
     text: str = field(repr=False)
+    line: bool = False
 
 
 def _ends(word: Word) -> bool:
@@ -221,8 +223,8 @@ def readings(store: Store, transcript: int, decisions: Iterable[int]) -> list[Re
         if not row:
             raise StoreError("this transcript has no such decision")
         if row["result"] == "replaced":
-            out.append(Reading(row["first"], row["last"], row["text"]))
-    out.sort(key=lambda r: r.first)
-    if any(a.last >= b.first for a, b in zip(out, out[1:], strict=False)):
+            out.append(Reading(row["first"], row["last"], row["text"], LINE in json.loads(row["question"])))
+    out.sort(key=lambda r: (r.line, r.first))
+    if any(a.last >= b.first and a.line == b.line for a, b in zip(out, out[1:], strict=False)):
         raise StoreError("two decisions are about the same words")
     return out

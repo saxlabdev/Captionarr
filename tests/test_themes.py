@@ -99,6 +99,10 @@ class BuiltIn(unittest.TestCase):
             self.assertRegex(one["project"], r"^https://github\.com/[\w-]+/[\w.-]+$")
             self.assertTrue((themes.FOLDER / one["text"]).read_text(encoding="utf-8").strip())
 
+    def test_a_theme_may_name_a_shape_and_two_do(self):
+        self.assertEqual({t.id: t.shape for t in themes.built_in() if t.shape != "soft"},
+                         {"gruvbox": "terminal", "matte-black": "square"})  # fmt: skip
+
     def test_the_usual_ones_are_one_dark_and_one_light(self):
         modes = {t.id: t.mode for t in themes.built_in()}
         self.assertEqual((modes[themes.DARK], modes[themes.LIGHT]), ("dark", "light"))
@@ -109,6 +113,8 @@ class BuiltIn(unittest.TestCase):
         style = themes.css()
         self.assertEqual(style.count("[data-theme="), len(themes.built_in()))
         rest = re.sub(r"--[a-z-]+:#[0-9a-f]{6};|color-scheme:(dark|light);", "", style)
+        for shape in themes.SHAPES.values():
+            rest = rest.replace("--corner:{};--small:{};--pill:{};--letters:{};".format(*shape), "")
         rest = re.sub(r'\[data-theme="[a-z-]+"\]|:root|@media \(prefers-color-scheme:light\)|[{}\n]', "", rest)
         self.assertEqual(rest, "")
 
