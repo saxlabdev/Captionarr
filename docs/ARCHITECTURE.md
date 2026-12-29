@@ -430,6 +430,8 @@ Render after repair. Persist speech time separately from screen time. Generate d
 
 **A stock phrase before the first line is left out,** such as a "Thank you." that the recogniser writes over the music of an opening. `render.invented` takes a whole phrase of a short list if at least 2 seconds pass between it and the first other word of the video. Later ones stay, also those that nobody said: a rule for the whole episode was [counted](benchmarks/2026-12-27-invented-phrases.md) and was too broad for the owner. The recogniser's own chance that nobody speaks is no help: it was 0 at every such phrase that was looked at. The words stay in the store, `validation` leaves out the same words before it compares, and `render.Layout(opening=0)` shows them all.
 
+**Text that no dub says is left out wherever it stands.** `render.finished` shows a phrase that comes ten times in a row only once, and leaves out subtitles with Japanese script or with credits of a video site. The rules are from DubTitlerr and were [measured here](benchmarks/2026-12-29-unsaid.md). There is no switch. The words stay in the store, and `validation` uses the same function. If nothing is left, nothing is published.
+
 ### Signs and lyrics
 
 `captionarr/signs.py` (C36) shows the signs and lyrics of a translated track as plain text at the top, by [decision 0009](decisions/0009-presentation-priority.md). **It is off by default** until real episodes were measured (#195). The [episode demo](../tools/demonstrate_episode.py) turns it on with `--signs`.

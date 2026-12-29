@@ -54,9 +54,8 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-2-e2b01269525d09ae")  # another name makes every finished file again
-        self.assertEqual(render.revision(Layout(opening=0)), "ass-2-2bc76b373abc3ee0")  # as before the rule
-        self.assertEqual(render.revision(Layout(skip_silence=False, opening=0)), "ass-2-05f8b9358e42bbf7")
+        self.assertEqual(render.revision(), "ass-3-7414a339f635646a")  # another name makes every finished file again
+        self.assertNotEqual(render.revision(Layout(skip_silence=False)), render.revision())
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -76,6 +75,34 @@ class Layouts(unittest.TestCase):
         self.assertEqual(text_of(made)[:4], "The bridge is closed.".split())
         self.assertEqual(text_of(made).count("Thank"), 2)
         self.assertNotEqual(render.revision(Layout(opening=5)), render.revision())
+
+    def finished(self, words):
+        made, gone = render.finished(words, [None] * len(words))
+        self.assertEqual([n for cue in made for n in cue.words], [n for n in range(len(words)) if n not in gone])
+        return text_of(made)
+
+    def test_of_a_phrase_that_is_stuck_only_the_first_is_shown(self):
+        before, after = spoken("The bridge is closed."), spoken("Nobody went across.", 90)
+        for phrase in ("Open the gate.", "open the gate", "Wait, go back now, please Orrin"):
+            for times, left in ((9, 9), (10, 1), (40, 1)):
+                with self.subTest(phrase=phrase, times=times):
+                    text = self.finished([*before, *spoken(" ".join([phrase] * times), 3, 0.1, 0.02), *after])
+                    self.assertEqual(text, ["The", "bridge", "is", "closed.", *phrase.split() * left, "Nobody", "went", "across."])
+        # one that begins in the middle of the phrase goes on to the end of a sentence
+        text = self.finished(spoken("me. " + "Save me. " * 12))
+        self.assertEqual(text, ["me.", "Save", "me."])
+        self.assertEqual(self.finished(spoken("Orrin! " * 30)), ["Orrin!"] * 30)  # a name can be shouted
+
+    def test_what_no_dub_says_is_left_out_wherever_it_stands(self):
+        before, after = spoken("The bridge is closed."), spoken("Nobody went across.", 90)
+        for line in ("Subtitles by somebody.", "Thanks for watching!", "橋は閉まっている。", "See you in the next video."):
+            with self.subTest(line=line):
+                text = self.finished([*before, *spoken(line, 40), *after])
+                self.assertEqual(text, "The bridge is closed. Nobody went across.".split())
+        for line in ("Thanks for watching him.", "Awww. Come here.", "It is to be continued by you."):
+            with self.subTest(line=line):
+                self.assertEqual(self.finished([*before, *spoken(line, 40), *after])[4:-3], line.split())
+        self.assertEqual(self.finished(spoken("Please subscribe.")), [])
 
     def test_a_word_can_start_where_it_is_heard(self):
         words = [Word("a", 1.0, 2.0), Word("b", 1.5, 1.7), Word("c", 3.0, 3.1), Word("d", None, None), Word("e", 5.0, 6.0)]
