@@ -46,12 +46,14 @@ def check(
     data: bytes, duration: float, findings: tuple[str, ...], attempts: int,
     decisions: tuple[int, ...] = (), layout: render.Layout = render.Layout(),
     voices: Mapping[int, object] | None = None, format: str = "ass", top: int | None = None,
+    silent: tuple[tuple[float, float], ...] = (),
 ) -> Decision:
     """Use the fresh render plan for this track and revision, after processing.
 
     Supply significant findings from the completed speech assessment (empty if clear)
     and the number of recoveries already used for this job, including before restart.
     ``top`` is the number that ``signs.keep`` gave to the signs and lyrics in this file.
+    ``silent`` is what ``render.finished`` was given.
     """
     def hold(reason, action):
         return Decision("hold", reason, action, plan.visible)
@@ -114,7 +116,7 @@ def check(
             or type(layout.fps) not in (int, float) or not math.isfinite(layout.fps) or layout.fps <= 0):
         return hold("invalid_output", "Check the layout and frame rate.")
     try:
-        cues, gone = render.finished(words, readings, layout, duration, voices)
+        cues, gone = render.finished(words, readings, layout, duration, voices, silent)
     except (render.RenderError, OverflowError):
         return hold("invalid_output", "Repair the cue timing and render again.")
     if not cues:  # nothing is left of what was heard
