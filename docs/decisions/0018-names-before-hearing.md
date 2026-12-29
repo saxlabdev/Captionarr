@@ -7,7 +7,7 @@ Accepted by the owner · 29 December 2026 · Changes two rules of [decision 0015
 1. **The list comes first.** With "all", the names of every show and film that gets subtitles are looked up before anything is heard, also those of videos that were not read yet. A new show gets its names before its first video is heard. A sample waits only for its own show.
 2. **The list comes from the web alone.** No subtitle, translation or transcript brings a name into it. The translation may still choose which of its names are in an episode.
 3. **AniList is a third source,** as [decision 0012](0012-glossary-data-sources.md) allows it. It has a permission of its own, which is off until somebody gives it.
-4. **AniList may be asked by title and year** where the library has no number of AniList or MyAnimeList. The permission says so. Wikidata and ANN still get numbers only.
+4. **AniList may be asked by title and year** where neither the library nor Wikidata has a number for it. The permission says so. Wikidata and ANN still get numbers only.
 
 **Context.** The owner wants the correct names to be there before the work on a subtitle starts. Until now they were looked up at the first subtitle, and only for shows that Wikidata knows by a number.
 
@@ -17,11 +17,11 @@ Read on 29 December 2026: [terms of use](https://docs.anilist.co/guide/terms-of-
 
 - Free for non-commercial use.
 - No use as a backup or data storage service, and no hoarding or mass collection. So only the shows of this library are asked for, and the names stay on this installation.
-- 90 requests a minute, 30 at the time of reading. Captionarr makes at most 27 and waits as long as a refusal says.
+- 90 requests a minute, 30 at the time of reading. Captionarr makes about 27 and waits as long as a refusal says.
 
 ## What counts as the same show
 
-A title has to be equal to one of the titles that AniList has, apart from signs, spaces, capitals and a year at the end. A film has to be a film. If the library has a year, the work has to be of that year, or else of the one before or after. More than one match is no answer, and the show gets no names from there. Sequels and prequels are followed by AniList's own links, up to 12 entries.
+A title has to be equal to one of the titles that AniList has, apart from signs, spaces, capitals and a year at the end. A film has to be a film. If the library has a year, the work has to be of that year, or else of the one before or after. If nothing is found, a title such as "Orrins Lamps" is asked for once more with its apostrophe. More than one match is no answer, and the show gets no names from there. Sequels and prequels are followed by AniList's own links, up to 12 entries.
 
 ## Risks and limits
 
@@ -29,6 +29,6 @@ A title has to be equal to one of the titles that AniList has, apart from signs,
 - AniList has characters only, and no places, groups or things.
 - A title that matches by chance brings the names of another show. Without a year in the library this is more likely.
 - **Which names of the list an episode uses is not changed here.** [Its translation](0016-name-correction-on.md) still tells who occurs, and an episode without a translation is not corrected.
-- **The effect on subtitles is not measured yet.** Only the lookup was tried, on a few public titles.
+- **The effect on subtitles is not measured yet.** What the lists cover is ([#177](https://github.com/saxlabdev/Captionarr/issues/177)): in 54 episodes of 11 used shows, the places where a listed character is said went from 76% to 84%, and the sent names that nobody says from 42 to 71. That was counted before numbers from Wikidata and the apostrophe.
 
 **Going back.** Take the permission of AniList back and nothing is asked there any more. Its names can be deleted by their service.

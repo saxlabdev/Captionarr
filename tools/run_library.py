@@ -118,7 +118,7 @@ class Worker:
             self.tell("Waiting for an answer: sample or all" if order is None or order.answer == "sample" else "Stopped", "idle")
             return False
         if self.order is None or self.order.id != order.id:
-            self.left, self.failed, self.tries, self.count = set(), 0, {}, 0
+            self.left, self.failed, self.tries, self.count, self.naming = set(), 0, {}, 0, False
             self.say("Making one sample" if order.answer == "sample" else "Going on with all")
         self.order = order
         if self.out is not None:

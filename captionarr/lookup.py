@@ -36,9 +36,11 @@ PAGES = {
 }
 WEEK = 7 * 86400.0
 PACE = 1.1  # seconds between two requests to one service. ANN asks for one
+AT_ANILIST = "anilist:"  # before its numbers, where those of ANN stand alone
 SLOWER = {ANILIST: 2}  # it takes 30 in a minute now
 BUSY = 60.0  # seconds after which a request of a process that ended is no longer waited for
 ENTRIES = 12  # of ANN or AniList for one show
+TRIES = 3  # with an apostrophe put back
 PAGES_OF_ONE = 4  # with 25 characters each, the main ones first
 MOST = 5000  # names of one answer
 
@@ -124,9 +126,20 @@ def _due(store: Store, show: _Show, service: str, by: list, now: float) -> bool:
     return not show.episodes <= set(json.loads(last["episodes"])) and not 0 <= now - last["created"] < WEEK
 
 
-def _entries(store: Store, show: int) -> list[str]:
+def _entries(store: Store, show: int, service: str) -> list[str]:
+    """The entries of another service that Wikidata leads to."""
     last = _last(store, show, WIKIDATA)
-    return json.loads(last["leads"]) if last else []
+    leads = json.loads(last["leads"]) if last else []
+    if service == ANILIST:
+        return [lead.removeprefix(AT_ANILIST) for lead in leads if lead.startswith(AT_ANILIST)]
+    return [lead for lead in leads if not lead.startswith(AT_ANILIST)]
+
+
+def _asks_anilist(store: Store, show: _Show) -> list:
+    """A number of the library, or else one that Wikidata has, or else the title."""
+    if show.anilist[0] == "title" and (numbers := _entries(store, show.id, ANILIST)):
+        return ["anilist", *map(int, numbers)]
+    return list(show.anilist)
 
 
 def states(store: Store) -> tuple[State, ...]:
@@ -213,13 +226,16 @@ def _clean(texts) -> list[str]:
 def _wikidata(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
     """The answer, the entries of ANN it leads to, and the names with their entry."""
     either = " UNION ".join(f'{{ ?w wdt:{prop} "{value}" }}' for prop, value in by)
-    # The number at ANN is with the show, or only with its parts, which are the seasons.
-    rows = asking.query(f"SELECT DISTINCT ?w ?a WHERE {{ {either} OPTIONAL {{ ?w wdt:P527?/wdt:P1985 ?a }} }}")
+    # A number at ANN or AniList is with the show, or only with its parts, which are the seasons.
+    rows = asking.query(f"SELECT DISTINCT ?w ?a ?n WHERE {{ {either}"
+                        " OPTIONAL { ?w wdt:P527?/wdt:P1985 ?a } OPTIONAL { ?w wdt:P527?/wdt:P8729 ?n } }")
     items = {found[0] for row in rows if (found := re.search(r"Q\d{1,12}$", row.get("w", "")))}
     if len(items) != 1:
         return "two_answers" if items else "unknown", [], []
     item = items.pop()
     leads = sorted({row["a"] for row in rows if re.fullmatch(r"\d{1,9}", row.get("a", ""))}, key=int)
+    numbers = sorted({row["n"] for row in rows if re.fullmatch(r"\d{1,9}", row.get("n", ""))}, key=int)
+    leads += [AT_ANILIST + number for number in numbers]
     rows = asking.query(
         f"SELECT DISTINCT ?l ?a WHERE {{ {{ ?c wdt:P1441 wd:{item} }} UNION {{ wd:{item} wdt:P674 ?c }}"
         " ?c rdfs:label ?l FILTER(lang(?l) IN ('en', 'mul'))"
@@ -278,13 +294,19 @@ def _same(works: list[dict], title: str, year: int | None, film: bool) -> list[i
     """The works that are this show or film. More than one is no answer."""
     found = []
     for one in works:
-        texts = [t for t in (*one["title"].values(), *one["synonyms"]) if t]
+        texts = [t for t in (*one["title"].values(), *(one["synonyms"] or ())) if t]
         there = one["startDate"]["year"]
         if one["format"] == "MUSIC" or (one["format"] == "MOVIE") != film or _plain(title) not in map(_plain, texts):
             continue
         if year is None or (there is not None and abs(there - year) <= 1):  # some count from the first showing
             found.append((year is not None and there != year, one["format"] not in ("TV", "MOVIE"), one["id"]))
     return [number for *how, number in found if how == list(min(found)[:2])]
+
+
+def _apostrophes(title: str) -> list[str]:
+    """The title with one apostrophe put back. File names often lack it, and then the search of AniList finds nothing."""
+    ends = [m.end() - 1 for m in re.finditer(r"\b\w{2,}[^\W\ds]s\b", title)][:TRIES]
+    return [f"{title[:at]}'{title[at:]}" for at in ends]
 
 
 def _people(works: list[dict]) -> tuple[list[str], list[int], bool] | None:
@@ -303,12 +325,14 @@ def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str,
     """The characters of a work and of its sequels and prequels, the main ones first."""
     kind, value, *more = by
     if kind == "title":
-        todo = asking.works("search: $title, " + FIND, lambda works: _same(works, value, *more), title=value)
+        for title in (value, *_apostrophes(value)):
+            if todo := asking.works("search: $title, " + FIND, lambda works: _same(works, value, *more), title=title):
+                break
     elif kind == "mal":
         todo = asking.works("idMal: $mal, " + FIND, lambda works: [one["id"] for one in works], mal=value)
     else:
-        todo = [value]
-    if len(todo) != 1:
+        todo = [value, *more]
+    if kind != "anilist" and len(todo) != 1:
         return "two_answers" if todo else "unknown", [], []
     names, asked, there = [], [], False
     while todo:
@@ -337,8 +361,8 @@ def look_up(
             continue
         for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann), (ANILIST, _anilist)):
             by = (
-                list(show.anilist) if service == ANILIST
-                else [list(n) for n in show.numbers] if service == WIKIDATA else _entries(store, show.id)
+                _asks_anilist(store, show) if service == ANILIST
+                else [list(n) for n in show.numbers] if service == WIKIDATA else _entries(store, show.id, ANN)
             )  # fmt: skip
             if service in out_of_reach or not _due(store, show, service, by, clock()):
                 continue

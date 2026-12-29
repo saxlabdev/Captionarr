@@ -64,9 +64,14 @@ class Case(LibraryCase):
             raise sharing.Refused("permission")
         yield
 
+    def search(self, work, given):
+        """As AniList does it: a missing apostrophe finds nothing."""
+        title = work["title"]["romaji"]
+        return "title" in given and ("'" not in title or title == given["title"])
+
     def anilist(self, given):
         found = [w for w in self.works.values()
-                 if w["id"] == given.get("id") or w["id"] == given.get("mal", 0) + 1000 or "title" in given]  # fmt: skip
+                 if w["id"] == given.get("id") or w["id"] == given.get("mal", 0) + 1000 or self.search(w, given)]  # fmt: skip
         if "page" not in given:
             return json.dumps({"data": {"Page": {"media": found}}}).encode()
         out = []
@@ -307,6 +312,35 @@ class AniList(Case):
                 self.store.db.execute("INSERT INTO show_id VALUES (?, ?, 1)", (provider, number))
                 self.assertEqual((self.run_it(), self.asked[0][1]), ([(ANILIST, "found")], sent))
                 self.assertNotIn("Sable", str(self.asked))
+
+    def test_the_number_that_wikidata_has_goes_before_the_title(self):
+        self.video()
+        self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
+        self.items = table(*({"w": "http://www.wikidata.org/entity/Q7", "a": "11", "n": n} for n in ("6", "5")))
+        self.works = {n: entry(n, "Another Title", names=(f"Name {n}",)) for n in (5, 6)}
+        self.assertEqual(self.run_it(), [(WIKIDATA, "found"), (ANILIST, "found")])
+        self.assertEqual([v for r, v in self.asked if r == "AniList"], [{"id": 5, "page": 1}, {"id": 6, "page": 1}])
+        self.assertIn("wdt:P8729", self.asked[0][1])
+        self.allowed.add(sharing.ANN)
+        self.asked.clear()
+        self.run_it()
+        self.assertEqual(self.asked, [("Anime News Network", "11")])  # which gets only its own
+
+    def test_a_title_without_its_apostrophe_is_found(self):
+        self.video("Orrins Lamps (2016)/Season 01/Orrins Lamps - S01E01.mkv")
+        self.works = {5: entry(5, "Orrin's Lamps")}
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        sent = [v.get("title") for _, v in self.asked]
+        self.assertEqual(sent, ["Orrins Lamps", "Orrin's Lamps", None])
+        lookup.forget(self.store, ANILIST)
+        self.asked.clear()
+        self.works = {}
+        self.assertEqual((self.run_it(), len(self.asked)), ([(ANILIST, "unknown")], 3))
+
+    def test_a_work_without_other_titles_does_not_hide_the_right_one(self):
+        self.video(self.PLAIN)
+        self.works[6] = entry(6, "Something") | {"synonyms": None}
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
 
     def test_every_page_and_season_is_read_but_no_other_work(self):
         self.video(self.PLAIN)
