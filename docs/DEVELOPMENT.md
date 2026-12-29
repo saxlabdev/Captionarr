@@ -4,7 +4,7 @@
 
 The owner controls main and stable releases. The integration branch is `next`. Develop in short isolated branches from the integration tip. Claim an unblocked task on its issue, check recent activity and open PRs first, and agree on interfaces before parallel changes. Use one focused PR per outcome. Reference issue IDs across repositories with full links.
 
-Every substantial ticket should have an outcome, starting context, dependencies, approach, exclusions, acceptance tests, documentation and migration effects, risk, lead and independent reviewer. Use a short reproduction and expected result for small fixes. Keep issue state on GitHub and architectural decisions in [ADRs](decisions/README.md). Use milestone summaries for scope and schedule changes.
+Every substantial ticket should have an outcome, starting context, dependencies, approach, exclusions, acceptance tests, documentation and migration effects, risk, lead and independent reviewer. Use a short reproduction and expected result for small fixes. Keep issue state on GitHub and decisions in [one page](DECISIONS.md). Use milestone summaries for scope and schedule changes.
 
 ## Run the pull request checks
 
@@ -44,7 +44,7 @@ The [GitHub workflow](../.github/workflows/synthetic.yml) runs the same command 
 | --- | --- |
 | Documentation | Resolving paths and headings, consistent scope, no exposed private information |
 | Reliability | Failing reproduction followed by passing test, including restart or rollback |
-| Model or layout | Registered comparison and per-show evidence under [Quality](QUALITY.md) |
+| Model or layout | Registered comparison and per-show evidence under [the plan](PLAN.md#how-a-change-is-tested) |
 | UI | Synthetic desktop and phone flows, keyboard, focus, contrast and reduced-motion checks |
 | Storage | Backup, restore, migration interruption and downgrade or recovery path on copies |
 | Integration | Fixture contract, denied access, timeout, duplicate event and redacted diagnostic |
