@@ -1,6 +1,6 @@
 // How things are called on the pages.
 
-import type { Episode, Item, Job, Reason, Seen, Sound, Work } from './api';
+import type { Episode, Item, Job, Reason, Seen, Sound, Source, Work } from './api';
 
 export type Mark = 'working' | 'attention' | 'waiting' | 'done' | 'doubt' | 'new';
 
@@ -19,6 +19,16 @@ export function standing(item: Item): { mark: Mark; text: string } {
 	if (item.open) return { mark: 'doubt', text: `Done, ${item.open} to check` };
 	return item.subtitle ? { mark: 'done', text: 'Done' } : { mark: 'new', text: 'New' };
 }
+
+const NO_POSTERS: Record<string, (name: string) => string> = {
+	off: (name) => `Posters from ${name} are off until you allow them.`,
+	address: (name) => `Captionarr may not use the address for ${name}. Plain http works for the home network only.`,
+	full: () => 'There are more posters than Captionarr keeps in memory, so some are missing.',
+	key: (name) => `${name} did not accept its key, or there is none. Put it into ${name.toLowerCase()}.key in the config folder.`,
+	away: (name) => `${name} does not answer, so its posters may be missing.`,
+	answer: (name) => `${name} gave an answer that Captionarr does not understand, so its posters may be missing.`
+};
+export const noPosters = (source: Source) => NO_POSTERS[source.state]?.(source.name) ?? '';
 
 const ACTIONS: Record<string, string> = {
 	speech: 'Listening to the dub',

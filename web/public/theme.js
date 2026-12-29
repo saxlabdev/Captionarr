@@ -1,7 +1,7 @@
 // Puts the chosen theme on the page before it is drawn. The choice stays in this browser.
 (() => {
 	const system = matchMedia('(prefers-color-scheme: light)');
-	const usual = { mode: 'system', dark: 'tokyo-night', light: 'catppuccin-latte' };
+	const usual = { mode: 'system', dark: 'captionarr', light: 'catppuccin-latte' };
 	const read = () => {
 		try {
 			return { ...usual, ...JSON.parse(localStorage.getItem('look') ?? '{}') };
