@@ -1,8 +1,8 @@
 # Remote providers
 
-A contract for the optional remote services a caption run may use: remote speech recognition, remote text repair and remote name decisions. **One provider is part of the default:** OpenRouter repairs the lines, by [decision 0020](decisions/0020-repair-for-everybody.md), and [its section](#the-repair-at-openrouter) says how. Every other one is used only after an operator enables it. [Decision 0004](decisions/0004-evidence.md) already requires approved data categories, cost limits and a fallback order.
+A contract for the optional remote services a caption run may use: remote speech recognition, remote text repair and remote name decisions. **One provider is part of the default:** OpenRouter repairs the lines, by [decision 0020](DECISIONS.md), and [its section](#the-repair-at-openrouter) says how. Every other one is used only after an operator enables it. [Decision 0004](DECISIONS.md) already requires approved data categories, cost limits and a fallback order.
 
-The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](decisions/0015-name-lookup.md) has no price, probe or key, and otherwise follows this page. The posters from the operator's own Jellyfin, Sonarr and Radarr ([decision 0022](decisions/0022-posters.md)) cost nothing, and send nothing about the library. Apart from the repair, no provider is selected here, no cap is set here, and no paid call is authorized by this page. Other cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
+The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](DECISIONS.md) has no price, probe or key, and otherwise follows this page. The posters from the operator's own Jellyfin, Sonarr and Radarr ([decision 0022](DECISIONS.md)) cost nothing, and send nothing about the library. Apart from the repair, no provider is selected here, no cap is set here, and no paid call is authorized by this page. Other cap values and any named paid test remain owner decisions.
 
 ## Admission before the first request
 
@@ -27,7 +27,7 @@ Send the minimum needed for the stage:
 
 - **speech:** the selected dub recording, cut into pieces;
 - **repair:** every line of the subtitle, the translated lines of the same moment with at most 300 characters for each, and the names of the episode that the second hearing was given. That is subtitle text leaving the machine — never a line of a reference caption, which is banned absolutely below — and operator consent names it. No title, number of an episode or time is sent.
-- **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id). Where no number is known, AniList may get the title and year of the show instead ([decision 0018](decisions/0018-names-before-hearing.md)).
+- **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id). Where no number is known, AniList may get the title and year of the show instead ([decision 0018](DECISIONS.md)).
 
 Never send a hidden reference caption, another episode, a local library identity — a path, an item id, a file name, a hostname or an email. The reference ban is absolute and is checked before a request is built, not after. The distinction that matters for names: a public identifier that anyone can look up is allowed; anything that identifies *this* installation or *this* file is not.
 
@@ -81,7 +81,7 @@ The same rule is stated in the admission section above and in the architecture, 
 
 ## The repair at OpenRouter
 
-[`captionarr/rewrite.py`](../captionarr/rewrite.py) follows this page, with these differences and numbers, accepted by the owner in [decision 0020](decisions/0020-repair-for-everybody.md):
+[`captionarr/rewrite.py`](../captionarr/rewrite.py) follows this page, with these differences and numbers, accepted by the owner in [decision 0020](DECISIONS.md):
 
 | Subject | Rule |
 | --- | --- |

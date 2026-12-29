@@ -58,8 +58,8 @@ def doubts(
     """The doubts about the words of the ``first`` hearing. ``names`` are those that the second one was given. With
     ``others``, places without a name are doubts too, for :class:`Translated`.
 
-    This is the rule of docs/benchmarks/2026-12-25-name-corrections.md. The words come without the marks around them,
-    because ``repair`` keeps the marks of the first hearing."""
+    This is the rule of the test "Name corrections" in docs/benchmarks/README.md. The words come without the marks
+    around them, because ``repair`` keeps the marks of the first hearing."""
     parts = _pieces(part for name in names for part in name.split()) - SMALL - {""}
     a, b = _tokens(first), _tokens(second)
     out = []
@@ -126,7 +126,7 @@ class Translated(Names):
     lines wins. If neither does, two or more heard words give way to clearly other ones. ``names`` are those that the
     second hearing was given: one that the lines do not have is no evidence, because it was told to that hearing.
 
-    This is rule R of docs/benchmarks/2026-12-28-translation-rule.md."""
+    This is rule R of the test "Translation rule" in docs/benchmarks/README.md."""
 
     def __init__(self, names: Iterable[str]):
         parts = sorted({w for name in names for w in _words(name) if w.lower() not in SMALL})
@@ -200,7 +200,7 @@ class Spelled:
     """A ``repair.Chooser`` without a model, for :func:`near`. It takes the first name that a translated line of the
     moment has, if no line has the heard word. The spelling is the sent one.
 
-    These are the rules of docs/benchmarks/2026-12-29-near-names.md and 2026-12-29-same-sound.md."""
+    These are the rules of the tests "Near names" and "Same sound" in docs/benchmarks/README.md."""
 
     name = "near spelling or sound of a sent name 2"
 
