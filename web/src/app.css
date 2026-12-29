@@ -9,12 +9,7 @@
 html {
 	background: var(--back);
 	color: var(--text);
-	font:
-		1rem/1.5 system-ui,
-		'Segoe UI',
-		Roboto,
-		'Noto Sans',
-		sans-serif;
+	font: 1rem/1.5 var(--letters);
 	-webkit-text-size-adjust: 100%;
 }
 
@@ -22,10 +17,11 @@ body {
 	margin: 0;
 }
 
-/* Also for a card that wears another theme than the page. */
+/* The corners and the letters come from there too. Also for a card that wears another theme than the page. */
 :root,
 [data-theme] {
 	accent-color: var(--accent);
+	font-family: var(--letters);
 }
 
 h1,
@@ -82,7 +78,7 @@ button {
 	min-height: 2.75rem;
 	padding: 0 1.1rem;
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: var(--small);
 	background: var(--fill);
 	color: var(--on-fill);
 	font: inherit;
@@ -114,7 +110,7 @@ button:disabled {
 .panel {
 	background: var(--panel);
 	border: 1px solid var(--line);
-	border-radius: 12px;
+	border-radius: var(--corner);
 }
 
 .rows > li {

@@ -2,7 +2,7 @@
 
 A contract for the optional remote services a caption run may use: remote speech recognition, remote text repair and remote name decisions. **One provider is part of the default:** OpenRouter repairs the lines, by [decision 0020](decisions/0020-repair-for-everybody.md), and [its section](#the-repair-at-openrouter) says how. Every other one is used only after an operator enables it. [Decision 0004](decisions/0004-evidence.md) already requires approved data categories, cost limits and a fallback order.
 
-The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](decisions/0015-name-lookup.md) has no price, probe or key, and otherwise follows this page. Apart from the repair, no provider is selected here, no cap is set here, and no paid call is authorized by this page. Other cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
+The rules are contracts, not vendor choices. The free lookup of names in [decision 0015](decisions/0015-name-lookup.md) has no price, probe or key, and otherwise follows this page. The posters from the operator's own Jellyfin, Sonarr and Radarr ([decision 0022](decisions/0022-posters.md)) cost nothing, and send nothing about the library. Apart from the repair, no provider is selected here, no cap is set here, and no paid call is authorized by this page. Other cap values and any named paid test remain owner decisions under [the roadmap](ROADMAP.md).
 
 ## Admission before the first request
 

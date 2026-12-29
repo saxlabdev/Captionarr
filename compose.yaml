@@ -84,6 +84,13 @@ services:
     restart: unless-stopped
     environment:
       CAPTIONARR_SPEECH: ${CAPTIONARR_SPEECH:-}  # so that the page Access can ask about it
+      # Posters from your own services: the address of each here or in .env, and its API key in the config folder.
+      CAPTIONARR_JELLYFIN: ${CAPTIONARR_JELLYFIN:-}  # such as http://192.168.1.20:8096
+      CAPTIONARR_JELLYFIN_KEY: /config/jellyfin.key
+      CAPTIONARR_SONARR: ${CAPTIONARR_SONARR:-}  # such as http://192.168.1.20:8989
+      CAPTIONARR_SONARR_KEY: /config/sonarr.key
+      CAPTIONARR_RADARR: ${CAPTIONARR_RADARR:-}  # such as http://192.168.1.20:7878
+      CAPTIONARR_RADARR_KEY: /config/radarr.key
     # Keep 127.0.0.1. Without it every device in the network could reach this port. Both numbers are the same,
     # because the interface answers only to the port that it listens on.
     ports:

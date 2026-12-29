@@ -1,5 +1,13 @@
 # The themes that come with Captionarr, in the order of the page. The colours are those of the named project,
-# in the format of Omarchy. The licence of each project is in the file beside this one.
+# in the format of Omarchy. "shape" is ours and one of those in captionarr/themes.py. The licence of each project is in the file beside this one.
+
+[[theme]]
+id = "captionarr"
+name = "Captionarr"
+creator = "Captionarr"
+project = "https://github.com/saxlabdev/Captionarr"
+licence = "GPL 3.0"
+text = "captionarr.license"
 
 [[theme]]
 id = "tokyo-night"
@@ -24,6 +32,7 @@ creator = "morhetz"
 project = "https://github.com/morhetz/gruvbox"
 licence = "MIT/X11"
 text = "gruvbox.license"
+shape = "terminal"
 
 [[theme]]
 id = "gruvbox-material"
@@ -80,6 +89,7 @@ creator = "Taha Nejad"
 project = "https://github.com/tahayvr/matteblack.nvim"
 licence = "MIT"
 text = "matte-black.license"
+shape = "square"
 
 [[theme]]
 id = "osaka-jade"

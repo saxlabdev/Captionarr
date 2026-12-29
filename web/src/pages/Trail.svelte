@@ -84,7 +84,7 @@
 		margin-left: 0.35rem;
 		padding: 0 0.6rem;
 		border: 1px solid var(--edge);
-		border-radius: 8px;
+		border-radius: var(--small);
 		background: var(--panel);
 		color: var(--text);
 		font: inherit;

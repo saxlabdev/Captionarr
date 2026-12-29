@@ -3,6 +3,8 @@
 A theme gives a background, a foreground, an accent and the sixteen colours of a terminal. The colours of the page are
 worked out from them here. Whatever has to be read is moved until its contrast is enough, so a theme cannot make a page
 unreadable. Nothing but colours is taken from a file, so it cannot bring a style, a script or an address either.
+
+A theme that comes along can also name one of the shapes below: how round the corners are, and which letters it has.
 """
 
 from __future__ import annotations
@@ -18,7 +20,14 @@ FOLDER = pathlib.Path(__file__).with_name("palettes")
 LARGEST = 64 * 1024  # bytes
 NEEDED = ("background", "foreground", "accent", *(f"color{n}" for n in range(16)))
 READ, SEEN = 4.5, 3.0  # contrast that AA asks for: of text, and of the edge of something that can be used
-DARK, LIGHT = "tokyo-night", "catppuccin-latte"  # until somebody chooses
+DARK, LIGHT = "captionarr", "catppuccin-latte"  # until somebody chooses
+SANS = "system-ui,'Segoe UI',Roboto,'Noto Sans',sans-serif"
+MONO = "ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
+SHAPES = {  # corners of panels, corners of what can be used, corners of pills, letters
+    "soft": ("12px", "8px", "99px", SANS),
+    "square": ("2px", "2px", "2px", SANS),
+    "terminal": ("0px", "0px", "0px", MONO),
+}
 
 
 class NotATheme(ValueError):
@@ -34,6 +43,7 @@ class Theme:
     project: str
     licence: str
     colors: dict = field(repr=False)  # of the page, as from :func:`page`
+    shape: str = "soft"  # one of SHAPES
 
 
 def read(data: bytes) -> dict:
@@ -133,7 +143,8 @@ def built_in() -> tuple[Theme, ...]:
     for one in tomllib.loads((FOLDER / "index.toml").read_text(encoding="utf-8"))["theme"]:
         colors = page(load(FOLDER / f"{one['id']}.toml"))
         mode = "light" if _light(colors["back"]) > _light(colors["text"]) else "dark"
-        found.append(Theme(one["id"], one["name"], mode, one["creator"], one["project"], one["licence"], colors))
+        found.append(Theme(one["id"], one["name"], mode, one["creator"], one["project"], one["licence"], colors,
+                           one.get("shape", "soft")))  # fmt: skip
     return tuple(found)
 
 
@@ -141,6 +152,7 @@ def css() -> str:
     """Every theme as a block of variables. Without a choice the system decides between the two usual ones."""
     blocks = {
         t.id: f"color-scheme:{t.mode};" + "".join(f"--{name}:{color};" for name, color in t.colors.items())
+        + "".join(f"--{name}:{value};" for name, value in zip(("corner", "small", "pill", "letters"), SHAPES[t.shape], strict=True))
         for t in built_in()
     }
     usual = f":root{{{blocks[DARK]}}}\n@media (prefers-color-scheme:light){{:root{{{blocks[LIGHT]}}}}}\n"

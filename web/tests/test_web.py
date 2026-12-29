@@ -23,12 +23,12 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, answers, demo, folders, jobs, presence, reasons, record, sharing, themes, views, web, work
+from captionarr import access, answers, artwork, demo, folders, jobs, presence, reasons, record, sharing, themes, views, web, work
 from captionarr.store import Store
 
 GOOD = "a made-up password"
 PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
-         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos",
+         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos", "/api/v1/artwork", "/api/v1/artwork/1/poster",
          "/api/v1/videos/asks/which_episode", "/api/v1/openapi.json")  # fmt: skip
 
 
@@ -124,6 +124,15 @@ class Addresses(Served):
             self.assertEqual(answer.headers["content-type"], "application/json")
             self.assertEqual(answer.headers["x-content-type-options"], "nosniff")
             self.assertIn(demo.OTHER, [i["work"] for i in json.load(answer)["items"]])
+
+    def test_a_show_has_pictures_and_nothing_else_is_served_as_one(self):
+        show = self.json("/api/v1/artwork")["shows"][0]["show"]
+        for kind in ("poster", "backdrop"):
+            with self.get(f"/api/v1/artwork/{show}/{kind}") as answer:
+                self.assertEqual((answer.status, answer.headers["content-type"]), (200, "image/png"))
+                self.assertTrue(answer.read().startswith(b"\x89PNG"))
+        self.assertEqual(self.get("/api/v1/artwork/999/poster").status, 404)
+        self.assertEqual(self.get(f"/api/v1/artwork/{show}/other").status, 422)
 
     def test_a_wrong_number_is_refused(self):
         for query in ("limit=0", "limit=201", "before=-1", "before=x", f"before={2**63}"):
@@ -599,7 +608,7 @@ class Pages(Served):
         return web.make(folder, built)
 
     def test_every_page_is_the_same_file_and_may_load_its_own_only(self):
-        for place in web.PLACES:
+        for place in (*web.PLACES, "/library/12"):
             with self.get(place) as answer:
                 self.assertEqual((answer.status, answer.read().decode()), (200, self.HOME))
                 self.assertEqual(answer.headers.get_content_type(), "text/html")
@@ -634,7 +643,7 @@ class Pages(Served):
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
                  answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice,
                  reasons.Reason, reasons.Reasons, reasons.Seen, reasons.Listed, folders.Named, folders.Offered, folders.Folders,
-                 web.Shares, record.Line, record.Lines)  # fmt: skip
+                 artwork.Pictures, artwork.Source, artwork.Artwork, web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 
 

@@ -1,10 +1,11 @@
 // What the pages show, kept up to date by the changes that the server sends.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { get, sayOut, type Change, type Item, type Job, type Jobs, type Library, type Place, type Questions, type Review, type Work } from './api';
+import { get, sayOut, type Artwork, type Change, type Item, type Job, type Jobs, type Library, type Pictures, type Place, type Questions, type Review, type Source, type Work } from './api';
 
 const SOON = 250; // milliseconds. Several changes at once are one reason to read the lists again
 const AGAIN = 3000;
+const MORE = 1500; // while posters are on their way
 
 class Live {
 	link: 'starting' | 'live' | 'lost' = $state('starting');
@@ -19,11 +20,17 @@ class Live {
 	/** What the work on the library does. Null if it cannot be read. */
 	work: Work | null = $state(null);
 
+	/** Which shows have pictures, by the number of the show. The other lists do not depend on them. */
+	art = new SvelteMap<number, Pictures>();
+	sources: Source[] = $state([]);
+
 	#seen = 0; // the last change that is in these lists
 	#asked = 0;
 	#told = 0; // rises when the questions are newer than an answer that is still on its way
 	#looked = 0; // the same for the work
+	#pictured = 0; // the same for the pictures
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	#wait: ReturnType<typeof setTimeout> | undefined;
 	#feed: EventSource | undefined;
 	#life = 0; // rises when a person signs out, and whatever began before then is dropped
 
@@ -44,6 +51,10 @@ class Live {
 		clearTimeout(this.#timer);
 		this.#feed?.close();
 		this.#feed = undefined;
+		clearTimeout(this.#wait);
+		this.#pictured++;
+		this.art.clear();
+		this.sources = [];
 		this.items.clear();
 		this.jobs.clear();
 		this.held = [];
@@ -83,6 +94,19 @@ class Live {
 		if (looked === this.#looked) this.work = found;
 	}
 
+	/** The server fetches the pictures by itself. While it does, the page asks again. */
+	async pictures() {
+		const turn = ++this.#pictured;
+		clearTimeout(this.#wait);
+		const found = await get<Artwork>('artwork').catch(() => null);
+		if (turn !== this.#pictured || !found) return;
+		const there = new Set(found.shows.map((s) => s.show));
+		for (const show of this.art.keys()) if (!there.has(show)) this.art.delete(show);
+		for (const one of found.shows) this.art.set(one.show, one);
+		this.sources = found.sources;
+		if (found.looking) this.#wait = setTimeout(() => this.pictures(), MORE);
+	}
+
 	#later(then: () => void) {
 		const life = this.#life;
 		this.link = 'lost';
@@ -120,6 +144,7 @@ class Live {
 			this.#seen = Math.min(oldest, review.last_event, jobs.last_event);
 		}
 		this.loaded = true;
+		void this.pictures();
 	}
 
 	#soon() {

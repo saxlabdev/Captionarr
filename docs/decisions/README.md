@@ -23,5 +23,6 @@ Accepted direction from the December 2026 owner interview. The choices below gui
 19. [Review subagents count as independent](0019-review-subagents.md)
 20. [A language model repairs the lines, for everybody](0020-repair-for-everybody.md)
 21. [Names from a Fandom wiki, for an installation with one user](0021-fandom-name-source.md)
+22. [Posters from the operator's own services](0022-posters.md)
 
 To supersede a record, add a dated proposal with status, context, considered options, measurements, risks, tradeoffs, reversal plan, approver and link to the prior record. Preserve the history. Changes to strategy or protected decisions go to the owner.

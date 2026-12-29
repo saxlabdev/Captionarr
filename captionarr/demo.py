@@ -6,10 +6,14 @@ looks like a page, an episode that nobody named yet, and what Captionarr asks ab
 
 from __future__ import annotations
 
+import math
 import os
 import pathlib
+import struct
+import zlib
+from functools import cache
 
-from . import exports, folders, jobs, library, planner, publish, recognition, repair
+from . import artwork, exports, folders, jobs, library, planner, publish, recognition, repair, views
 from .observe import Audio, Observation, Stream
 from .recognition import Word
 from .repair import Candidate, Doubt
@@ -123,6 +127,53 @@ def _asked(store, folder) -> None:
     store.db.execute(sql, (item, library.said(dubs), os.fsencode(path)))
 
 
+def _together(store) -> None:
+    """Episodes with a file belong to its show, as after a real reading."""
+    store.db.execute("UPDATE item SET show = (SELECT f.show FROM file f WHERE f.item = item.id)")
+
+
+@cache
+def picture(number: int, width: int, height: int) -> artwork.Picture:
+    """A moon over the sea, in other colours for every number. It is drawn here, so no real poster is needed."""
+    top, low = (((18, 22, 58), (196, 92, 88)), ((10, 44, 52), (222, 164, 96)), ((44, 18, 60), (92, 128, 190)))[number % 3]
+    middle, at, size = width * (0.3 + 0.2 * (number % 3)), height * 0.28, height * 0.09
+    rows = bytearray()
+    for y in range(height):
+        share = min(1.0, y / (height * 0.62))
+        sky = [round(a + (b - a) * share) for a, b in zip(top, low, strict=True)]
+        rows.append(0)  # no filter
+        for x in range(width):
+            wave = sum(y > height * (0.62 + 0.12 * n) + height * 0.02 * math.sin(x / width * 9 + 2 * n + number) for n in range(3))
+            if wave:
+                rows += bytes(c // (1 + 2 * wave) for c in sky)
+            else:
+                rows += bytes((246, 236, 214)) if math.hypot(x - middle, y - at) < size else bytes(sky)
+
+    def part(name: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    data = b"\x89PNG\r\n\x1a\n" + part(b"IHDR", head) + part(b"IDAT", zlib.compress(bytes(rows))) + part(b"IEND", b"")
+    return artwork.Picture(f"made-up-{number}", "image/png", data)
+
+
+class Gallery:
+    """Pictures for the made-up shows, in the place of :class:`captionarr.artwork.Gallery`. It asks nobody."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def look(self) -> artwork.Artwork:
+        shows = views.ask(self.folder, artwork.wanted)
+        found = (artwork.Pictures(s.show, *[f"made-up-{s.show}"] * 2) for s in shows)
+        return artwork.Artwork(False, tuple(found), ())
+
+    def picture(self, show: int, kind: str) -> artwork.Picture | None:
+        if all(s.show != show for s in views.ask(self.folder, artwork.wanted)):
+            return None
+        return picture(show, *((200, 300) if kind == "poster" else (480, 270)))
+
+
 def _offered(store, folder) -> None:
     """Folders that a page can add to the library."""
     for name in ("Anime", "Films"):
@@ -138,4 +189,5 @@ def fill(folder) -> None:
         for n, one in enumerate(EPISODES, 1):
             _episode(store, folder, n, *one)
         _asked(store, folder)
+        _together(store)
         _offered(store, folder)
