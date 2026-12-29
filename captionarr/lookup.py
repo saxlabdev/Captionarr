@@ -171,7 +171,7 @@ def _of(service: str, show: int | str) -> str:
 
 
 def failed(store: Store, show: int) -> float:
-    """Until when a show rested after its last failure, or 0 if it never failed."""
+    """Until when a show rested after its last failure or refusal, or 0 if there was none."""
     return store.db.execute("SELECT max(until) FROM service_rest WHERE service LIKE ?", (_of("%", show),)).fetchone()[0] or 0
 
 
@@ -446,9 +446,8 @@ def look_up(
                 continue
             except online.Unanswered as no:
                 out_of_reach.add(service)
-                if not no.whole:
-                    with _writing(store.db):
-                        asking._hold(_of(service, show.id), clock() + no.wait)
+                with _writing(store.db):  # after a refusal too, so that others go first when the service is back
+                    asking._hold(_of(service, show.id), clock() + no.wait)
                 yield show.id, service, "failed"
                 continue
             now, last = clock(), _last(store, show.id, service)

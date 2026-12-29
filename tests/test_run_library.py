@@ -3,6 +3,7 @@
 import contextlib
 import functools
 import io
+import itertools
 import os
 import sqlite3
 from unittest import mock
@@ -155,6 +156,7 @@ class Running(Case):
         and how many videos were heard before."""
         self.now, self.titles, self.refusals = 1e9, [], list(refusals)
         self.broken, self.wait = (), online.LATER  # the shows that fail, and for how long each rests
+        self.whole = False  # whether that is a refusal of the service
         self.allowed = mock.MagicMock(allows=lambda share: share == sharing.ANILIST)
 
         def get(permissions, share, path, query, accept, post=False):
@@ -164,7 +166,7 @@ class Running(Case):
                 return b'{"data": {"Page": {"media": []}}}'
             self.titles.append((query["variables"]["title"], self.listener.heard))
             if self.broken and query["variables"]["title"] in self.broken:
-                raise online.Unanswered("made up", self.wait, whole=False)
+                raise online.Unanswered("made up", self.wait, whole=self.whole)
             if self.refusals and (no := self.refusals.pop(0)):
                 raise online.Unanswered("made up", no)
             return b'{"data": {"Page": {"media": []}}}'
@@ -288,6 +290,21 @@ class Running(Case):
                     self.turns()
                     self.now += 62
                 self.assertEqual({title for title, _ in self.titles[:2]}, set(shows))
+
+    def test_a_show_that_is_always_refused_takes_no_names_from_others(self):
+        for broken, healthy in itertools.permutations(("The Lanterns of Sable Harbor", "Vacant Meridian")):
+            with self.subTest(broken=broken):
+                self.setUp()
+                self.names()
+                self.broken, self.whole = (broken,), True
+                self.give("all")
+                began = self.now
+                while self.now < began + 9000 and len(self.subtitles()) < 3:
+                    self.turns()
+                    if healthy not in dict(self.titles):
+                        self.assertEqual(self.subtitles(), [])
+                    self.now += 60
+                self.assertEqual(self.subtitles(), self.videos[:3])
 
     def test_after_a_network_that_was_gone_for_a_while_every_show_gets_its_names(self):
         self.names(1200)  # so a show fails late in the time that its videos wait
