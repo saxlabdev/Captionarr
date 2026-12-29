@@ -34,6 +34,15 @@ class Validation(Fresh):
                     duration=20, findings=(), attempts=0)
         return validation.check(self.store, **(args | changes))
 
+    def test_what_is_left_out_for_a_silent_translation_is_checked_too(self):
+        words, silent = recognition.words_of(self.store, self.transcript), ((0.0, 20.0),)
+        narrow = render.Layout(width=8, single=8)  # more than one subtitle
+        with mock.patch.object(render, "_sung", side_effect=lambda _, made, given: made[:1] if given == silent else []):
+            whole, data = (render.ass(render.finished(words, (), narrow, 20, silent=x)[0]) for x in ((), silent))
+            self.assertEqual(self.check(data=data, silent=silent, layout=narrow).reason, "verified")
+            self.assertEqual(self.check(data=data, layout=narrow).reason, "invalid_output")
+            self.assertEqual(self.check(data=whole, silent=silent, layout=narrow).reason, "invalid_output")
+
     def test_words_that_nobody_said_may_be_left_out_and_no_others(self):
         words, layout = recognition.words_of(self.store, self.transcript), render.Layout(opening=5)
 

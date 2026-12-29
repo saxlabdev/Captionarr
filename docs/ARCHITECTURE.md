@@ -446,6 +446,8 @@ Render after repair. Persist speech time separately from screen time. Generate d
 
 **Text that no dub says is left out wherever it stands.** `render.finished` shows a phrase that comes ten times in a row only once, and leaves out subtitles with Japanese script or with credits of a video site. The rules are from DubTitlerr and were [measured here](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-29-unsaid.md). There is no switch. The words stay in the store, and `validation` uses the same function. A whole subtitle goes, so a short real line that shares it is lost too. If nothing is left, nothing is published.
 
+**A passage goes where the translation is silent and the recogniser was unsure.** These are mostly songs that were heard as speech. `render.silences` finds where the translation has no line for 20 seconds or more, and a translation with fewer than 50 lines counts as none. In such a stretch, subtitles less than 15 seconds apart are one passage. It is left out if the mean confidence of its words is under 0.7. The translation never adds or changes a word by this. Both conditions are needed, because translations leave out real speech too. The stretches are part of the name of the layout, so only the files of episodes that have some are made again, without hearing or repairing anything anew. The lines are still sent to the repair, as in [the test](benchmarks/README.md).
+
 ### Signs and lyrics
 
 `captionarr/signs.py` (C36) shows the signs and lyrics of a translated track as plain text at the top, by [decision 0009](DECISIONS.md). **It is off by default** until real episodes were measured (#195). The [episode demo](../tools/demonstrate_episode.py) turns it on with `--signs`.
