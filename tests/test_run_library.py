@@ -185,6 +185,7 @@ class Running(Case):
         self.put("Another Show", 1, "d")
         self.turns()
         self.assertEqual(self.titles[0], ("Another Show", heard))  # a new one too, and no other again
+        self.assertIn("Looking up the names of 1 shows first", self.said)
         self.assertEqual({t for t, _ in self.titles}, {"Another Show"})
 
     def test_a_refusal_makes_no_subtitle_without_names(self):
@@ -234,6 +235,69 @@ class Running(Case):
                 self.turns()
                 self.assertEqual(len({title for title, _ in self.titles}), 2)
                 self.assertEqual(self.titles[-1][0], broken)
+
+    def test_a_show_that_was_refused_once_comes_before_one_that_always_fails(self):
+        self.names()
+        self.give("all")
+        self.broken = "The Lanterns of Sable Harbor"
+        self.refusals = [60]  # and the healthy one is refused for a minute
+        self.turns()
+        for wait in (3601, 61):
+            self.now += wait
+            self.turns()
+        self.assertEqual([t for t, _ in self.titles], [self.broken, "Vacant Meridian", "Vacant Meridian", self.broken])
+
+    def test_shows_that_failed_are_asked_in_turn(self):
+        self.names()
+        maker, noted = self.worker._maker(), library.files(self.store)
+        maker.allowed, shows, asked = self.allowed, sorted(self.known()), []
+
+        def look_up(store, _, only):
+            asked.extend(only)
+            self.now += 3600
+            return iter([(*only, "anilist", "failed")])
+
+        self.enterContext(mock.patch.object(lookup, "due", lambda *_: dict.fromkeys(shows, 0)))
+        self.enterContext(mock.patch.object(lookup, "look_up", look_up))
+        for _ in range(8):
+            self.assertIsNone(self.worker._names(maker, noted, []))
+        self.assertEqual([asked.count(show) for show in shows], [4, 4])
+
+    def test_a_new_order_waits_for_names_again(self):
+        self.names(3600)
+        self.give("all")
+        self.turns()
+        self.give("stop")
+        self.turns()
+        self.now += 86400
+        self.refusals, self.worker.last[999] = [3600], (1, 0)
+        self.give("all")
+        self.turns()
+        self.assertEqual((self.subtitles(), self.words[-1]), ([], "names_away"))
+        self.assertNotIn(999, self.worker.last)  # nor is a failure of then held against a show
+
+    def test_an_answer_clears_what_was_counted_against_a_show(self):
+        self.names()
+        maker, noted = self.worker._maker(), library.files(self.store)
+        maker.allowed, show = self.allowed, min(self.known())
+        given = iter([[], [], [(show, "ann", "found")], [], []])
+        self.enterContext(mock.patch.object(lookup, "due", lambda *_: {show: 0}))
+        self.enterContext(mock.patch.object(lookup, "look_up", lambda *_, **__: iter(next(given))))
+        for _ in range(5):
+            self.assertIsNone(self.worker._names(maker, noted, []))
+
+    def test_the_show_of_a_video_that_did_not_work_does_not_come_first(self):
+        self.names()
+        self.give("all")
+        firsts = []  # nothing is made, because the names always take the turn
+        self.enterContext(mock.patch.object(self.worker, "_names", lambda maker, noted, first: firsts.append(first)))
+        self.enterContext(mock.patch.object(library, "SETTLED", 0.0))
+        for _ in range(3):  # a video is taken when it was seen twice
+            self.worker.turn()
+        self.assertEqual(len(firsts[-1]), 3)
+        self.worker.left = {self.worker._key("make", one) for one in self.worker._maker().open()}
+        self.worker.turn()
+        self.assertEqual(firsts[-1], [])
 
     def test_the_show_of_the_next_video_comes_first(self):
         self.names()

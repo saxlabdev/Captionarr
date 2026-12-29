@@ -29,8 +29,10 @@ A title has to be equal to one of the titles that AniList has, apart from signs,
 - **AniList learns titles of the library.** Somebody who does not want that leaves this permission off and keeps the other two.
 - AniList has characters only, and no places, groups or things.
 - **A large library waits for its first subtitle.** A show takes about 9 to 25 seconds at AniList, so 300 shows can take one to two hours. That is reckoned from its limit and not measured. It happens once.
+- An answer that cannot be read rests the whole service for an hour. One such show holds up no other, but with two of them videos of other shows can be made without names from there in that hour. Their names are still looked up afterwards.
 - A title that matches by chance brings the names of another show. Without a year in the library this is more likely.
 - **Which names of the list an episode uses is not changed here.** [Its translation](0016-name-correction-on.md) still tells who occurs, and an episode without a translation is not corrected.
-- **The effect on subtitles is not measured yet.** What the lists cover is ([#177](https://github.com/saxlabdev/Captionarr/issues/177)): in 54 episodes of 11 used shows, the places where a listed character is said went from 76% to 84%, and the sent names that nobody says from 42 to 71. That was counted before numbers from Wikidata and the apostrophe.
+- **The effect on subtitles was measured once, and formally fails** ([#177](https://github.com/saxlabdev/Captionarr/issues/177)). In 54 episodes of 11 shows that earlier tests had used too, names right went from 82.80% to 85.13% and word error from 7.01% to 6.93%. Listed names in a wrong place went from 83 to 93. Four of five limits held. The fifth, no show may lose over 1 point of names right, was missed by one name in a show with 99. The lists were made before the last changes to the match of titles, and nobody but the author of the test agreed to its limits beforehand.
+- What the lists cover, in the same episodes: the places where a listed character is said went from 76% to 85%, and the sent names that nobody says from 42 to 72.
 
 **Going back.** Take the permission of AniList back and nothing is asked there any more. Its names can be deleted by their service.

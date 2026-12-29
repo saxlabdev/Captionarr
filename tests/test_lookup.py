@@ -414,6 +414,18 @@ class AniList(Case):
         self.assertEqual((self.texts(), [s.answer for s in lookup.states(self.store)]), (before, ["found"]))
         self.assertEqual(self.run_it(), [])
 
+    def test_only_a_number_that_anilist_lacks_keeps_names(self):
+        self.video(self.PLAIN)
+        self.assertEqual(self.run_it(), [(ANILIST, "found")])
+        self.assertTrue(self.texts())
+        self.works[6] = entry(6)
+        self.store.db.execute("UPDATE show SET year = 2017")  # another way to ask, and now two works fit
+        self.works[5]["startDate"] = self.works[6]["startDate"] = {"year": 2017}
+        self.assertEqual((self.run_it(), self.texts()), ([(ANILIST, "two_answers")], []))
+        self.store.db.execute("INSERT INTO show_id VALUES ('mal', '77', 1)")
+        self.assertEqual(self.run_it(), [(ANILIST, "unknown")])
+        self.assertEqual([s.answer for s in lookup.states(self.store)], ["unknown"])  # there were no names to keep
+
     def test_a_show_waits_only_as_long_as_the_first_service(self):
         self.video()
         self.allowed = {sharing.WIKIDATA, sharing.ANILIST}
