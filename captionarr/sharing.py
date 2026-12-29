@@ -45,7 +45,13 @@ ANN = Share(
     " that Captionarr is asking.",
 )  # fmt: skip
 
-KNOWN: tuple[Share, ...] = (WIKIDATA, ANN)
+ANILIST = Share(  # decision 0018
+    "AniList", "character names", "graphql.anilist.co",
+    "The title and year of a show or film, or its public number there or at MyAnimeList. Like every website, it also"
+    " sees your internet address, and that Captionarr is asking.",
+)  # fmt: skip
+
+KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST)
 
 
 @dataclass(frozen=True)

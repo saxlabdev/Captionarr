@@ -234,7 +234,7 @@ class Correcting(Case):
         self.given.append(list(names))
         return self.named
 
-    def answer(self, permissions, share, path, query, accept):
+    def answer(self, permissions, share, path, query, accept, post=False):
         with permissions.sending(share):
             self.asked.append(share.recipient)
             if self.away:
@@ -295,7 +295,7 @@ class Correcting(Case):
         self.allow(shares=(sharing.ANN,))
         code, said, _ = self.run_tool()
         self.assertEqual((code, self.asked, self.given), (0, [], []))
-        self.assertIn("Wikidata is not allowed", said[2])
+        self.assertIn("Neither Wikidata nor AniList is allowed", said[2])
 
     def test_a_permission_that_is_taken_back_ends_the_correction_too(self):
         self.allow()

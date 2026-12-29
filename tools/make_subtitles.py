@@ -41,7 +41,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from captionarr import captions, exports, glossary, library, lookup, publish, remote, signs  # noqa: E402
 from captionarr.access import Access  # noqa: E402
 from captionarr.observe import Unusable  # noqa: E402
-from captionarr.sharing import WIKIDATA, Sharing  # noqa: E402
+from captionarr.sharing import ANILIST, WIKIDATA, Sharing  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Whisper  # noqa: E402
 from tools.demonstrate_episode import WORKER, run  # noqa: E402
@@ -152,8 +152,8 @@ def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
     why = collections.Counter(s.answer for s in lookup.states(store) if s.show in shows - named)
     line = f"{len(named)} of {len(shows)} shows have names to correct with"
     say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
-    if not allowed.access.permitted(WIKIDATA.id):
-        say("Wikidata is not allowed, and without it no names are looked up, also not at Anime News Network")
+    if not any(allowed.access.permitted(one.id) for one in (WIKIDATA, ANILIST)):
+        say("Neither Wikidata nor AniList is allowed, and Anime News Network alone finds no names")
     if failed:
         say("A service for names does not answer now, so names can be missing in this run")
 

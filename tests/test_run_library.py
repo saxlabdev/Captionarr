@@ -6,7 +6,7 @@ import os
 import sqlite3
 from unittest import mock
 
-from captionarr import folders, jobs, library, orders, remote, store as st
+from captionarr import folders, jobs, library, lookup, orders, remote, store as st
 from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
@@ -135,6 +135,35 @@ class Running(Case):
         self.assertEqual((done.end, done.item, done.open), ("done", made_of, False))
         self.turns(self.start())
         self.assertEqual(len(self.subtitles()), 1)
+
+    def looking(self, answer):
+        """Lets the worker look names up. Gives which shows it asked for, and how many videos were heard before."""
+        asked = []
+
+        def look_up(store, _, only):
+            asked.append((sorted(only), self.listener.heard))
+            return iter(())
+
+        self.enterContext(mock.patch.object(tool, "_allowed", return_value=mock.MagicMock()))
+        self.enterContext(mock.patch.object(lookup, "look_up", look_up))
+        self.give(answer)
+        self.turns()
+        return asked
+
+    def test_the_names_of_the_whole_library_are_looked_up_before_anything_is_heard(self):
+        shows = {f.show for f in library.files(self.store) if f.show and f.state in ("ready", "waiting")}
+        self.assertGreater(len(shows), 1)
+        asked = self.looking("all")
+        self.assertEqual(asked[: len(shows)], [([show], 0) for show in sorted(shows)])
+        self.assertEqual(self.said[1], f"Looking up the names of {len(shows)} shows first")
+        self.assertEqual(sum("first" in line for line in self.said), 1)
+        asked.clear()
+        self.put("Another Show", 1, "d")
+        self.turns()
+        self.assertEqual(asked[0][0], [self.show("Another Show")])  # a new one too
+
+    def test_a_sample_waits_only_for_the_names_of_its_show(self):
+        self.assertEqual(len(self.looking("sample")), 1)
 
     def test_a_sample_of_a_show(self):
         self.give("sample", self.show(TWO))

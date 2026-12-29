@@ -1,4 +1,4 @@
-"""The character names of a show from Wikidata and Anime News Network (ANN), as decision 0015 allows it.
+"""The character names of a show from Wikidata, Anime News Network (ANN) and AniList (decisions 0015 and 0018).
 
     look_up    asks for every show that is new or has new episodes, one request after another
     states     what is known of each show, and why one has no names
@@ -6,8 +6,9 @@
     spellings  the same for ``glossary.resolve``
     forget     deletes everything of one service
 
-Only a show with a video that gets a subtitle is asked for, by its public number and never by its title. Wikidata says
-which entry of ANN belongs to it. ANN has an entry for each season, so its own links to sequels are followed.
+Only a show with a video that gets a subtitle, or that may once it is read, is asked for. Wikidata gets its public
+number and says which entry of ANN belongs to it. AniList gets a number too, or else the title and year, and only a work
+with the same ones counts. ANN and AniList have an entry for each season, so their links to sequels are followed.
 Nothing here starts by itself, and nothing changes a subtitle.
 """
 
@@ -17,6 +18,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -25,16 +27,19 @@ from . import glossary, library, online, sharing
 from .access import Refused
 from .store import Store, _writing
 
-WIKIDATA, ANN = "wikidata", "ann"
-SHARES = {WIKIDATA: sharing.WIKIDATA, ANN: sharing.ANN}
+WIKIDATA, ANN, ANILIST = "wikidata", "ann", "anilist"
+SHARES = {WIKIDATA: sharing.WIKIDATA, ANN: sharing.ANN, ANILIST: sharing.ANILIST}
 PAGES = {
     WIKIDATA: "https://www.wikidata.org/wiki/{}",
     ANN: "https://www.animenewsnetwork.com/encyclopedia/anime.php?id={}",
+    ANILIST: "https://anilist.co/anime/{}",
 }
 WEEK = 7 * 86400.0
 PACE = 1.1  # seconds between two requests to one service. ANN asks for one
+SLOWER = {ANILIST: 2}  # it takes 30 in a minute now
 BUSY = 60.0  # seconds after which a request of a process that ended is no longer waited for
-ENTRIES = 12  # of ANN for one show
+ENTRIES = 12  # of ANN or AniList for one show
+PAGES_OF_ONE = 4  # with 25 characters each, the main ones first
 MOST = 5000  # names of one answer
 
 # The property of Wikidata for a number of each service. Two of them count shows and films apart.
@@ -69,6 +74,7 @@ class Name:
 class _Show:
     id: int
     numbers: tuple[tuple[str, str], ...]  # property of Wikidata and value
+    anilist: tuple  # what AniList is asked with: a number, or the title, the year and whether it is a film
     episodes: frozenset[str]
 
 
@@ -80,10 +86,10 @@ class _Resting(Exception):
 
 
 def _shows(store: Store) -> list[_Show]:
-    """The shows with a video that gets a subtitle."""
+    """The shows with a video that gets a subtitle, or that was not read yet."""
     ready = {}
     for one in library.files(store):
-        if one.state == "ready" and one.show is not None:
+        if one.state in ("ready", "waiting") and one.show is not None:
             ready.setdefault(one.show, set()).add(one.path)
     out = []
     with store.reading():
@@ -92,9 +98,13 @@ def _shows(store: Store) -> list[_Show]:
             there = {(r["season"], r["episode"]) for r in rows if os.fsdecode(r["path"]) in paths}
             films = [episode == "Film" for _, episode in there]
             kinds = EITHER | (FILMS if all(films) else {} if any(films) else SERIES)
-            ids = store.db.execute("SELECT provider, value FROM show_id WHERE show = ? ORDER BY provider", (show,))
-            numbers = [(kinds[p], v.lower()) for p, v in ids if p in kinds and re.fullmatch(r"(tt)?\d{1,12}", v.lower())]
-            out.append(_Show(show, tuple(numbers), frozenset(f"{s}/{e}" for s, e in there)))
+            sql = "SELECT provider, value FROM show_id WHERE show = ? ORDER BY provider"
+            ids = dict(store.db.execute(sql, (show,)).fetchall())
+            numbers = [(kinds[p], v.lower()) for p, v in ids.items() if p in kinds and re.fullmatch(r"(tt)?\d{1,12}", v.lower())]
+            title, year = store.db.execute("SELECT title, year FROM show WHERE id = ?", (show,)).fetchone()
+            by = next(((p, int(ids[p])) for p in ("anilist", "mal") if re.fullmatch(r"\d{1,9}", ids.get(p, ""))), None)
+            by = by or ("title", title, year, all(films))
+            out.append(_Show(show, tuple(numbers), by, frozenset(f"{s}/{e}" for s, e in there)))
     return out
 
 
@@ -150,17 +160,17 @@ class _Asking:
                 if not 0 < left <= online.LONGEST:  # more than that was written with a wrong clock
                     self._hold(service, now + BUSY)
                     return
-            if left > 2 * PACE:
+            if left > 2 * PACE * SLOWER.get(service, 1):
                 raise _Resting
             self.sleep(left)
 
-    def ask(self, service: str, path: str, query: dict[str, str], accept: str, read: Callable[[bytes], object]):
+    def ask(self, service: str, path: str, query: dict, accept: str, read: Callable[[bytes], object], **how):
         """One request, and what ``read`` makes of the answer."""
         self._turn(service)
-        wait = PACE
+        wait = PACE * SLOWER.get(service, 1)
         try:
             try:
-                return read(self.get(self.permissions, SHARES[service], path, query, accept))
+                return read(self.get(self.permissions, SHARES[service], path, query, accept, **how))
             except (ValueError, KeyError, TypeError, AttributeError, LookupError, ET.ParseError, RecursionError):
                 raise online.Unanswered("the answer has another form") from None
         except online.Unanswered as no:
@@ -176,6 +186,22 @@ class _Asking:
             return [{key: str(one["value"]) for key, one in row.items()} for row in rows]
 
         return self.ask(WIKIDATA, "/sparql", {"query": text}, "application/sparql-results+json", read)
+
+
+    def works(self, query: str, read: Callable[[list[dict]], object], **given):
+        """What ``read`` makes of the works that AniList finds. As a page, because one that is not there is an error."""
+        query = f"query({', '.join(f'${k}: {GIVEN[k]}' for k in given)}) {{ Page(perPage: 10) {{ media({query} }} }}"
+        return self.ask(ANILIST, "/", {"query": query, "variables": given}, "application/json",
+                        lambda data: read(json.loads(data)["data"]["Page"]["media"]), post=True)  # fmt: skip
+
+
+GIVEN = {"title": "String", "mal": "Int", "id": "Int", "page": "Int"}
+FIND = """type: ANIME) {
+    id format startDate { year } title { romaji english native } synonyms }"""
+CAST = """id: $id, type: ANIME) {
+    id relations { edges { relationType node { id type } } }
+    characters(page: $page, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
+        pageInfo { hasNextPage } edges { node { name { full alternative } } } } }"""
 
 
 def _clean(texts) -> list[str]:
@@ -231,6 +257,71 @@ def _ann(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str
     return "found" if names else "none" if there else "unknown", [], names[:MOST]
 
 
+def _plain(title: str) -> str:
+    """Two titles that differ only in signs, spaces, capitals and a year at the end are the same."""
+    title = re.sub(r"\s*\((19|20)\d\d\)\s*$", "", unicodedata.normalize("NFKC", title))
+    return "".join(c for c in title.casefold() if c.isalnum())
+
+
+def _latin(text: str) -> bool:
+    """Whether an English dub could be written with it. Many names stand there in Japanese letters too."""
+    return all("LATIN" in unicodedata.name(c, "") for c in text if c.isalpha())
+
+
+def _called(text: str) -> bool:
+    """Whether another name is one, and no description such as "the third child of the smith"."""
+    words = text.split()
+    return len(words) <= 3 and all(word[:1].isupper() for word in words)
+
+
+def _same(works: list[dict], title: str, year: int | None, film: bool) -> list[int]:
+    """The works that are this show or film. More than one is no answer."""
+    found = []
+    for one in works:
+        texts = [t for t in (*one["title"].values(), *one["synonyms"]) if t]
+        there = one["startDate"]["year"]
+        if one["format"] == "MUSIC" or (one["format"] == "MOVIE") != film or _plain(title) not in map(_plain, texts):
+            continue
+        if year is None or (there is not None and abs(there - year) <= 1):  # some count from the first showing
+            found.append((year is not None and there != year, one["format"] not in ("TV", "MOVIE"), one["id"]))
+    return [number for *how, number in found if how == list(min(found)[:2])]
+
+
+def _people(works: list[dict]) -> tuple[list[str], list[int], bool] | None:
+    """The names of one page, the sequels and prequels, and whether there is another page."""
+    if not works:
+        return None
+    (one,) = works
+    people = [edge["node"]["name"] for edge in one["characters"]["edges"]]
+    texts = _clean(t for name in people for t in (name["full"], *filter(_called, name["alternative"] or ())) if t)
+    links = [(link["relationType"], link["node"]) for link in one["relations"]["edges"]]
+    links = [n["id"] for how, n in links if how in ("SEQUEL", "PREQUEL") and n["type"] == "ANIME"]
+    return [t for t in texts if _latin(t)], links, bool(one["characters"]["pageInfo"]["hasNextPage"])
+
+
+def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
+    """The characters of a work and of its sequels and prequels, the main ones first."""
+    kind, value, *more = by
+    if kind == "title":
+        todo = asking.works("search: $title, " + FIND, lambda works: _same(works, value, *more), title=value)
+    elif kind == "mal":
+        todo = asking.works("idMal: $mal, " + FIND, lambda works: [one["id"] for one in works], mal=value)
+    else:
+        todo = [value]
+    if len(todo) != 1:
+        return "two_answers" if todo else "unknown", [], []
+    names, asked, there = [], [], False
+    while todo:
+        entry, page = todo.pop(0), 1
+        asked.append(entry)
+        while page and (found := asking.works(CAST, _people, id=entry, page=page)):
+            there, (texts, links, more_pages) = True, found
+            names += [(str(entry), text) for text in texts]
+            todo = [n for n in dict.fromkeys((*todo, *links)) if n not in asked][: ENTRIES - len(asked)]
+            page = page + 1 if more_pages and page < PAGES_OF_ONE else 0
+    return "found" if names else "none" if there else "unknown", [], list(dict.fromkeys(names))[:MOST]
+
+
 def look_up(
     store: Store, permissions: sharing.Sharing, get=online.get, clock: Callable[[], float] = time.time,
     sleep: Callable[[float], object] = time.sleep, *, only: Collection[int] | None = None,
@@ -244,8 +335,11 @@ def look_up(
     for show in _shows(store):
         if only is not None and show.id not in only:
             continue
-        for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann)):
-            by = [list(n) for n in show.numbers] if service == WIKIDATA else _entries(store, show.id)
+        for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann), (ANILIST, _anilist)):
+            by = (
+                list(show.anilist) if service == ANILIST
+                else [list(n) for n in show.numbers] if service == WIKIDATA else _entries(store, show.id)
+            )  # fmt: skip
             if service in out_of_reach or not _due(store, show, service, by, clock()):
                 continue
             try:

@@ -33,10 +33,10 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import folders, jobs, library, orders, presence, recognition, remote, speech  # noqa: E402
+from captionarr import folders, jobs, library, lookup, orders, presence, recognition, remote, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
-from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed  # noqa: E402
+from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed, _look_up  # noqa: E402
 from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped, why  # noqa: E402
 
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
@@ -61,6 +61,8 @@ class Worker:
         self.offers, self.roots, self.counted = offers, None, set()  # folders for the page, and those of the library
         self.left, self.count, self.failed = set(), 0, 0  # what did not work, as in _key
         self.tries = {}  # how often the model broke down at a video
+        self.looked: set[int] = set()  # the shows whose names were looked up since the start
+        self.naming = False
 
     def tell(self, text: str, word: str) -> None:
         """Says what it waits for, but not again every minute."""
@@ -130,6 +132,8 @@ class Worker:
         noted = [f for f in library.files(self.store) if order.show in (None, f.show)]
         todo = [("make", f) for f in maker.open() if order.show in (None, f.show)]
         todo += [("read", f) for reason in UNREAD for f in noted if f.reason == reason]
+        if order.answer == "all" and maker.allowed and self._names(maker, noted):
+            return True
         closed = away = 0
         for step, one in todo:
             if self._key(step, one) in self.left:
@@ -153,6 +157,22 @@ class Worker:
             self.say("No sample could be made" if self.failed else "No video is ready for a sample")
             self.shows("idle")
         return False
+
+    def _names(self, maker: Maker, noted: list[library.File]) -> bool:
+        """Looks up the names of one show, before anything is heard. Whether there was one left."""
+        shows = {f.show for f in noted if f.show is not None and f.state in ("ready", "waiting")}
+        if not (left := sorted(shows - self.looked)):
+            return False
+        self.shows("working")
+        if not self.naming:
+            self.naming = True
+            self.say(f"Looking up the names of {len(left)} shows first")
+        self.looked.add(left[0])
+        list(lookup.look_up(self.store, maker.allowed, only={left[0]}))
+        if len(left) == 1:
+            self.naming = False
+            _look_up(self.store, maker.allowed, shows, self.say)
+        return True
 
     def _fail(self, key: tuple) -> None:
         self.left.add(key)
