@@ -323,6 +323,7 @@ class Gallery:
         self._found: dict[str, dict[tuple[int, str], Picture]] = {s.name: {} for s, _ in self.services}
         self._state = {s.name: "new" for s, _ in self.services}
         self._next = {s.name: float("-inf") for s, _ in self.services}
+        self._turn = {s.name: 0 for s, _ in self.services}  # rises when a service is forgotten, which ends its visit
         self._failed: set[str] = set()  # versions of pictures that did not come. They are asked for last
         self._asked: dict[str, tuple[float, frozenset[int]]] = {}
 
@@ -368,12 +369,19 @@ class Gallery:
         """As before the first visit, so that a service is asked at once if it is allowed again."""
         self._found[name], self._state[name], self._next[name] = {}, "new", float("-inf")
         self._asked.pop(name, None)
+        self._turn[name] += 1
+
+    def _keep(self, name: str, turn: int, found: dict[tuple[int, str], Picture]) -> None:
+        with self._lock:
+            if self._turn[name] != turn:
+                raise Refused("permission")
+            self._found[name] = found
 
     def _fetch(self, due, shows) -> None:
         for service, address in due:
-            state, wait = "away", AGAIN
+            state, wait, turn = "away", AGAIN, self._turn[service.name]
             try:
-                state, wait = self._ask(service, address, shows)
+                state, wait = self._ask(service, address, shows, turn)
             except Refused:  # the permission was taken back
                 with self._lock:
                     self._forget(service.name)
@@ -389,6 +397,8 @@ class Gallery:
             except Exception as error:  # noqa: BLE001 -- the record cannot be written
                 logging.getLogger("uvicorn.error").error("No pictures from %s: %s", service.name, type(error).__name__)
             with self._lock:
+                if self._turn[service.name] != turn:  # forbidden in the meantime, so it is asked again if it is allowed
+                    continue
                 now = self.clock()
                 self._state[service.name], self._next[service.name] = state, now + wait
                 self._asked[service.name] = now, frozenset(w.show for w in shows)
@@ -401,7 +411,7 @@ class Gallery:
             with contextlib.closing(link.link):
                 yield link
 
-    def _ask(self, service: Service, address: str, shows: tuple[Wanted, ...]) -> tuple[str, float]:
+    def _ask(self, service: Service, address: str, shows: tuple[Wanted, ...], turn: int) -> tuple[str, float]:
         """Reads the list and the pictures that are new. The state, and how long the service is left alone."""
         key, end = _key(service, self.environ), time.monotonic() + LONGEST
         with self._linked(service, address, key) as link:
@@ -418,20 +428,22 @@ class Gallery:
                         found[one.show, kind] = old
                     if not old or old.version != version:
                         new.append((one.show, kind, path, version))
-            self._found[service.name] = found
+            self._keep(service.name, turn, found)
             new.sort(key=lambda n: n[3] in self._failed)  # so that none of those keeps the others waiting
-            count, tried, idle = len(new), set(), 0  # connections in a row without a picture
-            full = self._get(service, address, link, new, tried, end)
+            wished, tried, idle = tuple(new), set(), 0  # connections in a row without a picture
+            full = self._get(service, address, link, new, tried, end, turn)
         while new and idle < 3 and time.monotonic() < end:
             left = len(new)
             with self._linked(service, address, key) as link:
-                full = self._get(service, address, link, new, tried, end) or full
+                full = self._get(service, address, link, new, tried, end, turn) or full
             idle = idle + 1 if len(new) == left else 0
-        if new:  # go on at once if that is of use
-            return ("good", 0.0) if len(new) < count and time.monotonic() >= end else ("away", AGAIN)
+        if new:  # go on at once only if a picture came. Giving some up is no progress
+            here = self._found[service.name]
+            came = any((p := here.get((show, kind))) and p.version == version for show, kind, _, version in wished)
+            return ("good", 0.0) if came and time.monotonic() >= end else ("away", AGAIN)
         return ("full" if full else "good"), FRESH
 
-    def _get(self, service, address, link: _Link, new: list, tried: set[str], end: float) -> bool:
+    def _get(self, service, address, link: _Link, new: list, tried: set[str], end: float, turn: int) -> bool:
         """Takes pictures from the front of ``new`` until this connection ends. Whether there was no room for one."""
         full = False
         while new and link.link.sock and (left := end - time.monotonic()) > 0:
@@ -461,7 +473,8 @@ class Gallery:
             if status == 200 and (type_ := _type(data)):
                 self._failed.discard(version)
                 # Shown at once. A dictionary is replaced and never changed, because others read it.
-                self._found[service.name] = {**self._found[service.name], (show, kind): Picture(version, type_, data)}
+                here = {**self._found[service.name], (show, kind): Picture(version, type_, data)}
+                self._keep(service.name, turn, here)
             else:
                 self._failed.add(version)
         return full

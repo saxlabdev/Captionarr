@@ -328,6 +328,37 @@ class Served(unittest.TestCase):
                 self.looked()
         self.assertEqual(len(self.looked().shows), 5)
 
+    def test_pictures_that_all_stall_are_not_asked_for_without_a_pause(self):
+        self.many()
+        self.allow("Sonarr")
+        stalled = self.sends({"Content-Length": 1000}, JPEG, b"", wait=0.4)
+        self.special = {f"/s/api/v3/mediacover/{n}/poster-500.jpg": stalled for n in range(11, 16)}
+        with mock.patch.object(artwork, "LONGEST", 0.7), mock.patch.object(artwork, "EACH", 0.1):
+            self.assertEqual(self.state("Sonarr"), "away")
+            visits = [p for p, _ in self.asked].count("/s/api/v3/series")
+            for _ in range(3):
+                self.looked()
+        self.assertEqual((visits, [p for p, _ in self.asked].count("/s/api/v3/series")), (1, 1))
+
+    def test_forbidding_and_allowing_during_a_picture_loses_no_other_one(self):
+        self.many()
+        self.allow("Sonarr")
+        self.assertEqual(len(self.looked().shows), 5)
+        self.now += artwork.FRESH
+        self.lists["/s/api/v3/series"][0]["images"][0]["url"] = "changed"
+        path = "/s/api/v3/mediacover/11/poster-500.jpg"
+
+        def answer(handler):
+            del self.special[path]
+            self.allow("Sonarr", False)
+            self.gallery.look()
+            self.allow("Sonarr")
+            self.sends({"Content-Length": len(JPEG)}, JPEG)(handler)
+
+        self.special[path] = answer
+        self.looked()
+        self.assertEqual(len(self.looked().shows), 5)
+
     def test_an_old_picture_stays_if_the_new_one_does_not_come(self):
         self.allow("Sonarr")
         self.looked()
