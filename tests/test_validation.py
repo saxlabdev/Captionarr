@@ -34,19 +34,6 @@ class Validation(Fresh):
                     duration=20, findings=(), attempts=0)
         return validation.check(self.store, **(args | changes))
 
-    def test_a_file_that_skips_silence_is_checked_with_the_measured_silence(self):
-        words = recognition.words_of(self.store, self.transcript)
-        layout, silence = render.Layout(skip_silence=False), [0.1] * len(words)
-        moved = render.ass(render.cues(render.shown(render.voiced(words, silence)), duration=20))
-        self.assertNotEqual(moved, self.data)
-        with mock.patch.object(speech, "silence_of", return_value=silence):
-            self.assertEqual(self.check(data=moved).reason, "verified")
-            self.assertEqual(self.check(data=self.data).reason, "invalid_output")
-            self.assertEqual(self.check(data=self.data, layout=layout).reason, "verified")
-            self.assertEqual(self.check(data=moved, layout=layout).reason, "invalid_output")
-        self.assertEqual(self.check().reason, "verified")  # unknown silence moves nothing
-        self.assertEqual(self.check(layout=render.Layout(skip_silence=1)).reason, "invalid_output")
-
     def test_words_that_nobody_said_may_be_left_out_and_no_others(self):
         words, layout = recognition.words_of(self.store, self.transcript), render.Layout(opening=5)
 

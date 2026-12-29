@@ -21,6 +21,10 @@ class InstallTest(unittest.TestCase):
         self.model.mkdir()
         for name, size in (("config.json", 12), ("model.bin", 64), ("tokenizer.json", 8)):
             (self.model / name).write_bytes(b"x" * size)
+        self.letters = self.dir / "wav2vec2-base-960h"
+        self.letters.mkdir()
+        (self.letters / "model.onnx").write_bytes(b"x")
+        (self.dir / "wav2vec2-base-960h.json").write_text(json.dumps({"digest": "0", "files": {"model.onnx": {"size": 1}}}))
         self.state = self.dir / "state"
 
     def run_check(self, *args):
@@ -52,7 +56,11 @@ class InstallTest(unittest.TestCase):
     def test_an_installation_that_is_there_is_said_to_be_there(self):
         said = self.run_with_library("--model", str(self.model), "--state", str(self.state))
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
-        self.assertEqual([line.split("  ")[0] for line in said.stdout.splitlines()], ["ok"] * 5)
+        self.assertEqual([line.split("  ")[0] for line in said.stdout.splitlines()], ["ok"] * 6)
+        (self.letters / "model.onnx").unlink()
+        said = self.run_with_library("--model", str(self.model))
+        self.assertEqual(said.returncode, 1)
+        self.assertIn("fetch it with provision_model.py wav2vec2-base-960h", said.stdout)
 
     def test_the_two_programs_are_reported_when_one_cannot_be_found(self):
         answer = subprocess.run(
@@ -117,7 +125,7 @@ class InstallTest(unittest.TestCase):
     def test_nothing_asked_for_asks_nothing_of_a_model(self):
         said = self.run_check()
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
-        self.assertEqual(len(said.stdout.strip().splitlines()), 5)
+        self.assertEqual(len(said.stdout.strip().splitlines()), 6)
         self.assertIn("no model asked for", said.stdout)
 
     def test_nothing_is_written_into_the_state_folder_afterwards(self):

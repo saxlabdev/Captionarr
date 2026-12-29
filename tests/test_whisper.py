@@ -1,6 +1,7 @@
 """C21: the faster-whisper adapter, with a stand-in for the library. Nothing is loaded, heard or downloaded."""
 
 import contextlib
+import dataclasses
 import os
 import pathlib
 import struct
@@ -10,7 +11,7 @@ import types
 import unittest
 from unittest import mock
 
-from captionarr import recognition, speech, whisper
+from captionarr import align, recognition, speech, whisper
 from captionarr.store import Store
 from captionarr.whisper import Changed, Missing, Whisper
 from tests import test_speech
@@ -74,7 +75,7 @@ class Adapter(unittest.TestCase):
         count = types.SimpleNamespace(Tokenizer=types.SimpleNamespace(from_file=self.tokenizer))
         self.spoken, detector = [], types.SimpleNamespace(VadOptions=dict, get_speech_timestamps=self.detect)
         fakes = {"ctranslate2": self.runtime, "faster_whisper": library, "numpy": numpy, "tokenizers": count,
-                 "faster_whisper.vad": detector, "onnxruntime": types.SimpleNamespace()}  # fmt: skip
+                 "faster_whisper.vad": detector, "onnxruntime": types.SimpleNamespace(InferenceSession=self.letters)}  # fmt: skip
         patch = mock.patch.dict("sys.modules", fakes)
         patch.start()
         self.addCleanup(patch.stop)
@@ -91,6 +92,45 @@ class Adapter(unittest.TestCase):
         folder.mkdir()
         for name in whisper.NEEDED:
             (folder / name).write_text(name)
+        beside = folder.parent / whisper.LETTERS
+        beside.mkdir(exist_ok=True)
+        (beside / "model.onnx").write_text("letters")
+        placed = mock.patch.object(align.Aligner, "placed", lambda _, sound, words: self.place(words))
+        placed.start()
+        self.addCleanup(placed.stop)
+
+    def place(self, words):
+        return words
+
+    def letters(self, file, providers):
+        self.assertEqual((file, providers), (str(self.folder.parent / whisper.LETTERS / "model.onnx"), ["CPUExecutionProvider"]))
+        self.sessions = getattr(self, "sessions", 0) + 1
+
+    def test_a_word_starts_where_the_second_model_finds_it_but_not_with_names(self):
+        self.place = lambda words: [dataclasses.replace(w, start=0.25) for w in words]
+        for names, start in (((), 0.25), (("Zyph",), 0.1)):
+            ears = Whisper(self.folder, names=names)
+            said = [list(ears.hear(SAMPLES)) for _ in range(2)][1]
+            self.assertEqual([w.start for w in said if isinstance(w, recognition.Word)], [start])
+            self.assertEqual("starts" in ears.request().settings, not names)
+            self.assertEqual(sum(isinstance(one, speech.Passage) for one in said), 2)
+        self.assertEqual(self.sessions, 1)  # loaded once, and not for names
+
+    def test_the_second_model_has_to_be_there_and_to_stay_the_same(self):
+        model = self.folder.parent / whisper.LETTERS / "model.onnx"
+        ears = Whisper(self.folder)
+        first = ears.request()
+        model.write_text("others")
+        with self.assertRaises(Changed):
+            list(ears.hear(SAMPLES))
+        self.assertNotEqual(Whisper(self.folder).request(), first)  # other words, so another question
+        model.unlink()
+        with self.assertRaisesRegex(Missing, "start of each word"):
+            Whisper(self.folder).request()
+        model.parent.rmdir()
+        with self.assertRaisesRegex(Missing, "provision_model.py wav2vec2-base-960h") as no:
+            Whisper(self.folder).request()
+        self.assertNotIn("private place", str(no.exception))
 
     def load(self, folder, **how):
         self.calls.append(("load", folder, how))
@@ -121,6 +161,8 @@ class Adapter(unittest.TestCase):
         self.assertEqual(asked.settings.pop("stuck"), {"compression": whisper.STUCK, **whisper.AGAIN})
         lost = {"seconds": whisper.LOST, "probability": whisper.SURE, "edge": whisper.EDGE}
         self.assertEqual(asked.settings.pop("lost"), lost)
+        starts = asked.settings.pop("starts")
+        self.assertEqual((len(starts.pop("model")), starts), (64, {"most": align.MOST, "around": align.AROUND}))
         loaded = {"device": "cuda", "compute": "float16", "seed": whisper.SEED}
         self.assertEqual({**how, **loaded}, asked.settings)  # what is sent is what is kept, and nothing else
         _, folder, how = next(c for c in self.calls if c[0] == "load")
@@ -318,7 +360,7 @@ class Adapter(unittest.TestCase):
         self.assertEqual(Whisper(other).request(), first)
         self.assertNotIn("private place", repr(first))
         files = whisper._files
-        with mock.patch("captionarr.whisper._files", lambda f: dict(reversed(files(f).items()))):
+        with mock.patch("captionarr.whisper._files", lambda *f: dict(reversed(files(*f).items()))):
             self.assertEqual(Whisper(other).request(), first)  # in whatever order the disk lists them
         for change in (
             lambda: (other / "model.bin").write_text("new"),

@@ -54,8 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-3-7414a339f635646a")  # another name makes every finished file again
-        self.assertNotEqual(render.revision(Layout(skip_silence=False)), render.revision())
+        self.assertEqual(render.revision(), "ass-4-8d7e347deb50dbd8")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -77,7 +76,7 @@ class Layouts(unittest.TestCase):
         self.assertNotEqual(render.revision(Layout(opening=5)), render.revision())
 
     def finished(self, words):
-        made, gone = render.finished(words, [None] * len(words))
+        made, gone = render.finished(words)
         self.assertEqual([n for cue in made for n in cue.words], [n for n in range(len(words)) if n not in gone])
         return text_of(made)
 
@@ -103,17 +102,6 @@ class Layouts(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.finished([*before, *spoken(line, 40), *after])[4:-3], line.split())
         self.assertEqual(self.finished(spoken("Please subscribe.")), [])
-
-    def test_a_word_can_start_where_it_is_heard(self):
-        words = [Word("a", 1.0, 2.0), Word("b", 1.5, 1.7), Word("c", 3.0, 3.1), Word("d", None, None), Word("e", 5.0, 6.0)]
-        moved = render.voiced(words, [0.3, 0.5, 0.05, 0.2, None])
-        self.assertEqual([w.start for w in moved], [1.3, 1.7 - render.LEFT, 3.1 - render.LEFT, None, 5.0])
-        self.assertEqual([(w.text, w.end) for w in moved], [(w.text, w.end) for w in words])
-        self.assertEqual(render.voiced(words, [0.9, 0, 0, 0, 0])[0].start, 1.5)  # not past the next word
-        gap = [Word("a", 0.0, 1.0), Word("b", None, None), Word("c", None, None), Word("d", 0.4, 0.6)]
-        self.assertEqual([w.start for w in render.voiced(gap, [0.8, 0, None, 0])], [0.4, None, None, 0.4])
-        short = [Word("a", 1.0, 1.05)]
-        self.assertEqual(render.voiced(short, [0.2]), short)  # never earlier than it was heard
 
     def test_sentences_and_pauses_end_a_subtitle(self):
         made = cues(shown(spoken("Hold the door open. Where did everyone go today?")))

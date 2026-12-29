@@ -135,10 +135,9 @@ def reference_track(data: bytes, styles=None):
     return captions.Track("inside", 0, captions._shown(text, 0.0))
 
 
-def candidate_ass(words, silence, fps, duration):
-    """Today's layout of one arm's words as ASS bytes: quiet beginnings removed (voiced), then cues and ASS."""
-    placed = render.voiced(words, silence)
-    return render.ass(render.cues(render.shown(placed), render.Layout(fps=fps), duration=duration))
+def candidate_ass(words, fps, duration):
+    """Today's layout of one arm's words as ASS bytes."""
+    return render.ass(render.cues(render.shown(words), render.Layout(fps=fps), duration=duration))
 
 
 def nobody_spans(cards, duration, least=2.0, trim=0.5):
@@ -171,9 +170,9 @@ def words_in(words, spans):
     return count
 
 
-def score_words(words, silence, reference_bytes, styles, fps, duration):
+def score_words(words, reference_bytes, styles, fps, duration):
     """Counts from score_captions and the set of reference-word numbers matched exactly by this arm."""
-    candidate = candidate_ass(words, silence, fps, duration)
+    candidate = candidate_ass(words, fps, duration)
     counts = scorer.score(candidate, reference_bytes, fps=fps, reference_styles=styles)
     ref_cards, _ = scorer.read_cards(reference_bytes, styles)
     cand_cards, _ = scorer.read_cards(candidate, None)
@@ -261,8 +260,7 @@ def hear(store, ep, position, seen, recognizer, treatment, go_on=lambda: None):
         store, source, position, ep["video"], seen, recognizer, treatment=treatment, go_on=go_on
     )
     words = recognition.words_of(store, transcript)
-    silence = speech.silence_of(store, transcript)
-    return words, round(time.monotonic() - started, 2), silence
+    return words, round(time.monotonic() - started, 2)
 
 
 def run_episode(ep, d_ids, recognizer, *, check_only=False, go_on=lambda: None):
@@ -280,7 +278,7 @@ def run_episode(ep, d_ids, recognizer, *, check_only=False, go_on=lambda: None):
         track = reference_track(reference, ep["styles"])
         cards, _ = scorer.read_cards(reference, ep["styles"])
         spans = nobody_spans(cards, duration)
-        words, seconds, silence = hear(store, ep, position, seen, recognizer, None, go_on)
+        words, seconds = hear(store, ep, position, seen, recognizer, None, go_on)
         verdict = captions.compare(words, track, captions.windows(duration))
         out = {"id": ep["id"], "show": ep["show"], "offset": ep["offset"], "reference_sha256": ref_digest,
                "reference_result": verdict.result, "reference_share": None if verdict.share is None else round(verdict.share, 3)}
@@ -290,7 +288,7 @@ def run_episode(ep, d_ids, recognizer, *, check_only=False, go_on=lambda: None):
         if check_only:
             out["t_seconds"] = seconds
             return out
-        counts, correct = score_words(words, silence, reference, ep["styles"], ep["fps"], duration)
+        counts, correct = score_words(words, reference, ep["styles"], ep["fps"], duration)
         out.update({"t": counts, "t_seconds": seconds, "t_correct": len(correct),
                     "t_nobody": words_in(words, spans)})
         if ep["id"] in d_ids:

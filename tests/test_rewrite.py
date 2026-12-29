@@ -5,6 +5,7 @@ import json
 import pathlib
 import random
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -15,6 +16,7 @@ from captionarr.access import Access, Refused
 from captionarr.recognition import Word
 from captionarr.rewrite import Line, Stopped, Writer
 from captionarr.sharing import OPENROUTER
+from captionarr.store import Store, _writing
 from tests.test_recognition import Fresh
 
 TEXT = "Tell Orrun the bridge is close. Nobody went a cross it. Run! We leave at dawn, all of us."
@@ -89,6 +91,29 @@ class Asking(Case):
         (one,) = repair.readings(self.store, self.transcript, self.decide(many))
         self.assertEqual((one.first, one.text, len(self.sent)), (11, "wort11", 2))
 
+    def test_two_at_once_never_pay_twice(self):
+        """The second one waits for the first to write. What it then finds is newer than its own question."""
+        started, out = threading.Event(), []
+
+        def second():
+            with Store(self.root / "state") as store:
+                started.set()
+                try:
+                    out.append(rewrite._reserve(store, self.transcript, "made up"))
+                except Stopped as no:
+                    out.append(no.reason)
+
+        with _writing(self.store.db):
+            other = threading.Thread(target=second)
+            other.start()
+            started.wait(10)
+            time.sleep(0.3)  # it is at the lock now
+            self.store._add("INSERT INTO paid_request (transcript, model, question, held, created) VALUES (?, ?, 'made up', 0.001, ?)",
+                            self.transcript, rewrite.MODEL, time.time())  # fmt: skip
+        other.join(20)
+        self.assertEqual(out, ["repair_away"])
+        self.assertEqual(self.store._one("SELECT count(*) FROM paid_request")[0], 1)
+
     def test_a_lost_answer_counts_as_paid_and_is_asked_for_once_more_at_most(self):
         fails = (online.Unanswered("made up", status=s) for s in (None, 408, 502))
         for lost in (*fails, json.dumps({"error": {"code": 502}}).encode()):
@@ -100,6 +125,9 @@ class Asking(Case):
                     with self.assertRaises(Stopped) as no:
                         self.decide()
                     self.assertEqual(no.exception.reason, "repair_away")
+                    with self.assertRaises(Stopped):  # it may still be answered, so nobody asks yet
+                        self.decide()
+                    self.store.db.execute("UPDATE paid_request SET created = created - ?", (rewrite.TIMEOUT,))
                 self.assertEqual((self.decide(), len(self.sent)), ([], rewrite.LOST))
                 asked = self.sent[0]["messages"][0]["content"]
                 self.assertAlmostEqual(rewrite.spent(self.store, transcript=self.transcript), rewrite.LOST * rewrite.most(asked))

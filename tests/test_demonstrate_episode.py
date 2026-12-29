@@ -458,15 +458,6 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.work(), ["render", "skip"])
         self.assertTrue(self.subtitle.read_bytes() != before)
 
-    def test_silence_is_skipped_unless_the_layout_says_no_and_the_words_stay(self):
-        with mock.patch.object(speech, "silence_of", side_effect=lambda store, n: [0.1] * len(recognition.words_of(store, n))):
-            layout = render.Layout(skip_silence=False)
-            self.assertEqual(self.go(layout=layout), "done")
-            before = self.subtitle.read_bytes()
-            self.assertEqual(self.go(listener=Listener(broken=True)), "done")
-        self.assertEqual(self.work(), ["render", "skip"])
-        self.assertNotEqual(self.subtitle.read_bytes(), before)
-
     def test_a_lost_subtitle_is_restored_and_a_changed_one_is_left_alone(self):
         self.go()
         before = self.subtitle.read_bytes()

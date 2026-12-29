@@ -217,7 +217,7 @@ class Episode:
             self.trace("glossary", heard=sum(bool(f.heard) for f in found.found), doubts=len(found.doubts),
                        listed=len(known), unknown=len(found.unknown))  # fmt: skip
         if self.writer:
-            cues = rewrite.shown(self.store, transcript, speech.silence_of(self.store, transcript), decisions,
+            cues = rewrite.shown(self.store, transcript, decisions,
                                  self.layout, self.duration)  # fmt: skip
             asked = rewrite.lines(words, cues, self.lines)
             changed = self.writer.decide(self.store, transcript, asked, self.sent)
@@ -252,8 +252,8 @@ class Episode:
     def render(self, job, track, transcript, correction, plan, destination):
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
-        cues, gone = render.finished(words, speech.silence_of(self.store, transcript),
-                                     repair.readings(self.store, transcript, decisions), self.layout, self.duration)  # fmt: skip
+        cues, gone = render.finished(words, repair.readings(self.store, transcript, decisions),
+                                     self.layout, self.duration)  # fmt: skip
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))

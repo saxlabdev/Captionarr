@@ -160,16 +160,10 @@ class Writer:
 
     def _answer(self, store: Store, transcript: int, asked: str) -> str:
         """An answer that is kept, or a new one, or nothing if it was lost too often."""
-        rows = store._all(
-            "SELECT answer, cost FROM paid_request WHERE transcript = ? AND model = ? AND question = ?",
-            transcript, MODEL, asked,
-        )
-        if kept := [r["answer"] for r in rows if r["answer"] is not None]:
-            return kept[0]
-        if sum(r["cost"] is None for r in rows) >= LOST:
-            return ""
         for left in reversed(range(TRIES)):
-            number = _reserve(store, transcript, asked)
+            number, kept = _reserve(store, transcript, asked)
+            if number is None:
+                return kept
             try:
                 text, cost = self._send(asked)
             except Refused:
@@ -210,18 +204,32 @@ class Writer:
         return text, float(cost) if known else None
 
 
-def _reserve(store: Store, transcript: int, asked: str) -> int:
-    """Notes what the request can cost before it is sent, if every limit has room for it."""
-    now, held = time.time(), most(asked)
+def _reserve(store: Store, transcript: int, asked: str) -> tuple[int | None, str]:
+    """Notes what the request can cost before it is sent, if every limit has room for it. Without a number nothing is to
+    be sent: there is an answer already, or it was lost too often. All in one step, so two at once never pay twice."""
+    held = most(asked)
     with _writing(store.db):
+        now = time.time()  # not before: another one may have written while this one waited
+        rows = store._all(
+            "SELECT answer, cost, created FROM paid_request WHERE transcript = ? AND model = ? AND question = ?",
+            transcript, MODEL, asked,
+        )
+        if kept := [r["answer"] for r in rows if r["answer"] is not None]:
+            return None, kept[0]
+        lost = [r["created"] for r in rows if r["cost"] is None]
+        if any(abs(now - at) < TIMEOUT for at in lost):  # it may still be answered
+            raise Stopped("repair_away")
+        if len(lost) >= LOST:
+            return None, ""
         for _, since, limit in LIMITS:
             used = spent(store, transcript=transcript) if since is None else spent(store, now - since)
             if used + held > limit:
                 raise Stopped("repair_limit")
-        return store._add(
+        number = store._add(
             "INSERT INTO paid_request (transcript, model, question, held, created) VALUES (?, ?, ?, ?, ?)",
             transcript, MODEL, asked, held, now,
         )  # fmt: skip
+        return number, ""
 
 
 def _settle(store: Store, number: int, cost: float | None, answer: str | None = None) -> None:
@@ -244,12 +252,11 @@ def _keep(store: Store, transcript: int, one: Line, text: str) -> int:
         )  # fmt: skip
 
 
-def shown(store: Store, transcript: int, silence, decisions: Iterable[int], layout: render.Layout,
+def shown(store: Store, transcript: int, decisions: Iterable[int], layout: render.Layout,
           duration: float) -> list[render.Cue]:  # fmt: skip
     """Every line, also those that are left out later, so that the words of each are one range."""
     words = recognition.words_of(store, transcript)
-    placed = render.voiced(words, silence) if layout.skip_silence else words
-    return render.cues(render.shown(placed, readings=repair.readings(store, transcript, decisions)), layout, duration)
+    return render.cues(render.shown(words, readings=repair.readings(store, transcript, decisions)), layout, duration)
 
 
 def chosen(state, environ: Mapping[str, str] = os.environ) -> Writer:

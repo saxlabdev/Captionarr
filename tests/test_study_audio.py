@@ -66,30 +66,16 @@ class DrawTest(unittest.TestCase):
 class ScoreHelpersTest(unittest.TestCase):
     def test_reference_ass_and_arm_scores(self):
         words = [Word("Hello", 1.0, 1.5), Word("world", 1.6, 2.0)]
-        silence = [0.0, 0.0]
-        ref = study_audio.candidate_ass(words, silence, 23.976, 5.0)
+        ref = study_audio.candidate_ass(words, 23.976, 5.0)
         track = study_audio.reference_track(ref)
         self.assertIsNotNone(track.words)
         self.assertEqual(len(track.words), 2)
-        counts, correct = study_audio.score_words(words, silence, ref, None, 23.976, 5.0)
+        counts, correct = study_audio.score_words(words, ref, None, 23.976, 5.0)
         self.assertEqual(counts["words"]["reference"], 2)
         self.assertEqual(correct, {0, 1})
         wrong = [Word("Hello", 1.0, 1.5), Word("word", 1.6, 2.0)]
-        _, correct_wrong = study_audio.score_words(wrong, silence, ref, None, 23.976, 5.0)
+        _, correct_wrong = study_audio.score_words(wrong, ref, None, 23.976, 5.0)
         self.assertEqual(len(correct - correct_wrong), 1)
-
-    def test_quiet_beginnings_are_voiced_before_layout(self):
-        """A quiet first word must move with render.voiced, or every cue start is 0.4 s early (the reviewer's case)."""
-        words, silence = [], []
-        for i in range(60):
-            base = i * 2.0
-            words += [Word("word", base, base + 0.6), Word("two", base + 0.8, base + 1.2)]
-            silence += [0.4, 0.0]
-        ref = study_audio.candidate_ass(words, silence, 23.976, 130.0)
-        voiced, _ = study_audio.score_words(words, silence, ref, None, 23.976, 130.0)
-        unvoiced, _ = study_audio.score_words(words, [0.0] * len(words), ref, None, 23.976, 130.0)
-        self.assertEqual(voiced["agreement"]["starts_near"], voiced["agreement"]["starts"])
-        self.assertLess(unvoiced["agreement"]["starts_near"], unvoiced["agreement"]["starts"] // 4)
 
     def test_nobody_stretches_and_words_inside_them(self):
         """Cards come from score_captions: start/end are milliseconds, not seconds."""
