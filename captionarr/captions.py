@@ -297,9 +297,10 @@ def whole(heard: Iterable[Word], track: Track, spans) -> bool:
     """Whether the text can be a translation of all the dialogue. This is for one that :func:`compare` calls different.
 
     It does not look at the times. So captions of the dub that belong to another cut, or that end early, are not taken
-    for a translation, and neither is a text that says much less than was heard."""
+    for a translation, and neither is a text that says much less than was heard.
+    Only different runs count, because a sign that moves is a line for each picture."""
     said = [((w.start + w.end) / 2, x) for w in heard if None not in (w.start, w.end) for x in _words(w.text)]
-    shown = [word for _, word in track.words or ()]
+    shown = [word for _, word in dict.fromkeys(track.words or ())]  # an outline is a second line with the same text
     runs = {tuple(shown[n : n + RUN]) for n in range(len(shown) - RUN + 1)}
     alike, words, seconds = [], 0, 0.0
     for a, b in spans:
@@ -311,7 +312,7 @@ def whole(heard: Iterable[Word], track: Track, spans) -> bool:
     if words < IN_ALL or not alike:
         return False
     length = max(b for _, b in spans) + min(a for a, _ in spans)  # the windows lie evenly in the video
-    return sorted(alike)[len(alike) // 2] <= DIFFERENT and len(shown) >= MOST * words * length / seconds
+    return sorted(alike)[len(alike) // 2] <= DIFFERENT and len(runs) >= MOST * words * length / seconds
 
 
 def judge(heard: Iterable[Word] | None, tracks: Iterable[Track], spans, choice: bool | None = None) -> Decision:

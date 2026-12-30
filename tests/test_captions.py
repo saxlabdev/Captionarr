@@ -61,7 +61,8 @@ class Judging(unittest.TestCase):
 
     def test_which_text_beside_can_be_the_translation(self):
         whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
-        for name, lines in (("closest", CLOSE), ("half the wording", alike(0.5)), ("far", alike(0))):
+        for name, lines in (("closest", CLOSE), ("half the wording", alike(0.5)), ("far", alike(0)),
+                            ("terse", [line for n, line in enumerate(alike(0)) if n % 4])):  # fmt: skip
             self.assertTrue(whole(lines), name)
         # Captions of the dub that compare calls different, because they have other times or are not all there
         for name, lines in (("late", [(t + 20, w) for t, w in DUB]), ("faster", [(t * 0.959, w) for t, w in DUB]),
@@ -69,6 +70,12 @@ class Judging(unittest.TestCase):
             self.assertEqual(self.judge(track(lines, "beside")).verdicts[0].result, "different", name)
             self.assertFalse(whole(lines), name)
         self.assertFalse(whole(alike(0)[::4]))  # signs, or a part of a translation
+        # A sign that moves is one event for each picture, and a text with an outline is there twice
+        moving = [(t + n / 24, w) for t, w in alike(0)[::12] for n in range(40)]
+        self.assertGreater(len(moving), len(DUB))
+        self.assertFalse(whole(moving), "moving")
+        twice = tuple(sorted(spoken([(t + 20, w) for t, w in DUB]) * 2))
+        self.assertFalse(captions.whole(HEARD, Track("beside", 0, twice), SPANS))
         self.assertFalse(captions.whole(HEARD[:150], track(CLOSE, "beside"), SPANS))
 
     def test_captions_inside_the_video_are_skipped(self):
