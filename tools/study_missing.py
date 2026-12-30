@@ -71,10 +71,10 @@ def episode(captions, subtitles, first, second) -> tuple[int, Counter]:
     missing = [i for i, j in pairs if j is None]
     kept = {ref[i].card for i, j in pairs if None not in (i, j)}
     size, run = {}, []
-    for i, j in [*pairs, (0, 0)]:  # an extra word of ours does not end a gap
+    for i, j in [*pairs, (0, 0)]:
         if i is not None and j is None:
             run.append(i)
-        elif i is not None:
+        else:
             size |= dict.fromkeys(run, len(run))
             run = []
     latest, over = -1, set()  # captions that are shown together

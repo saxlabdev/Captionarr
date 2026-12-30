@@ -66,8 +66,14 @@ class Causes(Case):
         shown = [(1, 3, "Light the lantern"), (60, 62, "An old boat")]
         got = self.counted(captions, shown, spoken(1, "Light the lantern") + spoken(60, "An old boat"))
         self.assertEqual(got["heard"]["neither"], 1)
+        got = self.counted(captions, shown, spoken(1, "Light the lantern") + spoken(30, "old"))
+        self.assertEqual(got["heard"]["neither"], 1)
         got = self.counted([(1, 3, "Very very old")], [(1, 3, "Very old")], spoken(1, "Very old"))
         self.assertEqual(got["heard"]["neither"], 1)
+
+    def test_a_word_heard_once_stands_for_one_missing_word(self):
+        got = self.counted([(1, 3, "Very old and very cold")], [(1, 3, "Old and cold")], spoken(1, "Very old and cold"))
+        self.assertEqual(got["heard"], {"first": 1, "second": 0, "neither": 1})
 
     def test_a_whole_caption_and_what_is_shown_at_that_time(self):
         captions = [(1, 3, "Light it"), (10, 12, "Hang the lantern"), (20, 22, "Go home")]
@@ -83,6 +89,8 @@ class Causes(Case):
         self.assertEqual((got["small"], got["together"]), (0, 1))
         got = self.counted([(1, 3, "Light the lantern"), (2, 4, "Stop that")], [(1, 3, "Light the lantern")])
         self.assertEqual(got["together"], 2)
+        got = self.counted([(1, 3, "Light the lantern"), (2, 4, "Stop that")], [(2, 4, "Stop that")])
+        self.assertEqual(got["together"], 3)
 
     def test_how_long_the_gaps_are(self):
         got = self.counted([(1, 9, "One two three four five six seven eight nine"), (10, 12, "Ten eleven")],
