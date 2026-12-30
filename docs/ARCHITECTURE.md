@@ -30,6 +30,7 @@ flowchart TD
 | Decide what to do | `planner`, `exports`, `jobs` |
 | Hear | `speech`, `whisper`, `align`, `remote`, `ear`, `recognition` |
 | Names | `lookup`, `glossary`, `names`, `shownames`, `second` |
+| Leave out words without a voice | `voice` |
 | Settle doubts and repair lines | `repair`, `rewrite` |
 | Lay out and check | `render`, `breaks`, `signs`, `formats`, `validation` |
 | Publish | `publish`, `embed` |
@@ -100,7 +101,7 @@ An episode is heard twice where a name lookup is allowed and its translation has
 
 ## Corrections
 
-They run in this order, and each one works on the result of the one before. The heard words themselves stay stored unchanged:
+They run in this order, and each one works on the result of the one before. The heard words themselves stay stored unchanged. Before step 3, words that only music or a song stands behind are left out, if the video has a Japanese sound (see [Layout](#layout)):
 
 1. **Names** come from Wikidata, ANN and AniList (`lookup`). `glossary` decides which spelling holds, in the order of the [plan](PLAN.md#what-always-holds). `names.hint` picks those that the episode's translation has.
 2. **The second hearing** is given these names. `second` takes a name from it in place of one heard word. Other places where the two differ, up to four heard words, are decided by the translated lines of the moment ([decision 0017](DECISIONS.md)): the hearing that shares more telling words with them wins. If neither does, the second one wins if two or more words were heard and the two are clearly different. There, a given name that the lines do not have is refused, but without any line at that moment this is not checked. A place with a name that is not taken stays as heard and is listed for review. A name that both hearings nearly have is corrected if the translated line has it.
@@ -120,6 +121,7 @@ What always holds:
 
 `render.finished` turns the words into subtitles, and `validation` calls the same function to check them. It never changes stored words. In this order it leaves out:
 
+- a word without an English voice (`voice`). The Japanese sound has the same music and effects, so what the two share is taken away. A word goes if less than 10% of its sound is left. It does nothing without a Japanese sound, or if more than a quarter of all words would go. Songs with English words go too, by the owner's decision ([#373](https://github.com/saxlabdev/Captionarr/issues/373)),
 - a stock phrase such as "Thank you." before the first line,
 - repeats of a phrase that comes ten times in a row or more,
 - subtitles with Japanese script or with credits of a video site,

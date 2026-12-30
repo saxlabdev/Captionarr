@@ -55,13 +55,17 @@ def styled(*rows, dialogue=True):
     )
 
 
-def episode(path, words=DUB, text=None, picture="navy", fps=24, language="eng"):
+def episode(path, words=DUB, text=None, picture="navy", fps=24, language="eng", japanese=None):
     with tempfile.TemporaryDirectory() as folder:
         work = pathlib.Path(folder)
         generate._write_audio(work / "dub.wav", words, 2, RATE, SECONDS)
         args = ["-f", "lavfi", "-i", f"color=c={picture}:s=320x180:r={fps}:d={SECONDS}", "-i", work / "dub.wav"]
         maps = ["-map", "0:v", "-map", "1:a", "-metadata:s:a:0", "language=eng"]
-        if text:
+        if japanese:
+            generate._write_audio(work / "japanese.wav", japanese, 2, RATE, SECONDS)
+            args += ["-i", work / "japanese.wav"]
+            maps += ["-map", "2:a", "-metadata:s:a:1", "language=jpn"]
+        elif text:
             (work / "text.ass").write_text(text if isinstance(text, str) else generate.ass(lines(text)), "utf-8")
             args += ["-i", work / "text.ass"]
             maps += ["-map", "2:s", "-metadata:s:s:0", f"language={language}", "-metadata:s:s:0", f"title={SECRET}"]
@@ -132,6 +136,7 @@ class Demonstration(unittest.TestCase):
         plain = cls.made / "plain.mkv"
         generate._run("ffmpeg", "-v", "error", "-nostdin", "-itsoffset", "1", "-i", plain, "-i", plain, "-map", "0:v",
                       "-map", "1:a", "-c", "copy", cls.made / "late-picture.mkv")  # fmt: skip
+        episode(cls.made / "japanese.mkv", japanese=DUB[:8])  # a tone has its pitch by its place
         episode(cls.made / "captioned.mkv", text=DUB)
         cls.first = lines(DUB)[0]
         song = " ".join(w[2] for w in DUB[8:16])  # is sung in the dub too, so the dialogue has it
@@ -200,6 +205,16 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(inside.decode().count(SECRET), len(DUB))
         self.assertEqual((self.made / "plain.mkv").read_bytes(), before)
         self.assertEqual(self.video.read_bytes(), before)
+
+    def test_words_that_the_japanese_sound_has_too_go(self):
+        self.assertEqual(self.go("japanese"), "done")
+        self.assertEqual(self.of("voice"), [{"compared": True, "words": 8}])
+        text = self.subtitle.read_text("utf-8")
+        self.assertEqual([n for n in range(128) if not re.search(rf"{SECRET}{n}\b", text)], list(range(8)))
+        self.assertEqual(self.go("japanese"), "done")
+        self.assertEqual((self.work(), self.of("voice")), (["skip"], []))  # and nothing is compared again
+        self.assertEqual(self.go("plain"), "done")
+        self.assertEqual(self.of("voice"), [{"compared": False, "words": 0}])
 
     def test_unsure_words_go_where_the_translation_is_silent(self):
         writer = mock.Mock()

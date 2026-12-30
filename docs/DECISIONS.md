@@ -37,6 +37,7 @@ By the owner. Subtitles come before everything else, and the plan, the records a
 - **Always on or not built.** No switches until the default is good.
 - **Starts come from a word aligner.** The test missed one of six limits, because subtitle ends fell by 2.1 to 2.7 points in three shows. The owner accepted that for the gain in starts, 71.6% to 79.4%.
 - **Text that nobody said is left out** by DubTitlerr's rules.
+- **Words without an English voice are left out,** told by the Japanese sound (30 December, [#373](https://github.com/saxlabdev/Captionarr/issues/373)). The test missed one of six limits: one show got 0.76 points worse on words, very likely because its captions write out songs with English words. The owner accepted that for the gain elsewhere, 5.86% to 5.55%.
 
 ## 29 December 2026 · 0022 · Posters from the operator's own services
 

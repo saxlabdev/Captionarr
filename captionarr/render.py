@@ -107,9 +107,12 @@ def picture_end(duration: float) -> int:
     return int(Decimal(str(round(duration, 6))) * 100)
 
 
-def revision(layout: Layout = Layout(), *, duration: float | None = None, silent: Sequence[tuple] = ()) -> str:
-    """The ``render`` stage of ``planner.Stages``."""
+def revision(layout: Layout = Layout(), *, duration: float | None = None, silent: Sequence[tuple] = (),
+             voice: tuple = ()) -> str:  # fmt: skip
+    """The ``render`` stage of ``planner.Stages``. ``voice`` is what :func:`voice.revision` gave."""
     values = asdict(layout)
+    if voice:  # as below
+        values["voice"] = voice
     if silent:  # a video without any keeps its file
         values["silent"] = silent, SILENCE, EDGE, APART, UNSURE, AROUND, ENOUGH
     # Preserve existing revisions unless the old calculation could have clipped the last cue differently.
@@ -209,13 +212,30 @@ def _stuck(text: Sequence[Shown]) -> list[Shown]:
     return out
 
 
+def _heard(words: Sequence[Word], readings: Iterable[Reading], voices: Mapping[int, object] | None, unvoiced):
+    """The numbers of the words that have a voice, and everything else as if only those had been heard.
+
+    A reading of a whole line was made without the others. Any other that stands for one of them goes with it."""
+    kept = [n for n in range(len(words)) if n not in unvoiced]
+    new, left = {n: k for k, n in enumerate(kept)}, []
+    for one in readings:
+        there = [new[n] for n in range(one.first, one.last + 1) if n in new]
+        if there and (one.line or len(there) == one.last + 1 - one.first):
+            left.append(replace(one, first=there[0], last=there[-1]))
+    return kept, [words[n] for n in kept], left, {new[n]: v for n, v in (voices or {}).items() if n in new}
+
+
 def shown(
-    words: Sequence[Word], voices: Mapping[int, object] | None = None, readings: Iterable[Reading] = ()
-) -> list[Shown]:
+    words: Sequence[Word], voices: Mapping[int, object] | None = None, readings: Iterable[Reading] = (),
+    unvoiced: frozenset[int] = frozenset(),
+) -> list[Shown]:  # fmt: skip
     """The words of a transcript as heard, or as :func:`repair.readings` says. ``voices`` says who speaks, by number.
 
     Words without a time share out the time between their neighbours. A reading of as many words takes the time of each.
-    One of more or fewer words is kept together, over the time of all the heard ones."""
+    One of more or fewer words is kept together, over the time of all the heard ones. ``unvoiced`` are not shown."""
+    if unvoiced:
+        kept, some, readings, voices = _heard(words, readings, voices, unvoiced)
+        return [replace(one, words=tuple(kept[n] for n in one.words)) for one in shown(some, voices, readings)]
     voices = voices or {}
     if words and all(w.start is None for w in words):
         raise RenderError("no word has a time, so nothing can be placed")
@@ -375,10 +395,15 @@ def cues(text: Sequence[Shown], layout: Layout = Layout(), duration: float | Non
 def finished(
     words: Sequence[Word], readings: Iterable[Reading] = (),
     layout: Layout = Layout(), duration: float | None = None, voices: Mapping[int, object] | None = None,
-    silent: Sequence[tuple[float, float]] = (),
+    silent: Sequence[tuple[float, float]] = (), unvoiced: frozenset[int] = frozenset(),
 ) -> tuple[list[Cue], frozenset[int]]:  # fmt: skip
     """The subtitles of a transcript without what nobody said, as far as this can tell, and the numbers of the words that
-    were left out for it. They stay in the store. ``silent`` is what :func:`silences` gave for the translation."""
+    were left out for it. They stay in the store. ``silent`` is what :func:`silences` gave for the translation, and
+    ``unvoiced`` what :func:`voice.find` gave."""
+    if unvoiced:
+        kept, some, readings, voices = _heard(words, readings, voices, unvoiced)
+        made, gone = finished(some, readings, layout, duration, voices, silent)
+        return [replace(c, words=tuple(kept[n] for n in c.words)) for c in made], unvoiced | {kept[n] for n in gone}
     if not words:
         return [], frozenset()
     text = shown(words, voices, readings)
