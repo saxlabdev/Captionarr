@@ -1,6 +1,6 @@
 """The least work one episode needs for a request, and why. It only reads: nothing is started, written or spent.
 
-:func:`plan` is the decision table of ``docs/PLANNER.md``, over frozen values. :func:`explain` fills in what the store
+:func:`plan` is the decision table of ``docs/ARCHITECTURE.md``, over frozen values. :func:`explain` fills in what the store
 knows about the video, so that callers pass tracks and never compare cuts or performances themselves.
 """
 
