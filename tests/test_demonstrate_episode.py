@@ -37,6 +37,8 @@ def script(word, count=128, late=1.0):
 
 
 DUB, OTHER = script(SECRET), script("another", late=1.6)
+# Worded in another way, but some words are the same at the same moment, as names are
+MEANT = [mine if n % 4 == 1 else other for n, (mine, other) in enumerate(zip(DUB, script("meaning"), strict=True))]
 
 
 def lines(words):
@@ -46,7 +48,7 @@ def lines(words):
 
 def styled(*rows, dialogue=True):
     """A translated track with styles: dialogue all through it, and rows of a style, two times and a text."""
-    rows = [("Default", a, b, text) for a, b, _, text in lines(script("meaning")) if dialogue] + list(rows)
+    rows = [("Default", a, b, text) for a, b, _, text in lines(MEANT) if dialogue] + list(rows)
     return render.HEADER + "".join(
         f"Dialogue: 0,{render._clock(round(a * 100))},{render._clock(round(b * 100))},{style},,0,0,0,,{text}\n"
         for style, a, b, text in rows
@@ -126,7 +128,7 @@ class Demonstration(unittest.TestCase):
         cls.addClassCleanup(folder.cleanup)
         cls.made = pathlib.Path(folder.name)
         episode(cls.made / "plain.mkv")
-        episode(cls.made / "translated.mkv", text=script("meaning"))
+        episode(cls.made / "translated.mkv", text=MEANT)
         plain = cls.made / "plain.mkv"
         generate._run("ffmpeg", "-v", "error", "-nostdin", "-itsoffset", "1", "-i", plain, "-i", plain, "-map", "0:v",
                       "-map", "1:a", "-c", "copy", cls.made / "late-picture.mkv")  # fmt: skip
@@ -373,9 +375,9 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.go("names", terms=terms, hearing=lambda chosen: Named()), "done")
         inside, text = self.steps, self.subtitle.read_bytes()
         file = styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn"))
-        # only-signs has a track inside, but nobody speaks in it
-        for name, video, given in (("eng.ass", "plain", 1), ("eng.ass", "only-signs", 1), ("eng.dubtitles.ass", "plain", 0),
-                                   ("ger.ass", "plain", 0), ("eng.ass", "translated", 0)):  # fmt: skip
+        # only-signs has a track inside, but nobody speaks in it. In half.mkv it is not the dialogue of the episode
+        for name, video, given in (("eng.ass", "plain", 1), ("eng.ass", "only-signs", 1), ("eng.ass", "half", 1),
+                                   ("eng.ass", "unknown", 1), ("eng.dubtitles.ass", "plain", 0), ("ger.ass", "plain", 0), ("eng.ass", "translated", 0)):  # fmt: skip
             with self.subTest(name, video=video):
                 self.folder, asked = self.root / f"{name} {video}", []
                 sample = pathlib.Path(tool._copy(self.made / f"{video}.mkv", self.folder))

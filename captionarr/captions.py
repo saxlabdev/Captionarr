@@ -12,10 +12,12 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
 import tempfile
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -43,6 +45,8 @@ USUAL = frozenset("the and what this with she they your don't it's i'm".split())
 SOME = 0.05
 # A file with one of these words in its name is not the translation of the dialogue.
 ASIDE = frozenset("forced sign signs song songs lyrics karaoke dub dubbed dubtitle dubtitles dubtitlerr captionarr".split())
+BEST = 1.5  # times better than at any other place. Invented texts had 1.8 or more, those of another place 1.2 or less
+SLIDE = 2.0  # seconds for one step of that comparison
 MOST = 0.6  # of the words that the dub has. Full translations had 0.75 or more, signs and parts have half or less
 
 
@@ -294,7 +298,7 @@ def compare(heard: Iterable[Word] | None, track: Track, spans) -> Verdict:
 
 
 def whole(heard: Iterable[Word], track: Track, spans) -> bool:
-    """Whether the text can be a translation of all the dialogue. This is for one that :func:`compare` calls different.
+    """Whether the text can be the translation of this episode. This is for one that :func:`compare` calls different.
 
     It does not look at the times. So captions of the dub that belong to another cut, or that end early, are not taken
     for a translation, and neither is a text that says much less than was heard.
@@ -312,7 +316,28 @@ def whole(heard: Iterable[Word], track: Track, spans) -> bool:
     if words < IN_ALL or not alike:
         return False
     length = max(b for _, b in spans) + min(a for a, _ in spans)  # the windows lie evenly in the video
-    return sorted(alike)[len(alike) // 2] <= DIFFERENT and len(runs) >= MOST * words * length / seconds
+    full = len(runs) >= MOST * words * length / seconds
+    return full and sorted(alike)[len(alike) // 2] <= DIFFERENT and _in_place(said, track.words, spans)
+
+
+def _in_place(said, shown, spans) -> bool:
+    """Whether the text belongs to what was heard, and at these times. Another episode has the same names, but not at
+    the same moments. So every word that both have speaks for one shift of the text, a rare word more than a usual one,
+    and no shift has to fit much better than any that is far away."""
+    at = defaultdict(list)
+    for time, word in shown:
+        at[word].append(time)
+    parts = {word: len({time // SECONDS for time in times}) for word, times in at.items()}
+    count = len({time // SECONDS for time, _ in shown})
+    votes = Counter()
+    for time, word in said:
+        if word in at and any(a <= time < b for a, b in spans):
+            for other in at[word]:
+                votes[round((other - time) / SLIDE)] += math.log((count + 1) / parts[word])
+    wide = round(NEAR / SLIDE)
+    near = range(-wide, wide + 1)
+    fit = {n: sum(votes[n + k] for k in near) for n in {0, *(m + k for m in votes for k in near)}}
+    return fit[0] > BEST * max((one for n, one in fit.items() if abs(n) > 2 * wide), default=0.0)
 
 
 def judge(heard: Iterable[Word] | None, tracks: Iterable[Track], spans, choice: bool | None = None) -> Decision:

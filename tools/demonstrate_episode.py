@@ -125,26 +125,27 @@ class Episode:
             if self.signs_too:
                 self.signs(tracks)
             if self.terms or self.writer:
-                beside = [v for v in found.verdicts if v.track.place == "beside" and v.result == "different"]
-                self.names(tracks, [v for v in beside if heard and captions.whole(heard, v.track, spans)])
+                fits = [v for v in found.verdicts
+                        if v.result == "different" and heard and captions.whole(heard, v.track, spans)]  # fmt: skip
+                inside = any(v.track.place == "inside" and v.track.number in tracks for v in fits)
+                self.names(tracks, () if inside else captions.written(self.store, self.video, fits))
 
     def names(self, tracks, beside):
         """Chooses the names for the second hearing by the translations. Without any there is no second hearing.
-        ``beside`` are the files that can be one."""
+        ``beside`` are the texts of files that are used because no track inside is the translation of the episode."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
-        if not any(one.dialogue for one in read):  # a file beside the video begins with its picture
-            read += [signs.read(t) for t in captions.written(self.store, self.video, beside)]
-        found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
+        files = [signs.read(t) for t in beside]  # these begin with the picture
+        found = names.hint(self.terms, [x.text for one in (*read, *files) for x in (*one.lines, *one.others)], self.others)
         self.sent = [n.text for n in found.names]
         self.named = self.hearing(self.sent) if self.sent else None
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
-        best = max(read, key=lambda one: one.dialogue, default=None)
+        best = max(files or read, key=lambda one: one.dialogue, default=None)
         said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best and best.dialogue else ()
         self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
         self.silent = render.silences((x.start, x.end) for x in self.lines)
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
-        self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
+        self.trace("names", translations=len(read) + len(files), terms=len(self.terms), chosen=len(found.names),
                    sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
 
     def signs(self, tracks):

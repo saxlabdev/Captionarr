@@ -47,6 +47,11 @@ CLOSE = [
 ]
 
 
+def meant(lines, share=4):
+    """Another wording, in which one word of ``share`` is the same, as names and rare words are."""
+    return [(t, [x if n % share == 1 else rnd.choice(OTHERS) for n, x in enumerate(w)]) for t, w in lines]
+
+
 def track(lines, place="inside", **more):
     return Track(place, 0, tuple(spoken(lines)), **more)
 
@@ -61,22 +66,45 @@ class Judging(unittest.TestCase):
 
     def test_which_text_beside_can_be_the_translation(self):
         whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
-        for name, lines in (("closest", CLOSE), ("half the wording", alike(0.5)), ("far", alike(0)),
-                            ("terse", [line for n, line in enumerate(alike(0)) if n % 4])):  # fmt: skip
+        for name, lines in (("closest", CLOSE), ("half the wording", alike(0.5)), ("far", meant(DUB)),
+                            ("one word a line", meant(DUB, 8)), ("3 s late", [(t + 3, w) for t, w in meant(DUB)]),
+                            ("terse", [line for n, line in enumerate(meant(DUB)) if n % 4])):  # fmt: skip
             self.assertTrue(whole(lines), name)
         # Captions of the dub that compare calls different, because they have other times or are not all there
         for name, lines in (("late", [(t + 20, w) for t, w in DUB]), ("faster", [(t * 0.959, w) for t, w in DUB]),
                             ("a part", DUB[: len(DUB) * 2 // 5]), ("every second", DUB[::2]), ("forced", DUB[::15])):  # fmt: skip
             self.assertEqual(self.judge(track(lines, "beside")).verdicts[0].result, "different", name)
             self.assertFalse(whole(lines), name)
-        self.assertFalse(whole(alike(0)[::4]))  # signs, or a part of a translation
+        self.assertFalse(whole(meant(DUB)[::4]))  # signs, or a part of a translation
         # A sign that moves is one event for each picture, and a text with an outline is there twice
-        moving = [(t + n / 24, w) for t, w in alike(0)[::12] for n in range(40)]
+        moving = [(t + n / 24, w) for t, w in meant(DUB)[::12] for n in range(40)]
         self.assertGreater(len(moving), len(DUB))
         self.assertFalse(whole(moving), "moving")
         twice = tuple(sorted(spoken([(t + 20, w) for t, w in DUB]) * 2))
         self.assertFalse(captions.whole(HEARD, Track("beside", 0, twice), SPANS))
         self.assertFalse(captions.whole(HEARD[:150], track(CLOSE, "beside"), SPANS))
+
+    def test_a_translation_has_to_belong_to_this_episode(self):
+        whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
+        # The names of a show are in all its episodes, but not at the same moments
+        names = ["orrin", "vess", "quillon"]
+        name = lambda n, k, x, seed: names[(n * n + seed) % 3] if n % 5 == 0 and k == 3 else x
+        cast = lambda lines, seed: [(t, [name(n, k, x, seed) for k, x in enumerate(w)])
+                                    for n, (t, w) in enumerate(lines)]  # fmt: skip
+        heard = [Word(w, t - 0.1, t + 0.1) for t, w in spoken(cast(DUB, 0))]
+        another = [(t, [rnd.choice(VOCABULARY + OTHERS) for _ in w]) for t, w in DUB]
+        self.assertTrue(captions.whole(heard, track(cast(meant(DUB), 0)), SPANS))
+        self.assertFalse(captions.whole(heard, track(cast(another, 1)), SPANS))
+        # Usual words are everywhere, so they say little about the place
+        usual = lambda lines: [(t, [rnd.choice(names) if k % 2 else x for k, x in enumerate(w)]) for t, w in lines]
+        heard = [Word(w, t - 0.1, t + 0.1) for t, w in spoken(usual(DUB))]
+        few = [(t, [w[2] if k == 2 and n % 3 == 0 else rnd.choice(OTHERS) for k in range(LINE)])
+               for n, (t, w) in enumerate(DUB)]  # fmt: skip
+        self.assertTrue(captions.whole(heard, track(usual(few)), SPANS))
+        for late in (-59, -20, -7, 7, 12, 59):
+            self.assertFalse(whole([(t + late, w) for t, w in meant(DUB)]), late)
+        self.assertFalse(whole([(t * 0.959, w) for t, w in meant(DUB)]))
+        self.assertFalse(whole(alike(0)))  # nothing tells which episode it is
 
     def test_captions_inside_the_video_are_skipped(self):
         self.assertEqual(self.outcome(track(DUB)), ("skip", "official_captions"))
