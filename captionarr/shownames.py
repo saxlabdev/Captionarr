@@ -58,11 +58,12 @@ def terms(store: Store, show: int, allowed: bool) -> tuple[glossary.Term, ...]:
     A person's choice is always there together with the name that it is about. The translation of an episode often has
     that one, and without it nothing would lead to the correction."""
     own, scope = _own(store, show), _scope(show)
-    found = lookup.spellings(store, show, scope) if allowed else ()
+    known = lookup.spellings(store, show, scope)
+    found, whole = known if allowed else (), {s.text for s in known if s.whole}
     about = {key: choice.term for key, choice in own.items()}
     spellings = [replace(s, name=about.get(spelled._key(s.text), s.name)) for s in found]
     missing = set(about.values()) - {s.text for s in found}
-    spellings += [glossary.Spelling(term, term, "wiki_metadata", scope) for term in sorted(missing)]
+    spellings += [glossary.Spelling(term, term, "wiki_metadata", scope, whole=term in whole) for term in sorted(missing)]
     return glossary.resolve(spellings, glossary.choices(store), scope)
 
 

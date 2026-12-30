@@ -73,7 +73,7 @@ By the owner, while the names on the page of a show waited on it (#332).
 
 By the owner, who is the only user of the installation and accepts the conflict with Fandom's terms. It changes two rules of 0021. The others stay: a permission of its own, off at first, only the names of pages, nothing shipped, and not for an installation with more than one user.
 
-**Decision.** Nobody names the wiki of a show. Captionarr tries addresses made of the show's titles in the library and at AniList, and takes a wiki only if it has pages for at least three of the show's characters. Of several, the one with the most counts. Then it reads the lists of characters, places, groups and terms, before anything is heard.
+**Decision.** Nobody names the wiki of a show. Captionarr tries addresses made of the show's titles in the library and at AniList, and takes a wiki only if it has pages for at least three of the show's characters, or six if all of them are first names alone. Of several, the one with the most counts. Then it reads the lists of characters, places, groups and terms, before anything is heard.
 
 **Why.** 448 of 782 names and terms that were lost on the 54 episodes were in no source ([count](https://github.com/saxlabdev/Captionarr/issues/337)), and many of them are places, groups and terms. No other source has those. The way to find a wiki and to read its lists comes from `glossary/wiki_discover.py` and `glossary/wiki_build.py` of the owner's [DubTitlerr](https://github.com/SaxxyToo/DubTitlerr/tree/68154488) (GPL-3.0). No package was added.
 

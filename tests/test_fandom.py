@@ -3,7 +3,7 @@
 import json
 from unittest import mock
 
-from captionarr import fandom, glossary, lookup, names, online, sharing
+from captionarr import fandom, glossary, lookup, names, online, sharing, shownames
 from captionarr.lookup import ANILIST, FANDOM, WEEK
 from tests import test_lookup
 from tests.test_lookup import entry
@@ -16,7 +16,7 @@ def wiki(categories=None, extra=(), articles=500, moved=None):
     categories = {"Characters": CAST} if categories is None else categories
     members = {c: [m if isinstance(m, tuple) else (m, ()) for m in of] for c, of in categories.items()}
     return {"categories": members, "pages": {t for of in members.values() for t, _ in of} | set(extra),
-            "articles": articles, "moved": moved}  # fmt: skip
+            "articles": articles, "moved": moved, "bare": (), "redirects": {r: t for of in members.values() for t, more in of for r in more}}  # fmt: skip
 
 
 class Case(test_lookup.Case):
@@ -45,11 +45,13 @@ class Case(test_lookup.Case):
         if "meta" in query:
             asked = query["titles"].split("|")
             self.assertLessEqual(len(asked), 50)
-            pages = [{"title": t} | ({} if t in one["pages"] else {"missing": True}) for t in asked]
-            return {"query": {"statistics": {"articles": one["articles"]}, "pages": pages}}
+            to = {t: one["redirects"].get(t, t) for t in asked}
+            pages = [{"title": t} | ({} if t in one["pages"] else {"missing": True}) for t in dict.fromkeys(to.values())]
+            leads = [{"from": a, "to": b} for a, b in to.items() if a != b]
+            return {"query": {"statistics": {"articles": one["articles"]}, "pages": pages, "redirects": leads}}
         if query["prop"] == "categoryinfo":
             asked = [t.removeprefix("Category:") for t in query["titles"].split("|")]
-            return {"query": {"pages": [{"title": f"Category:{t}"} | ({"categoryinfo": {}} if t in one["categories"] else {"missing": True}) for t in asked]}}
+            return {"query": {"pages": [{"title": f"Category:{t}"} | ({"categoryinfo": {}} if t in one["categories"] else {}) | ({} if t in one["categories"] and t not in one["bare"] else {"missing": True}) for t in asked]}}
         of, begin = one["categories"][query["gcmtitle"].removeprefix("Category:")], int(query.get("gcmcontinue", 0))
         pages = [{"ns": 14 if t.startswith("Category:") else 0, "title": t, "redirects": [{"title": r} for r in more]}
                  for t, more in of[begin : begin + self.page_size]]  # fmt: skip
@@ -95,6 +97,30 @@ class Finding(Case):
         self.wikis = {"umikaze-no-minato": wiki()}
         self.video()
         self.assertEqual(self.run_it()[-1], (FANDOM, "found"))
+
+    def test_first_names_alone_are_weak_proof(self):
+        few, many = ("Anna", "Emma", "Leo"), ("Ada", "Bram", "Cleo", "Dov", "Edda", "Finn")
+        for cast, answer in ((few, "unknown"), (many, "found")):
+            with self.subTest(cast):
+                for service in (ANILIST, FANDOM):
+                    lookup.forget(self.store, service)
+                self.works, self.wikis = {5: entry(5, names=cast)}, {"sableharbor": wiki({"Characters": cast})}
+                self.video()
+                self.assertEqual(self.run_it()[-1], (FANDOM, answer))
+
+    def test_a_full_name_that_leads_to_a_page_is_strong_proof(self):
+        self.wikis = {"sableharbor": wiki({"Characters": [("Mira", ("Mira Voss",)), ("Oren", ("Oren Hale",)), ("Tamsin", ("Tamsin Reed",))]})}
+        self.video()
+        self.assertEqual(self.run_it()[-1], (FANDOM, "found"))
+
+    def test_a_cast_that_is_known_later_asks_again(self):
+        self.allowed = {sharing.WIKIDATA, sharing.FANDOM}
+        self.people = test_lookup.table({"l": "Mira Voss"})
+        self.works[5]["synonyms"] = []  # no other title, so only the cast is new
+        self.video()
+        self.assertEqual((self.run_it()[-1], self.run_it()), ((FANDOM, "unknown"), []))
+        self.allowed.add(sharing.ANILIST)
+        self.assertEqual(self.run_it(), [(ANILIST, "found"), (FANDOM, "found")])
 
     def test_a_wiki_that_moved_is_followed_to_another_wiki_only(self):
         self.wikis = {"sableharbor": wiki(moved="harbor-of-sable"), "harbor-of-sable": wiki()}
@@ -170,6 +196,15 @@ class Reading(Case):
         self.page_size = 2
         self.assertEqual(self.read(Places=["Aldmoor", "Brackwater", "Cindermouth", "Dunmere"]), ["Aldmoor", "Brackwater", "Cindermouth", "Dunmere"])
 
+    def test_a_list_without_a_page_of_its_own_is_read(self):
+        self.wikis = {"sableharbor": wiki({"Characters": CAST, "Groups": ["Lantern Guard"]}) | {"bare": ("Groups",)}}
+        self.video()
+        self.run_it()
+        self.assertIn("Lantern Guard", self.texts(FANDOM))
+
+    def test_two_titles_that_are_one_name_count_once(self):
+        self.assertEqual(self.read(Items=["Gull  Spear", "Gull Spear", "Gull\u00a0Spear"]), ["Gull Spear"])
+
     def test_a_very_large_wiki_ends(self):
         with mock.patch.object(fandom, "REQUESTS", 5):
             self.read(**{f"Items{n}": [] for n in range(9)}, Items=[f"Category:Items{n}" for n in range(9)])
@@ -201,6 +236,11 @@ class Using(Case):
         self.assertEqual(self.sent("Did Quill see the Royal Pavilion?"), ["Quill", "Royal Pavilion"])
         self.assertEqual(self.sent("By Royal order, at the Pavilion."), [])
         self.assertEqual(self.sent("Tamsin and Pell are here."), ["Pell", "Tamsin"])  # a part of a person, and a term
+        shownames.say(self.store, 1, "Royal Pavilion", "is", "Regal Pavilion", 0)
+        for allowed in (True, False):  # a corrected place is a place still
+            terms = shownames.terms(self.store, 1, allowed)
+            self.assertEqual([n.text for n in names.hint(terms, ["By Royal order."]).names], [])
+            self.assertEqual([n.text for n in names.hint(terms, ["The Royal Pavilion."]).names], ["Regal Pavilion"])
         pages = {n.page for n in lookup.names(self.store, 1) if n.service == FANDOM}
         self.assertEqual(pages, {"https://sableharbor.fandom.com"})
 
@@ -225,6 +265,35 @@ class Failing(Case):
         self.broken = {}
         self.now += 1001
         self.assertEqual(self.run_it(), [(FANDOM, "found")])
+
+    def test_an_odd_answer_is_a_failure_and_stops_nothing(self):
+        self.video()
+        self.run_it()
+        self.video("Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E02.mkv")
+        page = {"ns": 0, "title": "Wrong"}
+        for odd in ({"error": {"code": "ratelimited"}}, {"continue": True, "query": {"pages": [page]}}, {"continue": "x"}, {"query": {"pages": [page | {"title": 5}]}},
+                    {"query": {"pages": [page | {"title": None}]}}, {"query": {"pages": [page | {"redirects": [{"title": 5}]}]}}, {"query": []}, []):  # fmt: skip
+            with self.subTest(odd):
+                self.now += 2 * WEEK
+                real = self.answer
+                with mock.patch.object(self, "answer", lambda one, q, o=odd: o if "generator" in q else real(one, q)):
+                    self.assertEqual(self.run_it()[-1], (FANDOM, "failed"))
+                self.assertEqual(self.texts(FANDOM), list(CAST))
+        self.now += 2 * WEEK
+        self.wikis["sableharbor"]["articles"] = float("inf")
+        self.assertEqual(self.run_it()[-1], (FANDOM, "failed"))
+
+    def test_a_wiki_that_is_gone_keeps_the_names(self):
+        self.video()
+        self.run_it()
+        self.video("Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E02.mkv")
+        self.now += 2 * WEEK
+        self.wikis = {}
+        self.assertEqual((self.run_it()[-1], self.run_it()), ((FANDOM, "unknown"), []))
+        self.assertEqual((self.texts(FANDOM), self.state()), (list(CAST), ["found"]))
+        self.store.db.execute("UPDATE show SET title = 'Tin Meadow'")  # but not those of another show
+        self.assertEqual(self.run_it()[-1], (FANDOM, "unknown"))
+        self.assertEqual(self.texts(FANDOM), [])
 
     def test_a_failure_in_the_middle_keeps_the_names(self):
         self.video()

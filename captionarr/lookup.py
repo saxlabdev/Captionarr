@@ -134,6 +134,8 @@ def _due(store: Store, show: _Show, service: str, by: list, now: float) -> bool:
         return True  # it is from a version that did not ask for the numbers of AniList
     if service == ANILIST and last["answer"] in ("found", "none") and TITLED not in json.loads(last["leads"]):
         return True  # nor did it keep the other titles
+    if service == FANDOM and last["answer"] == "unknown" and json.loads(last["leads"]) != _cast(store, show.id):
+        return True
     if json.loads(last["by"]) != by and (service != WIKIDATA or last["answer"] in ("unknown", "two_answers")):
         return True
     return not show.episodes <= set(json.loads(last["episodes"])) and not 0 <= now - last["created"] < WEEK
@@ -175,7 +177,7 @@ def _by(store: Store, show: _Show, service: str, permissions: sharing.Sharing, n
 def _cast(store: Store, show: int) -> list[str]:
     """The characters that prove a wiki. Those of AniList have the main ones first."""
     found = [name for name in names(store, show) if name.service != FANDOM]
-    return [n.text for n in sorted(found, key=lambda n: n.service != ANILIST) if _latin(n.text)]
+    return [n.text for n in sorted(found, key=lambda n: n.service != ANILIST) if _latin(n.text)][: fandom.TITLES]
 
 
 def _left(store: Store, service: str, now: float) -> float:
@@ -262,7 +264,8 @@ class _Asking:
                 if service == FANDOM and no.status in GONE:
                     return no.moved  # which is an answer too: there is no such wiki, or it has another address
                 raise
-            except (ValueError, KeyError, TypeError, AttributeError, LookupError, ET.ParseError, RecursionError):
+            except (ValueError, KeyError, TypeError, AttributeError, LookupError, ET.ParseError, RecursionError,
+                    OverflowError):  # fmt: skip
                 raise online.Unanswered("the answer has another form", whole=False) from None
         except online.Unanswered as no:
             wait = no.wait if no.whole else BUSY  # it may be this show alone that fails
@@ -274,8 +277,15 @@ class _Asking:
     def wiki(self, at: str, query: dict, read: Callable[[dict], object]) -> tuple[str, object] | None:
         """See ``fandom.Ask``. A wiki that moved is followed."""
         query = {"action": "query", "format": "json", "formatversion": 2} | query
+
+        def said(data: bytes) -> tuple[object]:
+            answer = json.loads(data)
+            if "error" in answer:  # it comes as if all were well, and must not look like an empty list
+                raise ValueError
+            return (read(answer),)
+
         for _ in range(3):
-            answer = self.ask(FANDOM, "/api.php", query, "application/json", lambda data: (read(json.loads(data)),), at=at)
+            answer = self.ask(FANDOM, "/api.php", query, "application/json", said, at=at)
             if answer is None or isinstance(answer, tuple):
                 return answer and (at, answer[0])
             at = answer
@@ -468,15 +478,18 @@ def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str,
 def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
     """The names in the lists of the wiki that has the show's characters."""
     old = next((name.entry for name in names(asking.store, asking.show) if name.service == FANDOM), None)
-    old = old and old.partition(KIND)[0]
-    if (wiki := fandom.find(asking.wiki, by, _cast(asking.store, asking.show), old)) is None:
-        return "unknown", [], []
+    old, cast = old and old.partition(KIND)[0], _cast(asking.store, asking.show)
+    if (wiki := fandom.find(asking.wiki, by, cast, old)) is None:
+        return "unknown", cast, []  # with another cast it is asked again
     try:
-        found = [(kind, t) for kind, name in fandom.names(asking.wiki, wiki) for t in _clean([name]) if _latin(t)][:MOST]
+        found: dict[str, str] = {}
+        for kind, name in fandom.names(asking.wiki, wiki):
+            for text in filter(_latin, _clean([name])):
+                found.setdefault(text, kind)
     except LookupError:  # it went away in the middle
         raise online.Unanswered("the wiki is gone", whole=False) from None
     entry = {kind: wiki if kind == fandom.PERSON else wiki + KIND + kind for kind in fandom.LISTS}
-    return "found" if found else "none", [], [(entry[kind], text) for kind, text in found]
+    return "found" if found else "none", [], [(entry[kind], text) for text, kind in found.items()][:MOST]
 
 
 def look_up(
@@ -513,7 +526,9 @@ def look_up(
                 continue
             now, last = clock(), _last(store, show.id, service)
             # A number that AniList lacks does not make names wrong that it gave for another number or the title.
-            kept = service == ANILIST and answer == "unknown" and last is not None and last["answer"] == "found"
+            kept = answer == "unknown" and last is not None and last["answer"] == "found"
+            # Nor does a wiki that is gone. But those of another title would be of another show.
+            kept = kept and (service == ANILIST or service == FANDOM and json.loads(last["by"])[0] == by[0])
             leads = json.loads(last["leads"]) or leads if kept else leads
             with _writing(store.db):
                 store.db.execute(

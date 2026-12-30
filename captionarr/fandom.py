@@ -20,6 +20,7 @@ Ask = Callable[[str, dict, Callable[[dict], object]], "tuple[str, object] | None
 ADDRESSES = 30  # tried for one show
 TITLES = 50  # that a wiki looks up in one request
 LEAST, SURE = 3, 7  # characters that prove a wiki, and that end the search in a wiki of some size
+FIRST = 6  # that prove it if all are first names alone. Every wiki about people may have an Anna, an Emma and a Leo
 FULL = 150  # articles. A smaller one can be a forgotten double
 REQUESTS = 150  # for the lists of one wiki
 DEEP = 2  # lists below a list
@@ -79,7 +80,9 @@ def find(ask: Ask, titles: Sequence[str], cast: Sequence[str], known: str | None
     def read(answer: dict) -> tuple[int, int]:
         found = answer["query"]
         there = {page["title"] for page in found.get("pages", []) if not page.get("missing") and not page.get("invalid")}
-        return len(there), int(found["statistics"]["articles"])
+        leads = {one["from"]: one["to"] for one in found.get("redirects", [])}
+        full = any(" " in name and leads.get(name, name) in there for name in asked)
+        return len(there) if len(there) >= (LEAST if full else FIRST) else 0, int(found["statistics"]["articles"])
 
     best, seen = (0, 0, ""), set()
     for one in dict.fromkeys([*([known] if known else []), *addresses(titles)]):
@@ -87,7 +90,7 @@ def find(ask: Ask, titles: Sequence[str], cast: Sequence[str], known: str | None
             continue
         wiki, (there, articles) = answer
         seen |= {one, wiki}
-        if there >= LEAST:
+        if there:
             best = max(best, (there, articles, wiki))
             if there >= SURE and articles >= FULL or wiki == known:
                 break
@@ -122,11 +125,15 @@ def names(ask: Ask, wiki: str) -> list[tuple[str, str]]:
     lists = {f"Category:{name}": kind for kind, of in LISTS.items() for name in of}
 
     def those(answer: dict) -> set[str]:
-        return {page["title"] for page in answer["query"]["pages"] if not page.get("missing")}
+        # One without a page of its own is "missing", and can have members all the same.
+        return {page["title"] for page in answer["query"]["pages"] if "categoryinfo" in page}
 
     def members(answer: dict):
-        pages = answer.get("query", {}).get("pages", [])
-        return [(p["ns"], p["title"], [r["title"] for r in p.get("redirects", [])]) for p in pages], answer.get("continue")
+        pages, more = answer.get("query", {}).get("pages", []), answer.get("continue")  # an empty list has no "query"
+        found = [(p["ns"], p["title"], [r["title"] for r in p.get("redirects", [])]) for p in pages]
+        if not isinstance(more, dict | None) or not all(isinstance(t, str) for _, title, others in found for t in (title, *others)):
+            raise ValueError
+        return found, more
 
     def got(query: dict, read):
         answer = ask(wiki, query, read)
