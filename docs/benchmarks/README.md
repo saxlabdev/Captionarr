@@ -88,6 +88,7 @@ python3 tools/score_captions.py pool-names --cohort COHORT.json --max-show-loss 
 ## Other tools
 
 - [`study_names.py`](../../tools/study_names.py), [`study_terms.py`](../../tools/study_terms.py) and [`study_signs.py`](../../tools/study_signs.py) hold the rules of single tests. [How to use them](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/README.md#the-test-of-names-before-listening).
+- [`study_sound.py`](../../tools/study_sound.py) counts how often the sound tells which of two words that sound alike was said.
 - [Run accounting v1](run-v1.md) compares what was asked for with what was made, on a [made-up run](examples/run-v1.json).
 - [Two DubTitlerr versions on made-up episodes](predecessor-replay.md) show a known fault and its safe result.
 
