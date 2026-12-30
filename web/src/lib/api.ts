@@ -94,6 +94,7 @@ export interface Door {
 	state: 'setup' | 'sign_in' | 'in';
 	made_up: boolean;
 	key: string | null;
+	asks: boolean;
 }
 
 export interface Known {
@@ -260,6 +261,7 @@ export interface Choice {
 	address: string;
 	sends: string;
 	allowed: boolean;
+	asks: boolean;
 }
 
 export interface Shares {

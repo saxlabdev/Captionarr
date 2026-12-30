@@ -33,7 +33,7 @@ class Share:
         return f"{self.recipient}: {self.purpose}"
 
 
-# Decision 0015. The question at setup is one for both.
+# Decision 0015
 WIKIDATA = Share(
     "Wikidata", "character names", "query.wikidata.org",
     "The public number of a show or film, for example at TheTVDB. Like every website, it also sees your internet"
@@ -68,6 +68,8 @@ OPENROUTER = Share(  # decision 0020
 )  # fmt: skip
 
 KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST, FANDOM, OPENROUTER)
+# What the page asks for by itself, in one question. Not Fandom: by decision 0021 it is not offered to everybody.
+ASKED = ("character names", "repair of misheard lines")
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,7 @@ class Choice:
     address: str
     sends: str
     allowed: bool
+    asks: bool  # the page asks for it until somebody says yes or no
 
 
 class Sharing:
@@ -88,7 +91,13 @@ class Sharing:
         return share in self.known and self.access.permitted(share.id)
 
     def choices(self) -> tuple[Choice, ...]:
-        return tuple(Choice(s.id, *astuple(s), self.access.permitted(s.id)) for s in self.known)
+        return tuple(Choice(s.id, *astuple(s), self.access.permitted(s.id), self._asks(s)) for s in self.known)
+
+    def _asks(self, share: Share) -> bool:
+        return share.purpose in ASKED and not self.access.answered(share.id)
+
+    def asks(self) -> bool:
+        return any(map(self._asks, self.known))
 
     def choose(self, token: str, id: str, allow: bool) -> None:
         """Allowing needs the password of a short while ago. Taking it back does not."""

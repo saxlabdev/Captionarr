@@ -49,6 +49,7 @@ STEPS = (
         "CREATE TABLE misses (id INTEGER PRIMARY KEY CHECK (id = 1), number INTEGER NOT NULL, last REAL NOT NULL)",
     ),
     ("CREATE TABLE permission (id TEXT PRIMARY KEY, at REAL NOT NULL)",),
+    ("CREATE TABLE answered (id TEXT PRIMARY KEY)",),  # a permission that somebody gave or refused
 )
 
 
@@ -167,7 +168,7 @@ class Access:
 
         For the command on the computer only. It asks nobody, so no address may lead here."""
         with self.record.doing("reset"), self._open(write=True) as db:
-            for table in ("administrator", "session", "misses", "permission"):
+            for table in ("administrator", "session", "misses", "permission", "answered"):
                 db.execute(f"DELETE FROM {table}")
             return self._new_code(db)
 
@@ -259,6 +260,11 @@ class Access:
         with self._open() as db:
             return db.execute("SELECT 1 FROM permission WHERE id = ?", (share,)).fetchone() is not None
 
+    def answered(self, share: str) -> bool:
+        with self._open() as db:
+            found = "SELECT 1 FROM permission WHERE id = ? UNION SELECT 1 FROM answered WHERE id = ?"
+            return db.execute(found, (share, share)).fetchone() is not None
+
     def permit(self, token: str, share: str, about: str, allow: bool) -> None:
         def fits(session):
             if session is None:
@@ -274,6 +280,7 @@ class Access:
                 db.execute("INSERT OR REPLACE INTO permission VALUES (?, ?)", (share, self.clock()))
             else:
                 db.execute("DELETE FROM permission WHERE id = ?", (share,))
+            db.execute("INSERT OR IGNORE INTO answered VALUES (?)", (share,))
 
 
 def main(argv=None) -> int:

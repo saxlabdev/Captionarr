@@ -28,6 +28,9 @@ class Library:
         door = access.Access(self.folder)
         code = door.invite()
         self.secret = code if sys.argv[1:] == ["new"] else door.set_up(code, PASSWORD)
+        if sys.argv[1:] != ["new"]:  # the question which services may be used is answered, and the record is empty of it
+            with door._open(write=True) as db:
+                db.executemany("INSERT INTO answered VALUES (?)", [(share.id,) for share in demo.SHARES])
         self.port = self.added = 0
         self.start()
 

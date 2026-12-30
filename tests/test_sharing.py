@@ -15,6 +15,8 @@ from tests.test_access import GOOD, Case
 
 SPEECH = Share("Made-up Speech", "speech", "speech.example", "The sound of the dub.")
 NAMES = Share("Made-up Speech", "names", "speech.example", "A name that is in doubt.")
+LOOKUP = Share("Made-up Catalogue", "character names", "names.example", "The number of a show.")
+REPAIR = Share("Made-up Repair", "repair of misheard lines", "repair.example", "The lines.")
 
 
 class Permission(Case):
@@ -26,12 +28,6 @@ class Permission(Case):
         self.addCleanup(listening.close)
         self.address, self.calls = listening.getsockname(), 0
         threading.Thread(target=self.count, args=(listening,), daemon=True).start()
-
-    def test_the_question_at_setup_finds_the_services_for_names_by_their_purpose(self):
-        page = pathlib.Path(__file__).parents[1] / "web/src/pages/Names.svelte"
-        self.assertIn("one.purpose === 'character names'", page.read_text("utf-8"))
-        asked = [s.recipient for s in sharing.KNOWN if s.purpose == "character names"]
-        self.assertEqual(asked, ["Wikidata", "Anime News Network", "AniList"])
 
     def count(self, listening):
         with contextlib.suppress(OSError):
@@ -134,6 +130,65 @@ class Permission(Case):
         with self.assertRaises(sqlite3.Error):
             self.send()
         self.assertEqual(self.calls, 1)
+
+
+class Question(Case):
+    """What the page asks after the first setup. It stays until it is answered."""
+
+    def setUp(self):
+        super().setUp()
+        self.token = self.ready()
+        self.sharing = Sharing(self.access, (SPEECH, LOOKUP, REPAIR))
+
+    def open(self):
+        found = [c.recipient for c in self.sharing.choices() if c.asks]
+        self.assertEqual(self.sharing.asks(), bool(found))
+        return found
+
+    def test_it_asks_for_names_and_the_repair_and_nothing_else(self):
+        self.assertEqual(self.open(), [LOOKUP.recipient, REPAIR.recipient])
+        real = [c.recipient for c in Sharing(self.access).choices() if c.asks]
+        self.assertEqual(real, ["Wikidata", "Anime News Network", "AniList", "OpenRouter"])
+
+    def test_it_stays_until_each_has_a_yes_or_a_no(self):
+        self.sharing.choose(self.token, LOOKUP.id, True)
+        self.access = self.another()  # a restart
+        self.sharing = Sharing(self.access, (SPEECH, LOOKUP, REPAIR))
+        self.assertEqual(self.open(), [REPAIR.recipient])
+        self.sharing.choose(self.token, REPAIR.id, False)
+        self.assertEqual(self.open(), [])
+
+    def test_a_no_needs_no_password(self):
+        self.now += access.PROVED
+        for share in (LOOKUP, REPAIR):
+            self.sharing.choose(self.token, share.id, False)
+        self.assertEqual(self.open(), [])
+
+    def test_taking_a_yes_back_is_an_answer(self):
+        for allow in (True, False):
+            self.sharing.choose(self.token, LOOKUP.id, allow)
+        self.assertEqual(self.open(), [REPAIR.recipient])
+
+    def test_what_was_allowed_before_there_was_an_answer_is_not_asked(self):
+        """A file from before this question has permissions and no answers."""
+        with contextlib.closing(sqlite3.connect(self.access.path)) as db, db:
+            db.execute("DROP TABLE answered")
+            db.execute("PRAGMA user_version = 2")
+            db.execute("INSERT INTO permission VALUES (?, 0)", (LOOKUP.id,))
+        self.assertEqual(self.open(), [REPAIR.recipient])
+        self.assertTrue(self.sharing.allows(LOOKUP))
+
+    def test_another_text_is_another_question(self):
+        self.sharing.choose(self.token, REPAIR.id, True)
+        other = dataclasses.replace(REPAIR, sends="More than before.")
+        self.sharing = Sharing(self.access, (other,))
+        self.assertEqual(self.open(), [REPAIR.recipient])
+
+    def test_a_new_administrator_is_asked_again(self):
+        for share in (LOOKUP, REPAIR):
+            self.sharing.choose(self.token, share.id, False)
+        self.access.reset()
+        self.assertEqual(self.open(), [LOOKUP.recipient, REPAIR.recipient])
 
 
 class Package(Case):
