@@ -96,6 +96,7 @@ class Door:
     state: str
     made_up: bool  # the library is no real one
     key: str | None = field(default=None, repr=False)
+    asks: bool = False  # the question which services may be used is open
 
 
 @dataclass(frozen=True)
@@ -316,16 +317,19 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
         else:
             response.delete_cookie(name, **how)
 
+    def inside(token: str) -> Door:
+        return Door("in", made_up, change_key(token), shared.asks())
+
     def let_in(request: Request, response: Response, token: str) -> Door:
         if old := getattr(request.state, "token", None):
             access.sign_out(old)
         cookie(request, response, token)
-        return Door("in", made_up, change_key(token))
+        return inside(token)
 
     @app.get(DOOR)
     def door(request: Request) -> Door:
         if token := getattr(request.state, "token", None):
-            return Door("in", made_up, change_key(token))
+            return inside(token)
         return Door("sign_in" if access.ready() else "setup", made_up)
 
     @app.post(SETUP)
@@ -352,7 +356,7 @@ def make(folder, pages=PAGES, *, address: str | None = None, made_up: bool = Tru
     def prove(given: Entry, request: Request) -> Door:
         """The password once more. It holds for ten minutes."""
         access.prove(request.state.token, given.password)
-        return Door("in", made_up, change_key(request.state.token))
+        return inside(request.state.token)
 
     @app.get("/api/v1/sharing")
     def shares() -> Shares:

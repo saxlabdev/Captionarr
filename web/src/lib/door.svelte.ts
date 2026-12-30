@@ -14,7 +14,7 @@ export interface No {
 class Way {
 	state: 'asking' | 'silent' | Door['state'] = $state('asking');
 	madeUp = $state(false);
-	/** The question after the first setup is open. It is not kept, so a page that is loaded again does not ask it. */
+	/** The question which services may be used is open. It stays until somebody answers it. */
 	asks = $state(false);
 	#key: string | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,22 +43,16 @@ class Way {
 	#show(door: Door) {
 		this.#key = door.key;
 		this.madeUp = door.made_up;
+		this.asks = door.asks;
 		if (door.state === this.state) return;
 		this.state = door.state;
 		if (door.state === 'in') live.start();
-		else {
-			this.asks = false;
-			live.stop();
-		}
+		else live.stop();
 	}
 
 	#move = (method: string, what: string, body?: object) =>
 		this.#send<Door>(method, `${DOOR}/${what}`, (said) => this.#show(said), body);
-	setUp = (code: string, password: string) =>
-		this.#send<Door>('POST', `${DOOR}/setup`, (said) => {
-			this.asks = true;
-			this.#show(said);
-		}, { code, password });
+	setUp = (code: string, password: string) => this.#move('POST', 'setup', { code, password });
 	signIn = (password: string) => this.#move('POST', 'session', { password });
 	signOut = () => this.#move('DELETE', 'session');
 	signOutEverywhere = () => this.#move('DELETE', 'sessions');

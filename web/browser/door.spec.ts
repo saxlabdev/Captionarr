@@ -5,7 +5,7 @@ import { connected, fits, open, readable } from './helpers';
 import { expect, test } from './library';
 
 const GOOD = 'a made-up password'; // serve.py has the same
-const QUESTION = 'Look up character names online?';
+const QUESTION = 'May Captionarr use these services?';
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const password = (page: Page) => page.getByLabel('Password', { exact: true });
 
@@ -34,7 +34,7 @@ test.describe('the first setup', () => {
 		await connected(page);
 		await expect(heading(page, 'Library')).toBeVisible();
 		await page.goto('/access');
-		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
 	});
 
 	const setUp = async (page: Page, secret: string) => {
@@ -45,23 +45,47 @@ test.describe('the first setup', () => {
 		await expect(heading(page, QUESTION)).toBeFocused();
 	};
 
-	test('one yes allows the services for character names and nothing else', async ({ page, library }) => {
+	const yes = (page: Page) => page.getByRole('button', { name: 'Yes, allow them' });
+
+	test('one yes allows the names and the repair and nothing else', async ({ page, library }) => {
 		await setUp(page, library.secret);
-		await expect(page).toHaveTitle('Character names · Captionarr');
-		await expect(page.getByRole('listitem')).toHaveCount(1);
-		await expect(page.getByRole('listitem')).toContainText('names.example');
-		await page.getByRole('button', { name: 'Yes, look them up' }).click();
-		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(1);
-		await expect(page.getByRole('button', { name: 'Stop Made-up Catalogue: character names' })).toBeVisible();
+		await expect(page).toHaveTitle('Services · Captionarr');
+		await expect(page.getByRole('listitem')).toHaveCount(2);
+		await expect(page.getByRole('listitem').first()).toContainText('names.example');
+		await expect(page.getByText('Without it no subtitles are made')).toBeVisible();
+		await yes(page).click();
+		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(2);
+		await expect(page.getByRole('button', { name: 'Allow Made-up Speech: speech' })).toBeVisible();
+	});
+
+	test('it is asked again after a reload, and a late yes needs the password', async ({ page, library }) => {
+		await setUp(page, library.secret);
+		await page.reload();
+		await expect(heading(page, QUESTION)).toBeFocused();
+		await library.tell('later');
+		await yes(page).click();
+		const again = page.getByLabel('Your password, to allow this');
+		await expect(again).toBeFocused();
+		await page.keyboard.type('not the password');
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('alert')).toContainText('This is not the password');
+		await again.fill(GOOD);
+		await page.keyboard.press('Enter');
+		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(2);
+		await page.reload();
+		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(2);
 	});
 
 	test('a yes that cannot be kept is said, and one can go on', async ({ page, library }) => {
 		await setUp(page, library.secret);
-		await library.tell('later');
-		await page.getByRole('button', { name: 'Yes, look them up' }).click();
-		await expect(page.getByRole('alert')).toContainText('That did not work. Nothing was allowed.');
+		await page.route('**/api/v1/sharing', (route) =>
+			route.request().method() === 'POST' ? route.fulfill({ status: 503, json: { reason: 'files', wait: 0 } }) : route.continue()
+		);
+		await yes(page).click();
+		await expect(page.getByRole('alert')).toContainText('Nothing was allowed.');
+		await page.unroute('**/api/v1/sharing');
 		await page.getByRole('button', { name: 'No', exact: true }).click();
-		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
 	});
 
 	test('the question fits on a phone and can be read in every theme', async ({ page, library }) => {
@@ -234,19 +258,19 @@ test.describe('sharing and the record', () => {
 	test('sharing is off, and allowing it asks for the password again', async ({ page, library }) => {
 		await library.tell('later');
 		await open(page, '/access');
-		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
 		await allow(page).click();
 		const again = page.getByLabel('Your password, to allow this');
 		await expect(again).toBeFocused();
 		await page.keyboard.type('not the password');
 		await page.keyboard.press('Enter');
 		await expect(page.getByText('This is not the password. Nothing was changed.')).toBeVisible();
-		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
 		await again.fill(GOOD);
 		await page.keyboard.press('Enter');
 		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(1);
 		await page.getByRole('button', { name: 'Stop Made-up Speech: speech' }).click();
-		await expect(page.getByText('Off', { exact: true })).toHaveCount(2);
+		await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
 	});
 
 	test('the record says what was done, and can show one kind only', async ({ page }) => {
