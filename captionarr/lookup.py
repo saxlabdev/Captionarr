@@ -492,7 +492,8 @@ def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, 
         return "unknown", cast, None if gone else []  # with another cast it is asked again
     try:
         found: dict[str, str] = {}
-        for kind, name in fandom.names(asking.wiki, wiki):
+        known = [name.text for name in names(asking.store, asking.show) if name.service != FANDOM]
+        for kind, name in fandom.names(asking.wiki, wiki, known):
             for text in filter(_latin, _clean([name])):
                 found.setdefault(text, kind)
     except LookupError:  # it went away in the middle

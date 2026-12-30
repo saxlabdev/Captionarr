@@ -116,12 +116,22 @@ def _own(other: str, name: str) -> bool:
     words = other.split()
     if len(words) > 3 or not all(word[:1].isupper() for word in words) or sorted(words) == sorted(name.split()):
         return False
-    return len(words) != len(name.split()) or SequenceMatcher(None, other.casefold(), name.casefold(), False).ratio() < ALIKE
+    return not _near(other, name)
 
 
-def names(ask: Ask, wiki: str) -> list[tuple[str, str]]:
+def _near(other: str, name: str) -> bool:
+    """Whether these are two spellings of one name, as far as the letters tell."""
+    a, b = other.casefold(), name.casefold()
+    return len(a.split()) == len(b.split()) and SequenceMatcher(None, a, b, False).ratio() >= ALIKE
+
+
+def names(ask: Ask, wiki: str, known: Iterable[str] = ()) -> list[tuple[str, str]]:
     """The names in the lists of a wiki with their kind, the characters first. The lists nearest to the top are read first, so what a very
-    large wiki has beyond ``REQUESTS`` is the least of it."""
+    large wiki has beyond ``REQUESTS`` is the least of it.
+
+    ``known`` are the names of the other services. A redirect also leads from spellings that the wiki itself does not
+    use, so one that is nearly a known name is left out. The title of a page is the wiki's own spelling and stays."""
+    known = {name.casefold() for name in known}
     lists = {f"Category:{name}": kind for kind, of in LISTS.items() for name in of}
 
     def those(answer: dict) -> set[str]:
@@ -164,7 +174,8 @@ def names(ask: Ask, wiki: str) -> list[tuple[str, str]]:
     order, out = list(LISTS), {}
     for title, (kind, others) in sorted(pages.items(), key=lambda one: order.index(one[1][0])):
         if _fits(name := _name(title), kind):
-            also = [other for one in others if _fits(other := _name(one), kind) and _own(other, name)]
+            also = [other for one in others if _fits(other := _name(one), kind) and _own(other, name)
+                    and (other.casefold() in known or not any(_near(other, one) for one in known))]  # fmt: skip
             for one in (name, *also):
                 out.setdefault(one, kind)
     return [(kind, name) for name, kind in out.items()]

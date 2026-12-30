@@ -223,6 +223,16 @@ class Reading(Case):
         ])  # fmt: skip
         self.assertEqual(got, ["The Lamplighter", "Lamp"])
 
+    def test_a_redirect_is_no_other_spelling_of_a_known_name(self):
+        self.works = {5: entry(5, names=(*CAST, "Ruzaki", "Toukei"))}
+        self.wikis = {"sableharbor": wiki({"Characters": [
+            *CAST[:3], ("Pell Arden", ("Ruuzaki", "Ruzaki", "Ruzaki the Elder", "The Lamplighter")), "Tokei",
+        ]})}  # fmt: skip
+        self.video()
+        self.run_it()
+        # The title of a page stays: it is how the wiki itself writes the name.
+        self.assertEqual(set(self.texts(FANDOM)) - set(CAST), {"Ruzaki", "The Lamplighter", "Tokei"})
+
 
 class Using(Case):
     def sent(self, *lines):
