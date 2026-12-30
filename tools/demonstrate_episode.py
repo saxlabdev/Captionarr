@@ -39,7 +39,6 @@ WORKER = "demonstration"
 LEASE = 900.0  # seconds. It is renewed before every piece of speech
 OURS = {"state", "sample", "with-subtitles"}  # what a folder of this tool holds
 UNFINISHED = ("pending", "staged", "swapped", "unresolved")
-NAMES_FIRST = True  # the recogniser is given the names. Without, only the repair of the lines gets them
 STEPS = 6  # decode, correct, render and skip, with room for a restore. More would mean that it goes round in circles
 
 
@@ -90,7 +89,7 @@ class Episode:
         self.writer, self.sent = writer, []
         self.anyway, self.worker = anyway, worker
         self.store, self.video, self.recognizer = store, os.path.abspath(video), recognizer
-        self.ears = recognizer  # with the names of the episode, once they are chosen
+        self.ears = recognizer  # with the translated lines, once they are read
         self.trace, self.signs_too, self.top = trace, signs_too, None
         self.terms, self.hearing, self.others, self.lines, self.silent = terms, hearing, others, (), ()
         self.seen = observe(self.video)
@@ -105,7 +104,7 @@ class Episode:
 
     def hear(self, position, spans=None):
         """The speech. What the store has of it is not heard again. A comparison with captions, in ``spans``, comes
-        before the names are chosen, and never gets those of another output."""
+        before the translated lines are read, and never gets those of another output."""
         recognizer = self.ears if spans is None else self.recognizer
         spoken = exports.revision(self.store, self.video, position, planner.Stages("speech", "-", "-", "-"))
         with self.job(position, "speech", spoken) as job:
@@ -123,28 +122,37 @@ class Episode:
         self.trace("captions", verdicts=[v.result for v in found.verdicts], result=found.action, reason=found.reason)
         if found.action != "process" and not self.anyway:
             raise Held(found.reason)
-        if self.signs_too or self.terms or self.writer:
+        words = self.terms or self.writer or self.hearing
+        if self.signs_too or words:
             tracks = captions.translated(self.video, found.verdicts)  # once, because it reads the whole file
             if self.signs_too:
                 self.signs(tracks)
-            if self.terms or self.writer:
+            if words:
                 self.names(tracks)
 
     def names(self, tracks):
-        """Chooses the names for the recogniser and the repair by the translations. Without any they get none."""
+        """Reads the translations: the lines for the recogniser and the repair, and the names for the repair. A name that
+        is known gets the spelling of the dub first, because the recogniser writes a name as it reads it there."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
-        found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
+        every = [x.text for one in read for x in (*one.lines, *one.others)]
+        right = names.respelled(self.terms, every, self.others)
+        spelled = dict(zip(every, right, strict=True))
+        found = names.hint(self.terms, right, self.others)
         self.sent = [n.text for n in found.names]
-        self.ears = self.hearing(self.sent) if self.sent and NAMES_FIRST else self.recognizer
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
         best = max(read, key=lambda one: one.dialogue, default=None)
         said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best and best.dialogue else ()
-        self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
+        self.lines = tuple(repair.Line(x.start / 100, x.end / 100, spelled[x.text]) for x in said)
+        # Not the marked signs and lyrics. Nobody says a sign, and over a song in Japanese the model could write the
+        # lyrics of the translation, as if this dub had sung them.
+        told = [(x.start / 100, x.end / 100, spelled[x.text]) for x in best.others] if best and best.dialogue else []
+        self.ears = self.hearing(told) if told and self.hearing else self.recognizer
         self.silent = render.silences((x.start, x.end) for x in self.lines)
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
         self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
-                   sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
+                   sources=sources, common=len(found.common), other_lines=len(self.others),
+                   lines=len(told), respelled=sum(a != b for a, b in spelled.items()))  # fmt: skip
 
     def signs(self, tracks):
         """Keeps the signs and lyrics of the translated track that has the most. Without any the file is as it was."""
@@ -315,8 +323,8 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
     ``signs_too`` also shows the signs and lyrics of a translated track. It is off until real episodes were measured.
-    ``terms`` are what ``glossary.resolve`` gave for this episode, and ``hearing`` makes a recogniser that is given those
-    names of them that a translation has. Their known mishearings are left open for review.
+    ``terms`` are what ``glossary.resolve`` gave for this episode, and ``hearing`` makes a recogniser that is given
+    the lines of a translation inside the video. Known mishearings are left open for review.
     ``others`` are the lines of the translations of the show's other episodes.
     ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
     ``worker`` is the name under which the work is claimed.
@@ -438,7 +446,7 @@ def main():
             slow(first)
             result = run(store, sample, first, trace, videos=videos, signs_too=a.signs,
                          terms=terms, others=_others(a.others),
-                         hearing=lambda chosen: ears(names=chosen))  # fmt: skip
+                         hearing=lambda told: ears(lines=told))  # fmt: skip
     except Exception as error:  # noqa: BLE001 - as above
         result = getattr(error, "reason", None) or type(error).__name__
     trace("result", result=result)

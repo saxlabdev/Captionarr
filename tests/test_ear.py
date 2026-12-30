@@ -33,16 +33,15 @@ SOUND = bytes(range(256)) * 20
 class Made(Tones):
     """Remembers how it was made, and says everything that a recogniser can say."""
 
-    left_out = ("Nobody",)
+    def __init__(self, language="en", prompt="", lines=()):
+        super().__init__(language=language, prompt=" ".join(text for *_, text in lines) or prompt)
 
-    def __init__(self, language="en", prompt="", names=()):
-        super().__init__(language=language, prompt=", ".join(names) or prompt)
-
-    def hear(self, samples):
+    def hear(self, samples, begin=0.0):
         yield Limits({"a": 0.1 + 0.2, "b": None}, "made up")
         yield from super().hear(samples)
         yield Word(" naïve “word”", 0.1, 1 / 3, 0.7000000000000001)
         yield Word("untimed", None, None, None)
+        yield Word(f"from {begin}", None, None, None)
         yield Passage(0.0, 1 / 3, 0.25, 1.5, -0.123456789012345, None)
 
 
@@ -88,10 +87,11 @@ class Case(unittest.TestCase):
 
 class Hearing(Case):
     def test_it_says_the_same_as_the_recogniser_itself(self):
-        there, here = self.remote(names=["Mira", "Orrin"]), Made(names=["Mira", "Orrin"])
+        lines = [(0.5, 2.0, "Hello, Mira."), (301.0, 302.0, "Orrin?")]
+        there, here = self.remote(lines=lines), Made(lines=lines)
         self.assertEqual(there.request(), here.request())
         self.assertEqual(there.hear(SOUND), list(here.hear(SOUND)))
-        self.assertEqual(there.left_out, ("Nobody",))
+        self.assertEqual(there.hear(SOUND, 300.0), list(here.hear(SOUND, 300.0)))
         self.assertEqual(len(self.made), 1)  # and is made once, because that reads the whole model
 
     def test_each_connection_asks_for_the_permission(self):
@@ -125,7 +125,7 @@ class Hearing(Case):
         there.request()
         with self.server.ear._busy:
             self.away("busy", there.hear, SOUND)
-        self.assertEqual(len(there.hear(SOUND)), 5)
+        self.assertEqual(len(there.hear(SOUND)), 6)
 
     def test_a_recogniser_that_breaks_is_no_reason_to_wait(self):
         there = self.remote()
@@ -149,7 +149,7 @@ class Guarded(Case):
         clock = self.server.guard.clock() if now is None else now
         return signing.question(key.encode(), path, body, clock)
 
-    body = json.dumps({"given": {"language": "en", "prompt": "", "names": []}}).encode() + b"\n"
+    body = json.dumps({"given": {"language": "en", "prompt": "", "lines": []}}).encode() + b"\n"
 
     def test_without_the_key_nothing_is_heard(self):
         self.away("refused", self.remote(key="x" * 40).request)
@@ -348,7 +348,7 @@ class Setting(Case):
         mine = permissions.choices()[-1]
         self.assertEqual((mine.address, mine.allowed), (f"http://127.0.0.1:{self.port}", False))
         permissions.choose(token, mine.id, True)
-        self.assertEqual(make(names=["Mira"]).hear(SOUND), list(Made(names=["Mira"]).hear(SOUND)))
+        self.assertEqual(make(lines=[(0, 1, "Mira")]).hear(SOUND), list(Made(lines=[(0, 1, "Mira")]).hear(SOUND)))
         permissions.choose(token, mine.id, False)
         with self.assertRaises(sharing.Refused):
             make().request()

@@ -36,7 +36,7 @@ class Running(Case):
         self.worker = self.start()
 
     def start(self, out="", **more):
-        def ears(names=()):
+        def ears(lines=()):
             self.asked += 1
             return self.listener
 

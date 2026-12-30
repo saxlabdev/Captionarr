@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 
 from captionarr.glossary import Choice, Scope, Spelling, resolve
-from captionarr.names import Unknown, hint, select
+from captionarr.names import Unknown, hint, respelled, select
 from captionarr.recognition import Word
 from captionarr.repair import Answer, readings, settle
 from tests.test_recognition import Fresh
@@ -284,6 +284,53 @@ class Hints(unittest.TestCase):
         self.assertEqual(again.common, first.common)
         for text in ("Mira", "Orrin", "Hope", "Quill"):
             self.assertNotIn(text, repr(first))
+
+
+class Lines(unittest.TestCase):
+    """The names in the lines of a translation, in the spelling that holds for the dub."""
+
+    def lines(self, *given, cast=CAST):
+        return list(respelled(cast, given))
+
+    def test_a_name_that_is_spelled_nearly_so_gets_the_known_spelling(self):
+        for given, wanted in (
+            ("Look, Orin!", "Look, Orrin!"), ("Orin-san, wait!", "Orrin-san, wait!"), ("Is that Orin's coat?", "Is that Orrin's coat?"),
+            ("So O-Orin came.", "So O-Orin came."),  # a stammer is left as it is
+            ("Ask Quilon and Orinn.", "Ask Quillon and Orrin."), ("I met Vess.", "I met Vess."),
+            ("I met Vass.", "I met Vass."),  # one of four letters is too much
+            ("At Sabel Harbor.", "At Sable Harbor."), ("He is Quill.", "He is Quill."),  # an accepted form
+        ):  # fmt: skip
+            with self.subTest(given=given):
+                self.assertEqual(self.lines(given), [wanted])
+
+    def test_another_source_spells_it_so(self):
+        cast = resolve([Spelling("1", "Shaw Valen", source="approved_community", scope=HERE),
+                        Spelling("1", "Xiao Walen", source="wiki_metadata", scope=HERE)], [], HERE)  # fmt: skip
+        self.assertEqual(self.lines("Run, Xiao Walen!", "XIAO WALEN!", "Xiao Walenski.", cast=cast),
+                         ["Run, Shaw Valen!", "XIAO WALEN!", "Xiao Walenski."])
+
+    def test_another_form_that_is_also_a_word_stays(self):
+        cast = resolve([Spelling("1", "Raito", source="approved_community", scope=HERE),
+                        Spelling("1", "Light", source="wiki_metadata", scope=HERE)], [], HERE)  # fmt: skip
+        self.assertEqual(self.lines("Wait, Light!", cast=cast), ["Wait, Raito!"])
+        self.assertEqual(self.lines("Light the lamp.", "Is it light?", cast=cast), ["Light the lamp.", "Is it light?"])
+
+    def test_what_can_be_another_word_stays(self):
+        self.assertEqual(self.lines("The orin sings."), ["The orin sings."])  # no capital
+        self.assertEqual(self.lines("Orin is a bird.", "I saw an orin."), ["Orin is a bird.", "I saw an orin."])
+        self.assertEqual(self.lines("Quilon.", "Quilon?"), ["Quilon.", "Quilon?"])  # every sentence begins so
+        self.assertEqual(self.lines("Quilon.", "Hey, Quilon?"), ["Quillon.", "Hey, Quillon?"])
+        # Another episode has it as a word.
+        self.assertEqual(list(respelled(CAST, ["Look, Orin!"], ["We orin all day."])), ["Look, Orin!"])
+        self.assertEqual(list(respelled(CAST, ["Look, Orin!"], ["We met Orin."])), ["Look, Orrin!"])
+        two = terms(("Marin", ()), ("Karin", ()))
+        self.assertEqual(self.lines("I met Tarin.", cast=two), ["I met Tarin."])  # nobody knows which
+        self.assertEqual(self.lines("I met Marin and Karin.", cast=two), ["I met Marin and Karin."])
+
+    def test_a_suggestion_corrects_nothing_and_no_line_gets_lost(self):
+        guess = terms(("Orrin", (), {"source": "suggestion"}))
+        self.assertEqual(self.lines("Look, Orin!", "", " ", cast=guess), ["Look, Orin!", "", " "])
+        self.assertEqual(self.lines("Look, Orin!", "", cast=()), ["Look, Orin!", ""])
 
 
 class Chosen(Fresh):

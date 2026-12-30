@@ -66,8 +66,7 @@ class Case(unittest.TestCase):
             self.assertNotIn(private, said.getvalue() + err.getvalue())
         return code, said.getvalue().splitlines(), err.getvalue()
 
-    def recogniser(self, _, names=()):
-        self.assertEqual(names, ())
+    def recogniser(self, _, lines=()):
         return self.listener
 
     def subtitles(self):
@@ -196,7 +195,7 @@ class Making(Case):
         heard, other = self.listener.heard, self.top / "with signs"
         code, said, _ = self.run_tool("--limit", 1, "--signs", out=other)
         self.assertEqual((code, self.listener.heard), (0, heard))
-        self.assertTrue(said[1].endswith(", 2 signs and lyrics"), said[1])
+        self.assertIn(", 2 signs and lyrics", said[1])
         both = next(other.rglob("*.ass")).read_text("utf-8")
         self.assertIn("Bakery", both)
         self.assertEqual([x for x in both.splitlines() if x.startswith("Dialogue: 0,")],
@@ -244,8 +243,8 @@ class Correcting(Case):
     def setUpClass(cls):
         super().setUpClass()
         for name, picture, line in (
-            ("translated", "green", "Orrin-san, wait!"), ("translated too", "gray", "Orrin-san, wait!"),
-            ("ordinary", "purple", "We orrin all day."),
+            ("translated", "green", "Wait, Orin!"), ("translated too", "gray", "Wait, Orin!"),
+            ("ordinary", "purple", "We orin all day."),
         ):  # fmt: skip
             text = made.styled(("Default", 5, 6, line))
             made.episode(cls.made / f"{name}.mkv", text=text, picture=picture)
@@ -270,10 +269,12 @@ class Correcting(Case):
             for share in shares:
                 sharing.Sharing(door).choose(self.token, share.id, yes)
 
-    def recogniser(self, _, names=()):
-        if not names:
+    def recogniser(self, _, lines=()):
+        """Hears the name only where the lines have it as the dub spells it. The translation in the video does not."""
+        given = [text for *_, text in lines]
+        if not any("Orrin" in text for text in given):
             return self.listener
-        self.given.append(list(names))
+        self.given.append(given)
         return self.named
 
     def answer(self, permissions, share, path, query, accept, post=False):
@@ -297,15 +298,16 @@ class Correcting(Case):
         self.allow()
         code, said, _ = self.run_tool()
         self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with, 2 have no public number"))
-        ends = [line.endswith(", 1 names given") for line in said]
-        self.assertEqual((sum(ends), sum("names given" in line for line in said)), (1, 1))
-        self.assertEqual((self.given, self.named.heard, self.listener.heard), ([["Orrin"]], 1, 4))
+        ends = [line.endswith(" translated lines and 1 names") for line in said]
+        self.assertEqual((sum(ends), sum("translated lines" in line for line in said)), (1, 4))
+        self.assertEqual((len(self.given), self.named.heard, self.listener.heard), (1, 1, 4))
+        self.assertIn("Wait, Orrin!", self.given[0])
         # The first one also compares the translation with the dub, and the one with names hears that video.
         (text,) = self.texts()
         self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (4, len(made.DUB) - 6))
         self.assertNotIn("Orrin", "".join(said))
 
-    def test_a_name_that_another_episode_has_as_a_word_is_not_sent(self):
+    def test_a_name_that_another_episode_has_as_a_word_is_not_corrected(self):
         self.allow()
         self.put(self.show, 2, "ordinary")
         self.look()
@@ -320,7 +322,7 @@ class Correcting(Case):
         self.look()
         with mock.patch.object(captions, "english", side_effect=captions.Unusable("unreadable", "made up")):
             self.assertEqual(self.run_tool("--limit", 4)[0], 0)
-        self.assertEqual(self.given[0], ["Orrin"])
+        self.assertIn("Wait, Orrin!", self.given[0])
 
     def test_without_a_permission_nothing_is_asked_or_heard_again(self):
         for name, there in (("no administrator", False), ("nothing allowed", True)):

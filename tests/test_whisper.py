@@ -108,8 +108,8 @@ class Adapter(unittest.TestCase):
 
     def test_a_word_starts_where_the_second_model_finds_it(self):
         self.place = lambda words: [dataclasses.replace(w, start=0.25) for w in words]
-        for names in ((), ("Zyph",)):
-            ears = Whisper(self.folder, names=names)
+        for lines in ((), [(0, 1, "Zyph")]):
+            ears = Whisper(self.folder, lines=lines)
             said = [list(ears.hear(SAMPLES)) for _ in range(2)][1]
             self.assertEqual([w.start for w in said if isinstance(w, recognition.Word)], [0.25])
             self.assertIn("starts", ears.request().settings)
@@ -261,12 +261,6 @@ class Adapter(unittest.TestCase):
         self.assertEqual(words, [(" one", 1.0, 1.4), (" lost", 3.0, 3.4), (" words", 3.5, 4.0), (" two", 8.0, 8.4)])
         self.assertEqual(passages, [(1.0, 1.4), (3.0, 3.4), (8.0, 8.4)])  # the one around it is divided
 
-    def test_a_lost_place_is_heard_without_the_names(self):
-        words, _ = self.lose((" lost", 3.0, 3.4), names=["Kessa"])
-        self.assertEqual((len(self.asked), len(words)), (2, 3))
-        self.assertEqual([how["initial_prompt"] for _, how in self.asked], ["Kessa.", None])
-        self.assertIn("lost", Whisper(self.folder, names=["Kessa"]).request().settings)
-
     def test_what_is_found_there_counts_only_if_it_is_sure(self):
         self.assertEqual(len(self.lose((" lost", 3.0, 3.4), probability=whisper.SURE - 0.01)[0]), 2)
         self.assertEqual(len(self.lose((" lost", 3.0, 3.4), probability=whisper.SURE)[0]), 3)
@@ -306,51 +300,90 @@ class Adapter(unittest.TestCase):
                 self.lose((" lost", 5.0, 5.4), spoken=[spoken], first=first)
                 self.assertEqual(self.asked[1][0], [part])
 
-    def test_names_go_to_every_window_and_are_kept_as_sent(self):
-        ears = Whisper(self.folder, names=["Orrin  Vale", "", "Kessa", "Orrin Vale"])
-        list(ears.hear(SAMPLES))
-        how, asked = self.calls[-1][2], ears.request()
-        self.assertEqual((how["initial_prompt"], asked.prompt), ("Orrin Vale, Kessa.",) * 2)  # the full stop keeps those of the sentences
-        self.assertEqual(asked.settings["prompt_as"], "names")
-        self.assertNotIn("Kessa", repr(asked))
-        self.assertNotEqual(asked, Whisper(self.folder, prompt=asked.prompt).request())  # another way, another run
-        for none in ((), [" "]):
-            self.assertEqual(Whisper(self.folder, names=none).request(), Whisper(self.folder).request())
+    def told(self, *lines, seconds=2.0, begin=0.0, spoken=()):
+        """The parts, and what each was given."""
+        self.spoken, asked = [(round(a * speech.RATE), round(b * speech.RATE)) for a, b in spoken], []
+
+        def transcribe(sound, **how):
+            self.times += 1
+            asked.extend((round(c["start"], 2), round(c["end"], 2), how["initial_prompt"]) for c in how["clip_timestamps"])
+            return iter([]), info()
+
+        self.transcribe, self.times = transcribe, 0
+        with mock.patch.object(whisper, "_lost", return_value=[]):
+            list(Whisper(self.folder, lines=lines).hear(bytes(2 * round(seconds * speech.RATE)), begin))
+        return asked
+
+    def test_each_part_gets_the_lines_of_its_moment(self):
+        lines = [(1, 3, "Hello,\n Orrin."), (3.5, 6, "Where is Kessa?"), (29, 32, "Here."), (70, 71, "Bye.")]
+        found = self.told(*lines, seconds=80, spoken=[(1, 28.5), (31, 57), (59, 79)])
+        first = "Hello, Orrin. Where is Kessa? Here."
+        self.assertEqual(found, [(0.0, 29.75, first), (29.75, 58.0, "Here."), (58.0, 80.0, "Bye.")])
+        # The parts with the same lines, or with none, go to the library together.
+        self.assertEqual(self.told(lines[0], seconds=80, spoken=[(1, 28.5), (31, 57), (59, 79)])[1:],
+                         [(29.75, 58.0, None), (58.0, 80.0, None)])
+        self.assertEqual(self.times, 2)
+
+    def test_the_lines_count_from_the_start_of_the_picture(self):
+        lines = [(1, 2, "Early."), (301, 302, "Late.")]
+        self.assertEqual(self.told(*lines), [(0.0, 2.0, "Early.")])
+        self.assertEqual(self.told(*lines, begin=300), [(0.0, 2.0, "Late.")])
+        self.assertEqual(self.told(*lines, begin=100), [(0.0, 2.0, None)])  # nobody speaks in the translation
+
+    def test_a_line_that_only_touches_a_part_is_not_its_own(self):
+        for first, last, given in ((1.71, 5, None), (1.69, 5, "Near."), (-5, 0.29, None), (-5, 0.31, "Near.")):
+            with self.subTest(first=first):
+                self.assertEqual(self.told((first, last, "Near.")), [(0.0, 2.0, given)])
+
+    def test_lines_without_room_are_left_out_whole_from_the_first_on(self):
+        first, last = (0, 1, "a" * 100), (1, 2, "b" * 98)  # with the two spaces 200
+        self.assertEqual(self.told(first, last)[0][2], f"{first[2]} {last[2]}")
+        self.assertEqual(self.told(first, (1, 2, "b" * 99))[0][2], "b" * 99)  # the last are the nearest to what follows
+        self.assertEqual(self.told((0, 1, "c" * 200))[0][2], None)
+
+    def test_the_request_says_that_lines_were_given_and_not_which(self):
+        lines = [(0.0, 1.0, "Hello, Kessa.")]
+        asked = Whisper(self.folder, lines=lines).request()
+        self.assertNotIn("Kessa", repr(dataclasses.asdict(asked)))
+        self.assertEqual((asked.prompt, asked.settings["told"]["room"]), ("", whisper.ROOM))
+        for other in ([], [(0.0, 1.0, "Hello, Orrin.")], [(0.0, 1.5, "Hello, Kessa.")]):
+            self.assertNotEqual(Whisper(self.folder, lines=other).request(), asked)
+        self.assertEqual(Whisper(self.folder, lines=[[0, 1, " Hello,  Kessa. "], (3, 4, " ")]).request(), asked)
+        self.assertEqual(Whisper(self.folder, lines=[]).request(), Whisper(self.folder).request())
         with self.assertRaises(ValueError):
-            Whisper(self.folder, names=["Kessa"], prompt="Names: Kessa")
-        for wrong in ("Kessa", ["Kessa", None], [b"Kessa"]):
-            with self.assertRaisesRegex(ValueError, "text"):
-                Whisper(self.folder, names=wrong)
-        self.assertEqual(Whisper(self.folder, names=iter(["Kessa"])).names, ("Kessa",))
+            Whisper(self.folder, lines=lines, prompt="Names: Kessa")
+        for wrong in ("Kessa", [("a", 1, "Kessa")], [(0, 1, None)], [(0, 1)], [(2, 1, "Kessa")], [(0, float("nan"), "Kessa")]):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "line"):
+                Whisper(self.folder, lines=wrong)
 
-    def test_names_without_room_are_left_out_whole(self):
-        first = "a" * 100
-        for size, sent in ((96, 2), (97, 1)):  # with the space, the comma and the full stop, 200 and 201
-            names = (first, "b" * size, "c")
-            ears = Whisper(self.folder, names=names)
-            self.assertEqual(ears.request().prompt, ", ".join(names[:sent]) + ".")  # nor one after it that is shorter
-            self.assertEqual(ears.left_out, names[sent:])
-        none = Whisper(self.folder, names=["d" * 200])
-        self.assertEqual((none.request(), none.left_out), (Whisper(self.folder).request(), ("d" * 200,)))
+    def test_parts_that_were_heard_together_do_not_make_what_lies_between_them_look_lost(self):
+        self.spoken, calls = [(round(a * speech.RATE), round(b * speech.RATE)) for a, b in ((1, 28.5), (31, 57), (59, 79))], []
 
-    def test_the_names_left_out_belong_to_the_model_that_was_asked(self):
-        """Whoever looks at them first must not keep a count for files that were replaced afterwards."""
-        ears = Whisper(self.folder, names=["a" * 110, "b" * 80])
-        self.assertEqual(ears.left_out, ())
-        asked = Whisper(self.folder, names=ears.names).request()
-        (self.folder / "tokenizer.json").write_text("another one")
-        self.assertEqual((ears.request(), ears.left_out), (asked, ()))  # still those of the first files
-        with self.assertRaises(Changed):
-            list(ears.hear(SAMPLES))
-        self.assertNotEqual(Whisper(self.folder, names=ears.names).request().revision, asked.revision)
+        def transcribe(sound, **how):
+            calls.append(how["initial_prompt"])
+            return iter([
+                segment([word(f" w{t}", t, t + 1.0, 0.9) for t in range(round(c["start"]) + 1, round(c["end"]) - 1)],
+                        c["start"], c["end"], seek=round(c["start"] * 100)) for c in how["clip_timestamps"]
+            ]), info()  # fmt: skip
 
-    def test_without_names_nothing_is_counted(self):
-        with mock.patch.object(whisper, "_digest", side_effect=AssertionError):  # nor is the model read
-            self.assertEqual(Whisper(self.folder).left_out, ())
-        with mock.patch.dict("sys.modules", {"tokenizers": None}):
-            self.assertEqual((Whisper(self.folder).left_out, Whisper(self.folder).request().prompt), ((), ""))
-            with self.assertRaisesRegex(Missing, "tokenizers is not installed"):
-                Whisper(self.folder, names=["Kessa"]).request()
+        self.transcribe = transcribe
+        said = [w.text for w in Whisper(self.folder, lines=[(35, 50, "Hello.")]).hear(bytes(2 * 80 * speech.RATE), 0.0)
+                if isinstance(w, recognition.Word)]  # fmt: skip
+        self.assertEqual(calls, [None, "Hello."])  # the first and the last part, and then the one between them
+        self.assertEqual(len(said), len(set(said)))
+        self.assertEqual(said, sorted(said, key=lambda w: int(w[2:])))
+
+    def test_a_place_that_was_lost_is_heard_again_without_the_lines(self):
+        given = []
+        self.spoken = [(0, 5 * speech.RATE)]
+
+        def transcribe(sound, **how):
+            given.append(how["initial_prompt"])
+            return iter([]), info()
+
+        self.transcribe = transcribe
+        list(Whisper(self.folder, lines=[(1, 2, "Hello.")]).hear(bytes(2 * 6 * speech.RATE), 0.0))
+        self.assertEqual(given, ["Hello.", None])
 
     def test_the_same_files_anywhere_are_the_same_model(self):
         first = Whisper(self.folder).request()

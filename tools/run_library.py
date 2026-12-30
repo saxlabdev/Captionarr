@@ -221,7 +221,7 @@ class Worker:
             slow(recognizer)
             recognizer.request()  # a model that is not there is said before anything is read
             self.maker = Maker(self.store, recognizer, self.out, self.say, self.top,
-                               hearing=lambda names: self.ears(names=names), worker=WORKER,
+                               hearing=lambda told: self.ears(lines=told), worker=WORKER,
                                writer=self.writing())  # fmt: skip
         return self.maker
 

@@ -19,12 +19,12 @@ already counts. What was heard is kept in the state folder, so a run that was st
 held for up to 15 minutes, in case the other run is still alive.
 
 If you allowed Wikidata and Anime News Network on the page Access, it looks up the names of characters for the shows of
-this run. The recogniser and the repair are given those that the translation of the episode has. That is the only switch.
-A show without names, or an episode without a translation, is heard without any.
+this run. They correct the names in the translation of the episode, and the repair is given them. That is the only switch.
+The recogniser is given the translated lines of each moment. An episode without a translation is heard without any.
 
 ``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
-there already stays as it is, and in a new folder nothing is heard again. If other names are given than
-before, it is heard anew.
+there already stays as it is, and in a new folder nothing is heard again. If the translated lines are
+others than before, it is heard anew.
 
 What it prints holds no names, so it can be shown to others. The output folder has them.
 """
@@ -170,7 +170,7 @@ def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
 
 class Maker:
     """Makes the subtitles of single videos of a library. ``out`` is None for beside the video. With ``allowed``, names
-    are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
+    are looked up and corrected, and ``hearing`` makes a recogniser that is given translated lines."""
 
     def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
                  hearing=None, worker=WORKER, writer=None):  # fmt: skip
@@ -249,7 +249,7 @@ class Maker:
             if key in found.get(step, {}):
                 line += words.format(found[step][key])
         if "names" in found:
-            line += f", {found['names']['chosen']} names given"
+            line += f", heard with {found['names']['lines']} translated lines and {found['names']['chosen']} names"
         self.say(line)
         if result in FOR_ALL:
             self.say(f"Stopped: {FOR_ALL[result]}")
@@ -312,7 +312,7 @@ def main(argv=None) -> int:
         with Store(args.state) as store:
             writer = rewrite.chosen(args.state)
             maker = Maker(store, recognizer, out, lambda t: print(t, flush=True), args.signs, _allowed(args.state),
-                          lambda names: ears(names=names), writer=writer)  # fmt: skip
+                          lambda told: ears(lines=told), writer=writer)  # fmt: skip
             whole = make(maker, args.limit, args.each)
             return 0 if whole else 1
     except KeyboardInterrupt:

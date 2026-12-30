@@ -1,7 +1,7 @@
 """Which names of a glossary are in a transcript, where one may have been misheard, and which names nobody knows yet.
-And, from a translation, which names the recogniser and the repair are given.
+And, from a translation, which names the repair is given, and the lines with the names as they are spelled in the dub.
 
-It only reads: no word changes here. A known mishearing becomes a ``Doubt`` for ``repair``, where a chooser decides, and
+It only reads: no heard word changes here. A known mishearing becomes a ``Doubt`` for ``repair``, where a chooser decides, and
 an unknown name is listed for a person. Everything it needs is given to it, so the same words and terms always give the
 same answer, without a network.
 """
@@ -13,6 +13,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from functools import partial
 
 from .glossary import NEVER_PROPOSED, Term
@@ -23,6 +24,8 @@ REASON = "these words are a known mishearing of a name"
 APOSTROPHES = "'’"
 SMALL = frozenset(("the", "of", "and", "a"))  # parts of names that say nothing alone
 LEAST_LETTERS = 3  # of a part of a name that is sent alone
+TITLED = re.compile(r"(.+)-(?:san|kun|chan|sama|sensei|senpai|dono)(?:['’]s)?")
+NEARLY, SURE = 0.8, 4  # a word in a translation is a known name if it is so much alike and has so many letters
 HISSING = ("s", "x", "z", "ch", "sh")  # the plural of such a name is not made with a bare s
 Place = tuple[int, int]  # the first and the last word, both included
 
@@ -300,3 +303,54 @@ def hint(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()
     order = sorted(times, key=lambda text: (-show[text], text))
     names = tuple(Sent(text, tuple(terms[n] for n in sorted(whose[text])), times[text]) for text in order)
     return Hint(names, tuple(sorted(common)))
+
+
+def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()) -> tuple[str, ...]:
+    """The lines of a translation with the names in the spelling that holds for the dub.
+
+    A form of another source is replaced as a whole. A single word is replaced if it is nearly like a part of exactly
+    one known name, has a capital inside a sentence somewhere, and is never written small. Everything else stays, since
+    it can be somebody whom no source knows. ``others`` are lines of the show's other episodes, as for ``hint``."""
+    lines, terms = tuple(lines), [t for t in terms if t.source not in NEVER_PROPOSED]
+    right = {_key(form) for t in terms for form in (t.text, *t.accepted)}
+    whole: dict[str, set[str]] = {}
+    for t in terms:
+        for other in t.others:
+            if other.source != "suggestion" and _key(other.text) not in right:
+                whole.setdefault(_one(other.text), set()).add(t.text)
+    parts = {_key(p): _bare(p) for t in terms for form in (t.text, *t.accepted) for p in _one(form).split()}
+    near = {key: p for key, p in parts.items() if len(key) >= SURE and _capital(p) and key not in SMALL}
+    small, inside = set(), set()
+
+    def base(word: str) -> str:
+        return _key(word).removesuffix("'s")
+
+    small.update(base(w) for line in others for w in _one(line).split() if _bare(w) and not _capital(_bare(w)))
+    for line in lines:
+        start = True
+        for word in _one(line).split():
+            if bare := _bare(word):
+                if title := TITLED.fullmatch(bare):  # nobody but a person is called so, also where a sentence begins
+                    inside.add(_key(title[1]))
+                elif not _capital(bare):
+                    small.add(base(bare))
+                elif not start:
+                    inside.add(base(bare))
+            start = word.rstrip("\"'”’)")[-1:] in tuple(".!?…:-–—") or not bare
+    known: dict[str, str] = {}
+    for key in inside - small - parts.keys():
+        alike = [n for n in near if SequenceMatcher(None, key, n, autojunk=False).ratio() >= NEARLY]
+        if len(key) >= SURE and len(alike) == 1:
+            known[key] = near[alike[0]]
+
+    def one(word: re.Match) -> str:
+        return known.get(_key(word[0]), word[0]) if _capital(word[0]) and not word[0].isupper() else word[0]
+
+    others = {form: next(iter(to)) for form, to in whole.items() if len(to) == 1 and _key(form) not in small}
+    forms = "|".join(re.escape(form) for form in sorted(others, key=len, reverse=True))
+    out = []
+    for line in map(_one, lines):
+        if forms:
+            line = re.sub(rf"(?<![\w-])(?:{forms})(?!\w|-[^a-z])", lambda m: others[m[0]], line)
+        out.append(re.sub(r"(?<![\w'’-])[^\W\d_]+(?!\w|-[^a-z])", one, line))
+    return tuple(out)

@@ -30,7 +30,7 @@ from . import ear, sharing, signing
 from .access import Access
 from .recognition import Request, Word
 from .sharing import Share
-from .speech import Limits, Passage, Recognizer
+from .speech import Limits, Passage, Recognizer, told
 from .store import StoreError
 
 SETTING, KEY = "CAPTIONARR_SPEECH", "CAPTIONARR_SPEECH_KEY"
@@ -68,8 +68,8 @@ class NoKey(Broken):
 def share(address: str) -> Share:
     return Share(
         "Your own speech service", "speech", address,
-        "The sound of episodes in pieces, and character names if name correction is on. It is your own computer. At an"
-        " http address, whoever can listen in your network can read both and the words.",
+        "The sound of episodes in pieces, and the lines of the translated subtitle in the video. It is your own computer."
+        " At an http address, whoever can listen in your network can read both and the words.",
     )  # fmt: skip
 
 
@@ -134,26 +134,24 @@ class Remote:
         *,
         language: str = "en",
         prompt: str = "",
-        names: Iterable[str] = (),
+        lines: Iterable[tuple[float, float, str]] = (),
         clock: Callable[[], float] = time.time,
     ):
         self._where, self._key, self.sending, self.clock = _split(address), signing.checked(key), sending, clock
-        if isinstance(names, str):
-            raise ValueError("names are a list, not one text")
-        self._given = {"language": language, "prompt": prompt, "names": list(names)}
+        self.lines = told(lines)
+        self._given = {"language": language, "prompt": prompt, "lines": [list(one) for one in self.lines]}
         self._request: Request | None = None
-        self.left_out: tuple[str, ...] = ()
 
     def request(self) -> Request:
         if self._request is None:
             self._request = self._ask()
         return self._request
 
-    def hear(self, samples: bytes) -> list[Word | Passage | Limits]:
+    def hear(self, samples: bytes, begin: float = 0.0) -> list[Word | Passage | Limits]:
         asked = self.request()
         if self._ask() != asked:  # before any sound leaves
             raise Away("changed")
-        said = self._post("/hear", {"given": self._given, "request": asdict(asked)}, samples)
+        said = self._post("/hear", {"given": self._given, "request": asdict(asked), "begin": begin}, samples)
         try:
             return ear.unpacked(said["heard"])
         except (ValueError, TypeError, KeyError):
@@ -162,7 +160,7 @@ class Remote:
     def _ask(self) -> Request:
         said = self._post("/ask", {"given": self._given})
         try:
-            asked, self.left_out = Request(**said["request"]), tuple(map(str, said["left_out"]))
+            asked = Request(**said["request"])
         except (TypeError, KeyError):
             raise Broken("the speech service gave an answer of another form") from None
         return asked

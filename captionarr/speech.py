@@ -89,8 +89,27 @@ class Recognizer(Protocol):
     def request(self) -> Request:
         """Everything that decides the answer. What this module does with the sound is added to it."""
 
-    def hear(self, samples: bytes) -> Iterable[Word | Passage | Limits]:
-        """The words, and after those of a passage how sure it was of them, if it can say. Its limits at most once."""
+    def hear(self, samples: bytes, begin: float = 0.0) -> Iterable[Word | Passage | Limits]:
+        """The words, and after those of a passage how sure it was of them, if it can say. Its limits at most once.
+
+        ``begin`` is where the samples start, in seconds from the start of the picture. Only a recogniser that was given
+        ``lines`` is told, since for every other one the same sound has the same words wherever it is."""
+
+
+def told(lines: Iterable[tuple[float, float, str]]) -> tuple[tuple[float, float, str], ...]:
+    """The translated lines for a recogniser in one form, so that the same ones are the same question. Those without text are left out."""
+    out = []
+    for one in lines:
+        try:
+            first, last, text = one
+            first, last, text = float(first), float(last), " ".join(text.split())
+        except (TypeError, ValueError, AttributeError):
+            raise ValueError("a line is its first and last second and its text") from None
+        if not 0 <= last - first < float("inf"):
+            raise ValueError("a line ends after it starts")
+        if text:
+            out.append((first, last, text))
+    return tuple(sorted(out))
 
 
 @dataclass(frozen=True)
@@ -366,6 +385,8 @@ def transcribe(
         if n in _kept(store, run):
             continue
         go_on()
-        _keep(store, run, n, piece, *_words(piece, recognizer.hear(piece.samples)))
+        # Pieces with the same sound are not the same question if a translation goes with them, so their place counts.
+        begin = (piece.first / RATE + seen.audio[position].start - seen.picture.start,) if getattr(recognizer, "lines", ()) else ()
+        _keep(store, run, n, piece, *_words(piece, recognizer.hear(piece.samples, *begin)))
     go_on()
     return _finish(store, run, pieces)

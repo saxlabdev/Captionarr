@@ -56,3 +56,28 @@ Asked for by the owner, as an exception to the reset above. The rules are an eng
 **Not chosen.** TMDB directly: another service, another key, and it would learn what is in the library. Image files beside the videos: the web process has no media, by decision 0014. Links from the browser to the services: the key would be in the page.
 
 **Going back.** Remove `captionarr/artwork.py` and its two addresses. The pages show a tile where a poster is missing.
+
+## 30 December 2026 · 0023 · The recogniser reads the translation of the moment first
+
+Approved by the owner as a trial. It holds only if it wins on the 54 test episodes; until then nothing of it is in `next`.
+
+**Decision.** Before each part is heard, the recogniser gets the lines that the subtitles for the Japanese audio have at that moment. Known names in them get the spelling of the dub first. The episode is heard once.
+
+**Why.** Names and terms are in nearly every translated subtitle, and at the right moment. A list of names for the whole episode made the recogniser write names that nobody said.
+
+**Rules.**
+
+- **The sound still decides the words.** The recogniser writes what it hears, and no word is copied from the translation by a rule. This narrows 0004 and replaces the choice between two hearings of 0017.
+- **Never captions of the dub.** Only a track whose words differ from the speech counts as a translation. Marked signs and lyrics are left out.
+- **Without a translation** a video is heard without anything.
+- **Speech on another computer** gets the lines too, and the permission on the page Access says so.
+
+**Evidence.** [#364](https://github.com/saxlabdev/Captionarr/issues/364): three made-up episodes with computer voices under real music, 69 places with a name or term. Right were 15 without anything, 44 with the list of the episode and 57 with the lines. Word error was 10.2%, 11.6% and 4.6%. The translation was made up too, and real ones differ more from the dub.
+
+**Risks.** The recogniser can write a word of the translation in place of the one that was said, most of all where music covers it. So words that only the translation has are counted in the test. A wrong spelling that no source corrects is copied. Hearing takes longer, because parts with different lines are not heard together.
+
+**Not chosen.** The names of the episode as a list: on the 54 episodes it wrote 254 names that the captions do not have, against 154 with two hearings ([#357](https://github.com/saxlabdev/Captionarr/issues/357)). Only the names of the moment: worse in the trial. A second hearing with names: two hearings to choose from, and a rule for each case.
+
+**Later.** Subtitles in other languages, Japanese ones and pictures, for videos without English text.
+
+**Going back.** Leave out `lines` where the recogniser is made. What was heard without them is still in the store.

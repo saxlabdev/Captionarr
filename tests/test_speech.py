@@ -416,6 +416,25 @@ class Speech(unittest.TestCase):
         self.assertEqual(words[0].end, chunks[0].end)  # a little too long is cut
         self.assertIsNone(words[1].start)
 
+    def test_only_a_recogniser_with_lines_is_told_where_a_piece_begins(self):
+        class Placed(Tones):
+            def __init__(self, lines=()):
+                super().__init__(language=f"{len(lines)} lines")
+                self.lines, self.places = lines, []
+
+            def hear(self, samples, *begin):
+                self.places.append(begin)
+                return super().hear(samples)
+
+        plain, told = Placed(), Placed([(0.0, 1.0, "Hello.")])
+        _, chunks = self.result(self.hear(plain))
+        self.assertEqual(set(plain.places), {()})
+        self.hear(told)
+        offset = self.seen.audio[0].start - self.seen.picture.start
+        for (begin,), chunk in zip(told.places, chunks, strict=True):
+            self.assertAlmostEqual(begin, chunk.start, places=6)
+        self.assertGreater(told.places[1][0], offset)
+
     def test_signals_stay_beside_their_words_and_change_nothing(self):
         class Unsure(Tones):
             """Says of every word how sure it is, and that a piece ends without speech."""

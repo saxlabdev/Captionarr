@@ -10,13 +10,14 @@ import functools
 import hashlib
 import importlib
 import itertools
+import json
 import os
 import pathlib
 from collections.abc import Iterable, Iterator, Mapping
 
 from . import align
 from .recognition import Request, Word
-from .speech import RATE, Limits, Passage
+from .speech import RATE, Limits, Passage, told
 
 NEEDED = ("config.json", "model.bin", "tokenizer.json")  # without the last one the library would go online for it
 # Every second is heard, in parts that end in a pause: windows that ended anywhere cost full stops and added words. The
@@ -34,7 +35,8 @@ LOST, SURE, EDGE = 3.0, 0.6, 0.2
 # The library names these, but uses none of them in batches.
 LIMITS = ("log_prob_threshold", "compression_ratio_threshold", "no_speech_threshold")
 COMPUTE = {"cuda": "float16", "cpu": "int8_float32"}  # by their full names; "int8" would mean another one on each
-ROOM = 200  # tokens of names. The library cuts what is longer than 223 without a word
+ROOM = 200  # tokens of translated lines. The library cuts what is longer than 223 without a word
+TOUCH = 0.3  # seconds of a line that have to be in a part, or the part is not given the line
 # The model that finds where each word begins. It stands beside the speech model.
 LETTERS, LETTERS_NEEDED = "wav2vec2-base-960h", ("model.onnx",)
 DEVICE = "CAPTIONARR_DEVICE"  # "cuda" for the graphics card, as without it, or "cpu" for the processor
@@ -106,8 +108,9 @@ def _digest(folder: pathlib.Path, needed=NEEDED) -> tuple[str, dict[str, tuple]]
 class Whisper:
     """A :class:`speech.Recognizer`. The model is loaded when a piece is heard, and not to look up old words.
 
-    ``prompt`` or ``names`` are given before every part. Names come with the most important first: those from the first
-    one without room on are left out, and the request holds what was sent."""
+    ``prompt`` is given before every part. ``lines`` are a translation of what is heard: the first and last second, from
+    the start of the picture, and the text. Each part is given those of its own moment, so that the model knows which
+    names and words to expect. The request holds a digest of them and never the text."""
 
     def __init__(
         self,
@@ -117,17 +120,12 @@ class Whisper:
         compute: str | None = None,
         language="en",
         prompt="",
-        names: Iterable[str] = (),
+        lines: Iterable[tuple[float, float, str]] = (),
     ):
         self.folder, self.language, self.prompt = pathlib.Path(folder), language, prompt
-        if isinstance(names, str):
-            raise ValueError("names are a list, not one text")
-        names = tuple(names)
-        if not all(isinstance(n, str) for n in names):
-            raise ValueError("every name is a text")
-        self.names = tuple(dict.fromkeys(name for n in names if (name := " ".join(n.split()))))
-        if self.names and prompt:
-            raise ValueError("give a prompt or names, not both")
+        self.lines = told(lines)
+        if self.lines and prompt:
+            raise ValueError("give a prompt or lines, not both")
         self._runtime = _library("ctranslate2")
         self.device = device or chosen()
         if self.device not in COMPUTE:
@@ -143,33 +141,24 @@ class Whisper:
         _library("onnxruntime")  # comes with faster-whisper, and its detector fails late without it
         how |= {"cut": {"most": MOST, **PAUSES}, "stuck": {"compression": STUCK, **AGAIN}}
         revision, self._read = _digest(self.folder)
-        prompt = self.prompt
-        self._sent = self._fitting()  # after the digest, so that a tokenizer replaced since then is noticed
-        if self._sent:
-            prompt = _list(self.names[: self._sent])
-            how["prompt_as"] = "names"
+        if self.lines:
+            which = hashlib.sha256(json.dumps(self.lines, ensure_ascii=False).encode()).hexdigest()
+            how["told"] = {"lines": which, "room": ROOM, "touch": TOUCH}
         how["lost"] = {"seconds": LOST, "probability": SURE, "edge": EDGE}
         letters, self._letters = _digest(self.folder.absolute().parent / LETTERS, LETTERS_NEEDED)
         how["starts"] = {"model": letters, "most": align.MOST, "around": align.AROUND}
-        return Request(versions, "whisper", revision, self.language, prompt, {}, how)
+        return Request(versions, "whisper", revision, self.language, self.prompt, {}, how)
 
-    def _fitting(self) -> int:
-        """How many names have room, whole and from the first one on, counted as the library does."""
-        if not self.names:
-            return 0
-        count = _library("tokenizers").Tokenizer.from_file(str(self.folder / "tokenizer.json"))
-        for many in range(1, len(self.names) + 1):
-            if len(count.encode(f" {_list(self.names[:many])}", add_special_tokens=False).ids) > ROOM:
-                return many - 1
-        return len(self.names)
+    def _given(self, begin: float, end: float) -> str:
+        """The lines of this moment. If there is no room for all, the first ones are left out, each as a whole."""
+        texts = [text for first, last, text in self.lines if first < end - TOUCH and last > begin + TOUCH]
+        while texts and len(self._count.encode(f" {' '.join(texts)}", add_special_tokens=False).ids) > ROOM:
+            del texts[0]
+        return " ".join(texts)
 
-    @property
-    def left_out(self) -> tuple[str, ...]:
-        """The names without room, which are not sent. Whoever shows a list of names can say so."""
-        if not self.names:
-            return ()
-        self.request()  # counts them, for the files whose digest it holds
-        return self.names[self._sent :]
+    @functools.cached_property
+    def _count(self):
+        return _library("tokenizers").Tokenizer.from_file(str(self.folder / "tokenizer.json"))
 
     def request(self) -> Request:
         return self._request
@@ -193,17 +182,22 @@ class Whisper:
             raise Missing(f"the model runs with {model.model.compute_type} here, not with {self.compute}")
         return model
 
-    def hear(self, samples: bytes) -> Iterator[Word | Passage | Limits]:
+    def hear(self, samples: bytes, begin: float = 0.0) -> Iterator[Word | Passage | Limits]:
         # As numbers and not as a file, which the library would decode once more with yet another library.
         sound = _library("numpy").frombuffer(samples, "<i2").astype("float32") / 32768
-        length, prompt = len(samples) / 2 / RATE, self.request().prompt
+        length = len(samples) / 2 / RATE
         version, model = _library("faster_whisper").__version__, self._model()
         yield Limits(dict.fromkeys(LIMITS), f"faster-whisper {version} uses none in batches")
         spoken = _voices(sound)
-        found = self._heard(model, sound, _cut(length, spoken), prompt)
-        for begin, end in _lost(spoken, [w for words, _ in found for w in words], length):
-            parts = _cut(end - begin, _voices(sound[int(begin * RATE) : int(end * RATE)]))
-            more = [one for one in self._heard(model, sound, [(begin + a, begin + b) for a, b in parts], "") if one[0]]
+        together: dict[str, list[tuple[float, float]]] = {}  # the library takes one text for all parts of a call
+        for a, b in _cut(length, spoken):
+            together.setdefault(self._given(begin + a, begin + b) or self.prompt, []).append((a, b))
+        found = [one for text, parts in together.items() for one in self._heard(model, sound, parts, text)]
+        # Parts that were heard together are not in the order of the sound.
+        words = sorted((w for words, _ in found for w in words), key=lambda w: w.start)
+        for first, last in _lost(spoken, words, length):
+            parts = _cut(last - first, _voices(sound[int(first * RATE) : int(last * RATE)]))
+            more = [one for one in self._heard(model, sound, [(first + a, first + b) for a, b in parts], "") if one[0]]
             sure = [w.confidence for words, _ in more for w in words]
             if sure and sum(sure) / len(sure) >= SURE:
                 found += more
@@ -241,12 +235,6 @@ class Whisper:
                 at = begin
             out += [_said(segment, at, begin, end) for segment in own]
         return out
-
-
-def _list(names: Iterable[str]) -> str:
-    """The model goes on in the style of what it is given. After a list that ends without a full stop, it leaves many
-    out."""
-    return f"{', '.join(names)}."
 
 
 def _voices(sound) -> list[tuple[float, float]]:

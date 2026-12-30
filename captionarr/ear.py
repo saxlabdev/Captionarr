@@ -3,7 +3,7 @@
     /ask   what the recogniser here would use: the ``Request`` with versions, model and settings
     /hear  the words of one piece of sound, if it would still use the same
 
-It answers only who has the key, hears one piece at a time and keeps nothing: no sound, no words, no names. It writes
+It answers only who has the key, hears one piece at a time and keeps nothing: no sound, no words, no lines. It writes
 no log of requests. The client is :mod:`captionarr.remote`.
 
     python3 -m captionarr.ear MODEL --key FILE [--listen ADDRESS] [--port PORT]
@@ -30,7 +30,7 @@ ABOUT = 1 << 20  # bytes for everything in a question but the sound
 LARGEST = ABOUT + 2 * speech.RATE * (speech.PIECE + 20)
 TOGETHER = 8  # connections
 PATIENCE = 20.0  # seconds without a byte
-GIVEN = {"language": str, "prompt": str, "names": list}
+GIVEN = {"language": str, "prompt": str, "lines": list}
 
 Make = Callable[..., Recognizer]
 
@@ -71,13 +71,12 @@ def _given(about: dict) -> dict:
     given = about["given"]
     if given.keys() != GIVEN.keys() or not all(isinstance(given[k], kind) for k, kind in GIVEN.items()):
         raise ValueError
-    if not all(isinstance(n, str) for n in given["names"]):
-        raise ValueError
+    speech.told(given["lines"])
     return given
 
 
 class Ear:
-    """Answers questions. ``make`` gives a recogniser for a language, a prompt and names."""
+    """Answers questions. ``make`` gives a recogniser for a language, a prompt and translated lines."""
 
     def __init__(self, make: Make):
         self.make, self._busy, self._last = make, threading.Lock(), (None, None)
@@ -94,6 +93,7 @@ class Ear:
             about = json.loads(about)
             given = _given(about)
             wanted = Request(**about["request"]) if path == "/hear" else None
+            begin = float(about.get("begin", 0.0))
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise Refusal(400, "form") from None
         if len(samples) % 2 or bool(samples) != (path == "/hear"):
@@ -104,10 +104,10 @@ class Ear:
             recognizer = self._recognizer(given)
             asked = recognizer.request()
             if wanted is None:
-                return {"request": asdict(asked), "left_out": list(getattr(recognizer, "left_out", ()))}
+                return {"request": asdict(asked)}
             if asked != wanted:
                 raise Refusal(409, "changed")
-            return {"heard": packed(recognizer.hear(samples))}
+            return {"heard": packed(recognizer.hear(samples, *([begin] if given["lines"] else [])))}
         except Refusal:
             raise
         except Exception as error:  # the reason may hold a path or a name, so only its kind is told

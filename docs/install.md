@@ -451,14 +451,15 @@ docker compose exec captionarr python3 -B tools/choose_sound.py /config/state
 
 **Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access of the
 [web interface](#the-web-interface), Captionarr first looks up the names of all shows in the library. AniList gets the
-title of a show where there is no number for it. For a large library this can take an hour or two, once. The speech
-model and the repair of the lines are then given those that the translation of the episode has. Without the permission nothing is asked. A subtitle that is
+title of a show where there is no number for it. For a large library this can take an hour or two, once. The names in the
+translation of the episode are then put into the right spelling, and the repair of the lines gets them too. Without the
+permission nothing is asked. A subtitle that is
 there already stays as it is.
 
 ## Hear on another computer
 
 Captionarr can run where the videos are and hear on another computer of yours that has a graphics card. Only the
-sound goes there, in pieces, and the names of characters if you use them. Without the setting nothing connects.
+sound goes there, in pieces, and the lines of the translated subtitle in the video. Without the setting nothing connects.
 
 **On the computer with the card**, from a clone, with a [model](#2-a-model) and the NVIDIA Container Toolkit. Put the
 address of that computer in your network into `.env` beside `compose.yaml`:
@@ -503,7 +504,7 @@ Then, in this order:
 `--model` is not needed any more, and no model on this computer; the healthcheck looks for the key instead. Without a
 container, set `CAPTIONARR_SPEECH` and `CAPTIONARR_SPEECH_KEY`, the path of the key file.
 
-- **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the names.
+- **Readable in your network:** with `http://`, whoever can listen there can read the sound, the words and the translated lines.
   The key is never sent. For encryption, put a proxy with HTTPS on the computer with the card and use its `https://`
   address. `http://` works only with private addresses.
 - **If the service cannot be reached, is busy or has another model now,** the work waits, and what was heard is kept.

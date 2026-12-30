@@ -318,7 +318,7 @@ class Demonstration(unittest.TestCase):
         self.assertEqual((self.work(), named.heard), (["skip"], 0))
         self.assertEqual(self.subtitle.read_bytes(), before)
 
-    def test_an_episode_is_heard_once_and_with_its_names(self):
+    def test_an_episode_is_heard_once_and_with_its_translation(self):
         terms, named = self.chosen(("Orrin", "wiki_metadata")), Named()
         self.assertEqual(self.go("names", terms=terms, hearing=lambda _: named, videos=True), "done")
         # The usual recogniser only compares the translation with the dub. Both outputs share the one hearing.
@@ -329,15 +329,6 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.go("names", terms=terms, hearing=lambda _: Named(broken=True), videos=True), "done")
         self.assertEqual((self.work(), self.work("video")), (["skip"], ["skip"]))
 
-    def test_without_names_first_only_the_repair_gets_them(self):
-        terms, writer = self.chosen(("Orrin", "wiki_metadata")), mock.Mock()
-        writer.decide.return_value = []
-        nobody = mock.Mock(side_effect=AssertionError)
-        with mock.patch.object(tool, "NAMES_FIRST", False):
-            self.assertEqual(self.go("names", terms=terms, hearing=nobody, writer=writer), "done")
-        self.assertEqual(writer.decide.call_args.args[3], ["Orrin"])
-        self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
-
     def test_a_hearing_with_names_that_fails_publishes_nothing_and_can_be_repeated(self):
         terms = self.chosen(("Orrin", "wiki_metadata"))
         self.assertEqual(self.go("names", terms=terms, hearing=lambda _: Named(broken=True)), "RuntimeError")
@@ -345,28 +336,40 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.go("names", terms=terms, hearing=lambda _: Named()), "done")
         self.assertEqual(self.listener.heard, 1)
 
-    def test_a_translation_chooses_the_names_of_the_hearing(self):
+    def test_the_lines_of_the_translation_go_to_the_hearing(self):
+        asked, writer = [], mock.Mock()
+        writer.decide.return_value = []
+
+        def hearing(lines):
+            asked.append(lines)
+            return Named()
+
         given = [("Orrin", "wiki_metadata"), ("Vess", "approved_community"), ("Quillon", "wiki_metadata")]
-        named, asked = Named(), []
+        self.assertEqual(self.go("names", terms=self.chosen(*given), hearing=hearing, writer=writer), "done")
+        ((*_, first), *_) = lines = asked[0]
+        self.assertTrue(first.startswith("meaning"))
+        self.assertTrue(any("Orrin" in text for *_, text in lines))
+        self.assertNotIn("Vess Inn", [text for *_, text in lines])  # a sign, that nobody says
+        self.assertEqual(writer.decide.call_args.args[3], ["Orrin", "Vess"])  # the repair gets the names too
+        found = {"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0, "lines": len(lines),
+                 "respelled": 0, "sources": {"wiki_metadata": 1, "approved_community": 1}}  # fmt: skip
+        self.assertEqual(self.of("names"), [found])
 
-        def hearing(chosen):
-            asked.append(chosen)
-            return named
+    def test_a_known_name_gets_the_spelling_of_the_dub_before_the_hearing(self):
+        asked, terms = [], self.chosen(("Orryn", "wiki_metadata"))
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda x: asked.append(x) or Named()), "done")
+        text = " ".join(text for *_, text in asked[0])
+        self.assertEqual((text.count("Orryn") > 0, text.count("Orrin")), (True, 0))
+        self.assertGreater(self.of("names")[0]["respelled"], 0)
 
-        self.assertEqual(self.go("names", terms=self.chosen(*given), hearing=hearing), "done")
-        self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
-        self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
-                                             "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
-        # Nothing that may be sent, or no translation: heard without names, and the usual subtitle
-        weak = self.chosen(("Orrin", "translation_evidence"), ("Vess", "suggestion"))
-        for name, found in (
-            ("names", weak), ("names", self.chosen(("Quillon", "wiki_metadata"))), ("plain", self.chosen(*given)),
-        ):  # fmt: skip
-            with self.subTest(name, terms=len(found)):
-                self.folder = self.root / f"{name}{len(found)}"
-                self.assertEqual(self.go(name, terms=found, hearing=mock.Mock(side_effect=AssertionError)), "done")
-                self.assertEqual([n["chosen"] for n in self.of("names")], [0])
-                self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
+    def test_without_names_the_lines_are_given_and_without_lines_nothing(self):
+        asked = []
+        self.assertEqual(self.go("names", hearing=lambda x: asked.append(x) or Named()), "done")
+        self.assertTrue(any("Orrin" in text for *_, text in asked[0]))
+        self.folder = self.root / "plain"
+        nobody = mock.Mock(side_effect=AssertionError)
+        self.assertEqual(self.go("plain", terms=self.chosen(("Orrin", "wiki_metadata")), hearing=nobody), "done")
+        self.assertEqual([(n["chosen"], n["lines"]) for n in self.of("names")], [(0, 0)])
 
     def test_a_known_mishearing_is_listed_for_review_and_changes_nothing(self):
         def terms(source="approved_community"):
@@ -410,8 +413,7 @@ class Demonstration(unittest.TestCase):
         terms = glossary.resolve([glossary.Spelling(t, t, "wiki_metadata", here) for t in ("Orrin", "Vess")], [], here)
         self.assertEqual(self.go("names", terms=terms, others=others,
                                  hearing=lambda chosen: asked.append(chosen) or Named()), "done")  # fmt: skip
-        self.assertEqual(asked, [["Vess"]])
-        self.assertEqual([(n["common"], n["other_lines"]) for n in self.of("names")], [(1, len(others))])
+        self.assertEqual([(n["chosen"], n["common"], n["other_lines"]) for n in self.of("names")], [(1, 1, len(others))])
         for path in (bad, self.root / "missing.ass", self.made / "names.mkv"):
             with self.subTest(path.name), self.assertRaises(tool.Held):
                 tool._others([str(one), str(path)])
@@ -520,7 +522,7 @@ class Demonstration(unittest.TestCase):
             self.assertEqual(self.go(), "done")
 
     def test_what_cannot_be_right_stops_before_the_publisher(self):
-        self.assertEqual(self.go(listener=mock.Mock(request=Listener().request, hear=lambda _: [])), "coverage")
+        self.assertEqual(self.go(listener=mock.Mock(request=Listener().request, hear=lambda _: [], lines=())), "coverage")
         self.assertFalse(self.subtitle.exists())
         self.assertEqual(self.installed(), [(False, "nothing")])
 
