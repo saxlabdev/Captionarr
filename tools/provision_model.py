@@ -23,6 +23,8 @@ it, as ``<name>.json``, so no file inside a model folder is one the library woul
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import http.client
 import json
@@ -188,11 +190,32 @@ def swap(staging: pathlib.Path, folder: pathlib.Path, fresh: pathlib.Path, recor
     shutil.rmtree(aside, ignore_errors=True)
 
 
+@contextlib.contextmanager
+def alone(into: pathlib.Path):
+    """Two runs would delete each other's half of a model. The system lets go of the lock when a run is killed."""
+    held = os.open(into, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("another run is fetching a model into the same folder") from None
+        except OSError:
+            pass  # some network drives have no locks for folders
+        yield
+    finally:
+        os.close(held)
+
+
 def missing(folder: pathlib.Path) -> list[str]:
     """What has to be fetched before a model of the catalogue can hear. What is there, whole or not, is left alone."""
     if folder.name not in MODELS:
         return []
-    return [name for name in (folder.name, LETTERS) if not _there(folder.with_name(name))]
+    names = dict.fromkeys((folder.name, LETTERS))
+    for name in names:
+        if folder.with_name(f".{name}.old").exists():
+            with alone(folder.parent):
+                recover(folder.with_name(name), folder.with_name(f".{name}.json"))
+    return [name for name in names if not _there(folder.with_name(name))]
 
 
 def _there(folder: pathlib.Path) -> bool:
@@ -217,7 +240,9 @@ def provision(name: str, into: pathlib.Path, source: str | None = None, force: b
     if name not in MODELS:
         raise Refused(f"there is no model called {name}; the catalogue holds {', '.join(sorted(MODELS))}")
     try:
-        return _provision(name, into, source or SOURCE, force)
+        into.mkdir(parents=True, exist_ok=True)
+        with alone(into):
+            return _provision(name, into, source or SOURCE, force)
     except OSError as error:
         raise Refused(f"{name} could not be put in place: {why(error)}") from error
 
@@ -230,7 +255,6 @@ def _provision(name: str, into: pathlib.Path, source: str, force: bool) -> str:
     recover(folder, fresh)
     if folder.exists() and any(folder.iterdir()) and not force:
         raise Refused(f"{name} is already there; say --force to fetch it again over itself")
-    into.mkdir(parents=True, exist_ok=True)
     staging = into / f".{name}"  # a folder of our own beside the target, so nothing half-built is ever the model
     if staging.exists():
         shutil.rmtree(staging)  # left by a run that did not finish

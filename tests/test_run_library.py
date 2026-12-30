@@ -1,6 +1,7 @@
 """C44: a library goes on by itself, as far as a person said so. Everything is made up."""
 
 import contextlib
+import fcntl
 import functools
 import hashlib
 import io
@@ -679,6 +680,81 @@ class Fetching(unittest.TestCase):
         self.ears()
         self.assertEqual((self.fetched, self.words), ([], []))
 
+    def test_neither_a_link_nor_an_empty_folder_is_taken_wrongly(self):
+        self.models.mkdir()
+        (self.models / "small").symlink_to(self.dir / "gone")
+        (self.models / provision_model.LETTERS).mkdir()
+        self.ears()
+        self.assertEqual((self.fetched, (self.models / "small").is_symlink()), (["model.onnx"], True))
+
+    def test_two_never_fetch_into_one_folder_at_once(self):
+        (self.models / ".small").mkdir(parents=True)
+        (self.models / ".small" / "model.bin.part").write_text("of the other one")
+        other = os.open(self.models, os.O_RDONLY)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with self.assertRaisesRegex(tool.Missing, "another run"):
+            self.ears()
+        self.assertEqual(((self.models / ".small" / "model.bin.part").exists(), self.fetched), (True, []))
+        os.close(other)
+        self.now += tool.REST
+        self.ears()
+        provision_model.check("small", self.models)
+
+    def test_after_a_forced_fetch_that_was_killed_the_old_model_is_used(self):
+        for new in (False, True):  # whether the new one was in place, without its record
+            with self.subTest(new=new):
+                shutil.rmtree(self.models, ignore_errors=True)
+                self.start("small")()
+                (self.models / "small").rename(self.models / ".small.old")
+                if new:
+                    (self.models / "small").mkdir()
+                    (self.models / "small" / "model.bin").write_text("the new one")
+                    (self.models / ".small.json").write_text("{}")
+                self.fetched.clear()
+                self.start("small")()
+                self.assertEqual((self.fetched, (self.models / ".small.old").exists()), ([], False))
+                provision_model.check("small", self.models)
+
+    def test_a_folder_that_cannot_be_read_is_said_without_its_path(self):
+        with mock.patch.object(provision_model, "missing", side_effect=PermissionError(13, "Permission denied", str(self.dir))):
+            with self.assertRaises(tool.Missing) as no:
+                self.ears()
+        self.assertIn("Permission denied", str(no.exception))
+        self.assertNotIn(str(self.dir), str(no.exception))
+
+    def run_it(self, turns=2):
+        """The program itself, until it would wait for the last time."""
+        said, waits = io.StringIO(), []
+
+        def wait(seconds):
+            waits.append(presence.seen(self.dir / "state"))
+            self.now += seconds
+            if self.now > turns * tool.PAUSE:
+                raise KeyboardInterrupt
+
+        real = mock.Mock(side_effect=lambda folder, **how: mock.Mock(device="cuda", request=lambda: None))
+        with mock.patch.object(tool, "Whisper", real), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said), \
+                mock.patch.object(tool.rewrite, "chosen", return_value=None):  # fmt: skip
+            tool.main([str(self.dir / "state"), str(self.dir / "out"), "--model", str(self.models / "small")], wait=wait)
+        self.assertNotIn(str(self.dir), said.getvalue())
+        return said.getvalue(), waits
+
+    def test_the_program_fetches_it(self):
+        said, waits = self.run_it()
+        self.assertIn("Fetching the model small", said)
+        self.assertNotIn("model", waits)
+        provision_model.check("small", self.models)
+
+    def test_the_program_goes_on_waiting_when_it_cannot(self):
+        shutil.rmtree(self.mirror)
+        said, waits = self.run_it(turns=3)
+        self.assertEqual((set(waits), said.count("could not be fetched")), ({"model"}, 1))
+
+    def test_the_program_fetches_nothing_when_another_computer_hears(self):
+        with mock.patch.dict(os.environ, {"CAPTIONARR_SPEECH": "http://192.168.1.20:8687"}):
+            self.run_it()
+        self.assertEqual((self.fetched, self.models.exists()), ([], False))
+
     def test_a_model_of_ones_own_is_not_looked_for(self):
         self.start("my-own")()
         self.assertEqual(self.fetched, [])
@@ -697,7 +773,7 @@ class Fetching(unittest.TestCase):
             said.append(str(no.exception))
             self.assertEqual(self.fetched.count("model.bin"), many)
         self.assertEqual(len(set(said)), 1)
-        self.assertIn("could not be fetched", said[0])
+        self.assertIn("not here yet", said[0])
         self.assertNotIn(str(self.dir), said[0])
         self.assertFalse((self.models / "small").exists())
         (self.mirror / "model.bin").write_bytes(b"made up")

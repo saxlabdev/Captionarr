@@ -73,7 +73,7 @@ class Local:
                 provision_model.provision(name, self.folder.parent)
         except (provision_model.Refused, OSError) as error:
             text = str(error) if isinstance(error, provision_model.Refused) else provision_model.why(error)
-            self.failed = time.monotonic(), f"the speech model could not be fetched: {text}"
+            self.failed = time.monotonic(), f"the speech model is not here yet: {text}"
             raise Missing(self.failed[1]) from None
         return recognizer
 

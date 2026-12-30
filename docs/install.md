@@ -23,7 +23,7 @@ docker compose up -d
 docker compose ps
 ```
 
-- **The first start fetches the speech model,** about 2 GB. The dashboard says so. Without a network, [fetch it before](#a-speech-model).
+- **The first start fetches the speech model,** about 2 GB. The dashboard says so, and the container counts as `unhealthy` until it is there. Without a network, [fetch it before](#a-speech-model).
 - **Folders:** `./media` is read only, `./models` gets the speech model, and `./config` holds everything else that Captionarr writes. Name others with `CAPTIONARR_MODELS`, `CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`. Inside they are `/models`, `/config` and `/media`.
 - **NVIDIA card:** `docker build -t captionarr:gpu --target gpu .`, and use the commented lines in `compose.yaml`.
 - **The container waits** until you have [named your folders](#make-the-library) and asked for a sample. `docker compose logs captionarr` says what for, without names.
@@ -61,7 +61,7 @@ gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 --repo sax
 
 ## On Unraid
 
-1. **Get the model** into the folder for models. Only `v0.1.0-pre.4` needs this step; a newer image fetches a missing model by itself. No Python is needed on the host:
+1. **Get the model** into the folder for models. Only `v0.1.0-pre.4` needs this step; a newer image fetches a missing model by itself, if Models is read-write. No Python is needed on the host:
 
    ```sh
    docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
@@ -77,7 +77,7 @@ gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 --repo sax
    | Config | `/config` | read-write | state, keys and everything Captionarr writes |
    | Media | `/media` | read-only | the videos; never changed |
 
-3. **Say what hears.** With an NVIDIA card, build the GPU image as [above](#run-in-a-container), change the Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to the ExtraParams. With [another computer](#hear-on-another-computer), set `CAPTIONARR_SPEECH` and leave `CAPTIONARR_SPEECH_KEY=/config/speech.key`; no model is needed then. With neither, set `CAPTIONARR_DEVICE=cpu`. For another model, change `CAPTIONARR_MODEL`. **With an image that you built yourself,** run step 1 again with that image and with `wav2vec2-base-960h`, and use your own `captionarr:web` in step 5, because both must have the same version.
+3. **Say what hears.** With an NVIDIA card, build the GPU image as [above](#run-in-a-container), change the Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to the ExtraParams. With [another computer](#hear-on-another-computer), set `CAPTIONARR_SPEECH` and leave `CAPTIONARR_SPEECH_KEY=/config/speech.key`; no model is needed then. With neither, set `CAPTIONARR_DEVICE=cpu`. For another model, change `CAPTIONARR_MODEL`. **With an image that you built yourself,** use your own `captionarr:web` in step 5, because both must have the same version.
 4. **With an image newer than `v0.1.0-pre.4`,** put [your OpenRouter key](#the-key-for-the-repair) into `openrouter.key` in the Config folder.
 5. **Start the web interface** after that container, because it needs the library that the container makes. Leave out `CAPTIONARR_SPEECH` without a speech service. Your own `captionarr:web` comes from `docker build -t captionarr:web --target web .`:
 
@@ -120,7 +120,7 @@ For the web interface: `pip install -r requirements-web.txt`, build the pages as
 
 ## A speech model
 
-**`run_library.py` fetches the model that it was told to use, if it is missing,** and tries again every 10 minutes if that fails. It never replaces a model that is there, and it fetches none with a speech service on another computer. That computer and `demonstrate_episode.py` need it fetched by hand.
+**`run_library.py` fetches the model that it was told to use, if it is missing and in the table below,** and tries again every 10 minutes if that fails. It never replaces a model that is there, and it fetches none with a speech service on another computer. That computer and `demonstrate_episode.py` need it fetched by hand.
 
 `provision_model.py` does the same by hand, for a computer without a network or for another model. It takes a fixed version and checks the size and SHA-256 of every file. If it fails, nothing is left behind: run it again. `--force` replaces a model, and `--check` proves one that is there.
 

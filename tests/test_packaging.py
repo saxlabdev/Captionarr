@@ -64,7 +64,7 @@ class ComposeTest(unittest.TestCase):
 
     def test_the_three_volumes_are_the_ones_the_tools_use(self):
         for line in (
-            ":/models:ro",
+            "\n      - ${CAPTIONARR_MODELS:-./models}:/models\n",
             ":/config",
             ":/media:ro",
         ):
