@@ -21,7 +21,7 @@ from .access import Access, Refused
 class Share:
     recipient: str
     purpose: str
-    address: str  # the name of the computer that gets it
+    address: str  # the name of the computer that gets it. "*." is for every one directly below
     sends: str  # what leaves, in words for a person
 
     @property
@@ -51,6 +51,15 @@ ANILIST = Share(  # decision 0018
     " sees your internet address, and that Captionarr is asking.",
 )  # fmt: skip
 
+# Decision 0021, for an installation with one user. Its purpose is another one, so the question at setup leaves it out.
+FANDOM = Share(
+    "Fandom", "names from the fan wiki of a show", "*.fandom.com",
+    "Guesses at the address of the wiki, made of the titles of a show or film, and names of its characters, to see"
+    " whether it is the right one. Then only the names of its pages are read. Like every website, it also sees your"
+    " internet address, and that Captionarr is asking. Its terms forbid programs that read it. Allow this only if you"
+    " are the only user here and accept that.",
+)  # fmt: skip
+
 OPENROUTER = Share(  # decision 0020
     "OpenRouter", "repair of misheard lines", "openrouter.ai",
     "All lines that were heard in an episode, the lines of its translation at the same moments, and names of its"
@@ -58,7 +67,7 @@ OPENROUTER = Share(  # decision 0020
     " those that say they keep nothing for themselves. It costs money, from your own account there.",
 )  # fmt: skip
 
-KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST, OPENROUTER)
+KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST, FANDOM, OPENROUTER)
 
 
 @dataclass(frozen=True)

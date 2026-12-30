@@ -60,6 +60,7 @@ class Spelling:
     accepted: tuple[str, ...] = field(default=(), repr=False)  # other right forms, left as they are
     misheard: tuple[str, ...] = field(default=(), repr=False)  # wrong forms, only ever proposed for repair
     episodes: frozenset[str] = field(default=frozenset(), repr=False)  # whose dub captions spell it so
+    whole: bool = False  # a part of it that stands alone is not this name
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,7 @@ class Term:
     accepted: tuple[str, ...] = field(repr=False)
     misheard: tuple[str, ...] = field(repr=False)
     flags: tuple[str, ...]
+    whole: bool = False  # see ``Spelling``. Only if all sources say so
 
 
 def _plain(text) -> bool:
@@ -218,7 +220,7 @@ def _term(name: str | None, mine: list[Choice], here: list[Spelling], *, gone: b
     inherited = here[0].text if here and here[0].source != "suggestion" else None
     return Term(
         name, first.text, first.source, first.scope, inherited, tuple(_flags(here)), tuple(mine), tuple(others),
-        tuple(accepted), tuple(wrong), tuple(flags),
+        tuple(accepted), tuple(wrong), tuple(flags), bool(here) and all(s.whole for s in here),
     )  # fmt: skip
 
 
