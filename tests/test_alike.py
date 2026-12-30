@@ -21,6 +21,8 @@ class Pairs(unittest.TestCase):
             ("The bridge, the brige.", "The bridge.", []),  # the line has the word
             ("Orrin\u2019s brige.", "Orrin's bridge!", [("brige", "bridge")]),
             ("This is then.", "These are than.", []),  # small words say nothing
+            ("The bridge fell.", "The bridge had a brige.", []),  # the translation has it as well
+            ("Bo ran.", "Bow ran.", []),  # too short to tell
             ("We crossed.", "", []),
             ("", "Bridge", []),
         ):
