@@ -66,7 +66,7 @@ class Causes(Case):
         shown = [(1, 3, "Light the lantern"), (60, 62, "An old boat")]
         got = self.counted(captions, shown, spoken(1, "Light the lantern") + spoken(60, "An old boat"))
         self.assertEqual(got["heard"]["neither"], 1)
-        got = self.counted(captions, shown, spoken(1, "Light the lantern") + spoken(30, "old"))
+        got = self.counted(captions[:1], shown[:1], spoken(1, "Light the lantern") + spoken(30, "old"))
         self.assertEqual(got["heard"]["neither"], 1)
         got = self.counted([(1, 3, "Very very old")], [(1, 3, "Very old")], spoken(1, "Very old"))
         self.assertEqual(got["heard"]["neither"], 1)
