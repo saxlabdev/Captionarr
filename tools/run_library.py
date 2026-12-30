@@ -36,11 +36,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from captionarr import folders, jobs, library, lookup, orders, presence, recognition, remote, rewrite, speech  # noqa: E402
 from captionarr.store import Store, StoreError  # noqa: E402
 from captionarr.whisper import Changed, Missing, Whisper  # noqa: E402
+from tools import provision_model  # noqa: E402
 from tools.make_subtitles import CLOSED, FOR_ALL, Maker, _allowed, _closed, _named  # noqa: E402
 from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped, why  # noqa: E402
 
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
 WORKER = "library"  # only this program claims work under this name, and only one of it runs
+REST = 600.0  # seconds after a model could not be fetched. It is large, and the reason rarely passes at once
 BLINK = 5.0  # seconds between two looks for a new answer
 PATIENCE = 4000.0  # seconds that videos wait for the names of their show. A service that refuses is mostly asked again in an hour
 FAILURES = 3  # so many videos may fail before a sample is given up
@@ -50,6 +52,30 @@ WAITS = ((Refused, "not_allowed"), (remote.Away, "service_away"), ((Missing, Cha
 HELD = {None: "closed", "permission": "not_allowed", "another_worker": "another_run", "refused": "key", "clock": "clock",
         **{word: word for word in rewrite.Stopped.WHY}}  # fmt: skip
 BROKEN = (RuntimeError, MemoryError)  # of the speech model: a full graphics card, or one of its libraries is missing
+
+
+class Local:
+    """Makes a recogniser for this computer. If its model is missing and in the catalogue, it is fetched first."""
+
+    def __init__(self, folder, say, shows=lambda word: None):
+        self.folder, self.say, self.shows = pathlib.Path(folder).absolute(), say, shows
+        self.failed: tuple[float, str] | None = None
+
+    def __call__(self, **how):
+        recognizer = Whisper(self.folder, **how)  # says first whether there is a card, so nothing is fetched in vain
+        try:
+            for name in provision_model.missing(self.folder):
+                if self.failed and time.monotonic() - self.failed[0] < REST:
+                    raise Missing(self.failed[1])
+                size = sum(one[0] for one in provision_model.MODELS[name]["files"].values())
+                self.shows("fetching")
+                self.say(f"Fetching the model {name}, {size / 2**20:.0f} MiB. This is done once")
+                provision_model.provision(name, self.folder.parent)
+        except (provision_model.Refused, OSError) as error:
+            text = str(error) if isinstance(error, provision_model.Refused) else provision_model.why(error)
+            self.failed = time.monotonic(), f"the speech model is not here yet: {text}"
+            raise Missing(self.failed[1]) from None
+        return recognizer
 
 
 class Worker:
@@ -298,7 +324,8 @@ def main(argv=None, wait=time.sleep) -> int:
     parser.add_argument("state", help="the state folder of read_library.py")
     parser.add_argument("out", nargs="?", help="the folder for the subtitles, outside every library folder")
     parser.add_argument("--beside", action="store_true", help="put each next to its video, in place of such a folder")
-    parser.add_argument("--model", help="folder of a faster-whisper model. Not used with CAPTIONARR_SPEECH")
+    parser.add_argument("--model", help="folder of a faster-whisper model, which is fetched if"
+                        " it is missing and provision_model.py knows its name. Not used with CAPTIONARR_SPEECH")  # fmt: skip
     parser.add_argument("--offer", action="append", metavar="FOLDER", help="the web interface may add this folder, or"
                         " one directly in it, to the library. Without it, CAPTIONARR_OFFER names one")  # fmt: skip
     parser.add_argument("--signs", action="store_true", help="also show translated signs and lyrics at the top")
@@ -333,10 +360,12 @@ def main(argv=None, wait=time.sleep) -> int:
 
         offers = args.offer or [f for f in [os.environ.get("CAPTIONARR_OFFER")] if f]
 
-        def ears(**how):
-            return remote.chosen(args.state, lambda **here: Whisper(args.model, **here))(**how)
-
         with Store(args.state) as store, presence.Presence(args.state) as here:
+            local = args.model and Local(args.model, lambda t: print(t, flush=True), here.says)
+
+            def ears(**how):
+                return remote.chosen(args.state, local)(**how)
+
             jobs.recover(store, gone=WORKER)  # of one that was ended in the middle of an episode
             Worker(store, args.state, out, ears, lambda t: print(t, flush=True), args.signs, here.says, here.timed,
                    offers, lambda: rewrite.chosen(args.state)).run(wait)  # fmt: skip

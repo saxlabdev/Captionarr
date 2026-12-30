@@ -1,11 +1,17 @@
 """C44: a library goes on by itself, as far as a person said so. Everything is made up."""
 
 import contextlib
+import fcntl
 import functools
+import hashlib
 import io
 import itertools
 import os
+import pathlib
+import shutil
 import sqlite3
+import tempfile
+import unittest
 from unittest import mock
 
 from captionarr import folders, jobs, library, lookup, online, orders, presence, remote, rewrite, sharing, store as st
@@ -13,7 +19,7 @@ from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
 from tests.test_make_subtitles import ONE, TWO, Case
-from tools import run_library as tool
+from tools import provision_model, run_library as tool
 
 
 class Enough(Exception):
@@ -617,6 +623,198 @@ class Running(Case):
         with mock.patch.object(library, "SETTLED", 0.0), self.assertRaises(Enough):
             self.worker.run(wait)
         self.assertEqual((waits, len(self.subtitles())), ([tool.BLINK] * 3, 1))
+
+
+class Fetching(unittest.TestCase):
+    """A model that is missing is fetched, from an imaginary place."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.models, self.said, self.words, self.now = self.dir / "models", [], [], 0.0
+        size = lambda body: (len(body), hashlib.sha256(body).hexdigest())
+        spec = {"repo": "acme/speech", "commit": "0" * 40}
+        catalogue = {"small": spec | {"files": {name: size(b"made up") for name in provision_model.NEEDED}},
+                     provision_model.LETTERS: spec | {"folder": "onnx/", "files": {"model.onnx": size(b"letters")}}}  # fmt: skip
+        self.mirror = self.dir / "mirror/acme/speech/resolve" / ("0" * 40)
+        (self.mirror / "onnx").mkdir(parents=True)
+        for name in provision_model.NEEDED:
+            (self.mirror / name).write_bytes(b"made up")
+        (self.mirror / "onnx/model.onnx").write_bytes(b"letters")
+        self.fetched = []
+        real = provision_model.fetch
+        for patch in (mock.patch.dict(provision_model.MODELS, catalogue, clear=True),
+                      mock.patch.object(provision_model, "SOURCE", str(self.dir / "mirror")),
+                      mock.patch.object(provision_model, "fetch", lambda *a: (self.fetched.append(a[1].name), real(*a))),
+                      mock.patch.object(tool, "Whisper", self.whisper),
+                      mock.patch.object(tool.time, "monotonic", lambda: self.now)):  # fmt: skip
+            self.enterContext(patch)
+        self.ears = self.start("small")
+
+    def start(self, name):
+        return tool.Local(self.models / name, self.said.append, self.words.append)
+
+    def whisper(self, folder, **how):
+        return folder, how
+
+    def test_it_is_fetched_once_with_the_one_for_the_starts(self):
+        self.assertEqual(self.ears(names=("Orrin",)), (self.models / "small", {"names": ("Orrin",)}))
+        self.assertEqual(sorted(self.fetched), ["config.json", "model.bin", "model.onnx", "tokenizer.json"])
+        for name in provision_model.MODELS:
+            provision_model.check(name, self.models)
+        self.assertEqual((self.words, len(self.said)), (["fetching"] * 2, 2))
+        self.start("small")(), self.ears()
+        self.assertEqual((len(self.fetched), len(self.said)), (4, 2))
+        self.assertNotIn(str(self.dir), "".join(self.said))
+
+    def test_only_the_missing_one_is_fetched(self):
+        self.ears()
+        shutil.rmtree(self.models / provision_model.LETTERS)
+        self.fetched.clear()
+        self.start("small")()
+        self.assertEqual(self.fetched, ["model.onnx"])
+
+    def test_what_is_there_is_never_replaced(self):
+        for name in ("small", provision_model.LETTERS):
+            (self.models / name).mkdir(parents=True)
+            (self.models / name / "own").write_text("mine")
+        self.ears()
+        self.assertEqual((self.fetched, self.words), ([], []))
+
+    def test_neither_a_link_nor_an_empty_folder_is_taken_wrongly(self):
+        self.models.mkdir()
+        (self.models / "small").symlink_to(self.dir / "gone")
+        (self.models / provision_model.LETTERS).mkdir()
+        self.ears()
+        self.assertEqual((self.fetched, (self.models / "small").is_symlink()), (["model.onnx"], True))
+
+    def test_two_never_fetch_into_one_folder_at_once(self):
+        (self.models / ".small").mkdir(parents=True)
+        (self.models / ".small" / "model.bin.part").write_text("of the other one")
+        other = os.open(self.models, os.O_RDONLY)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with self.assertRaisesRegex(tool.Missing, "another run"):
+            self.ears()
+        self.assertEqual(((self.models / ".small" / "model.bin.part").exists(), self.fetched), (True, []))
+        os.close(other)
+        self.now += tool.REST
+        self.ears()
+        provision_model.check("small", self.models)
+
+    def test_a_model_that_a_person_puts_there_meanwhile_is_kept(self):
+        real = provision_model.fetch
+
+        def meanwhile(url, path, *more):
+            real(url, path, *more)
+            (self.models / "small").mkdir(exist_ok=True)
+            (self.models / "small" / "own").write_text("mine")
+
+        with mock.patch.object(provision_model, "fetch", meanwhile), self.assertRaisesRegex(tool.Missing, "already there"):
+            self.ears()
+        self.assertEqual((self.models / "small" / "own").read_text(), "mine")
+        self.assertFalse((self.models / ".small").exists())
+
+    def test_a_leftover_that_cannot_be_removed_keeps_no_model_from_being_used(self):
+        self.ears()
+        (self.models / ".small.old").mkdir()
+        with mock.patch.object(provision_model, "recover", side_effect=OSError(30, "Read-only file system")):
+            self.start("small")()
+
+    def test_a_leftover_is_left_alone_while_another_run_works(self):
+        self.ears()
+        (self.models / ".small.old").mkdir()
+        other = os.open(self.models, os.O_RDONLY)
+        self.addCleanup(os.close, other)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with self.assertRaisesRegex(tool.Missing, "another run"):
+            self.start("small")()
+        self.assertTrue((self.models / ".small.old").exists())
+
+    def test_after_a_forced_fetch_that_was_killed_the_old_model_is_used(self):
+        for new in (False, True):  # whether the new one was in place, without its record
+            with self.subTest(new=new):
+                shutil.rmtree(self.models, ignore_errors=True)
+                self.start("small")()
+                (self.models / "small").rename(self.models / ".small.old")
+                if new:
+                    (self.models / "small").mkdir()
+                    (self.models / "small" / "model.bin").write_text("the new one")
+                    (self.models / ".small.json").write_text("{}")
+                self.fetched.clear()
+                self.start("small")()
+                self.assertEqual((self.fetched, (self.models / ".small.old").exists()), ([], False))
+                provision_model.check("small", self.models)
+
+    def test_a_folder_that_cannot_be_read_is_said_without_its_path(self):
+        with mock.patch.object(provision_model, "missing", side_effect=PermissionError(13, "Permission denied", str(self.dir))):
+            with self.assertRaises(tool.Missing) as no:
+                self.ears()
+        self.assertIn("Permission denied", str(no.exception))
+        self.assertNotIn(str(self.dir), str(no.exception))
+
+    def run_it(self, turns=2):
+        """The program itself, until it would wait for the last time."""
+        said, waits = io.StringIO(), []
+
+        def wait(seconds):
+            waits.append(presence.seen(self.dir / "state"))
+            self.now += seconds
+            if self.now > turns * tool.PAUSE:
+                raise KeyboardInterrupt
+
+        real = mock.Mock(side_effect=lambda folder, **how: mock.Mock(device="cuda", request=lambda: None))
+        with mock.patch.object(tool, "Whisper", real), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said), \
+                mock.patch.object(tool.rewrite, "chosen", return_value=None):  # fmt: skip
+            tool.main([str(self.dir / "state"), str(self.dir / "out"), "--model", str(self.models / "small")], wait=wait)
+        self.assertNotIn(str(self.dir), said.getvalue())
+        return said.getvalue(), waits
+
+    def test_the_program_fetches_it(self):
+        said, waits = self.run_it()
+        self.assertIn("Fetching the model small", said)
+        self.assertNotIn("model", waits)
+        provision_model.check("small", self.models)
+
+    def test_the_program_goes_on_waiting_when_it_cannot(self):
+        shutil.rmtree(self.mirror)
+        said, waits = self.run_it(turns=3)
+        self.assertEqual((set(waits), said.count("could not be fetched")), ({"model"}, 1))
+
+    def test_the_program_fetches_nothing_when_another_computer_hears(self):
+        with mock.patch.dict(os.environ, {"CAPTIONARR_SPEECH": "http://192.168.1.20:8687"}):
+            self.run_it()
+        self.assertEqual((self.fetched, self.models.exists()), ([], False))
+
+    def test_a_model_of_ones_own_is_not_looked_for(self):
+        self.start("my-own")()
+        self.assertEqual(self.fetched, [])
+
+    def test_without_a_card_nothing_is_fetched(self):
+        with mock.patch.object(tool, "Whisper", side_effect=tool.Missing("no card")), self.assertRaises(tool.Missing):
+            self.ears()
+        self.assertEqual(self.fetched, [])
+
+    def test_after_a_failure_it_rests_and_says_the_same(self):
+        (self.mirror / "model.bin").write_bytes(b"mad3 up")
+        said = []
+        for self.now, many in ((0.0, 1), (tool.REST - 1, 1), (tool.REST, 2)):
+            with self.assertRaises(tool.Missing) as no:
+                self.ears()
+            said.append(str(no.exception))
+            self.assertEqual(self.fetched.count("model.bin"), many)
+        self.assertEqual(len(set(said)), 1)
+        self.assertIn("not here yet", said[0])
+        self.assertNotIn(str(self.dir), said[0])
+        self.assertFalse((self.models / "small").exists())
+        (self.mirror / "model.bin").write_bytes(b"made up")
+        self.now += tool.REST
+        self.ears()
+        provision_model.check("small", self.models)
+
+    def test_a_full_disk_is_noticed_before(self):
+        with mock.patch.object(provision_model.shutil, "disk_usage", return_value=mock.Mock(free=20)):
+            with self.assertRaisesRegex(tool.Missing, "free"):
+                self.ears()
+        self.assertEqual(self.fetched, [])
 
 
 class Answers(Case):

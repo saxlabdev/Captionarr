@@ -47,7 +47,8 @@ class UnraidTemplateTest(unittest.TestCase):
             if found:
                 mounts[found.group(1)] = found.group(2) or "rw"
         in_template = {target: c.get("Mode") for target, c in self.paths.items()}
-        self.assertEqual(mounts, {"/models": "ro", "/config": "rw", "/media": "ro"})
+        self.assertEqual(mounts, {"/models": "rw",  # a missing model is fetched into it
+                                   "/config": "rw", "/media": "ro"})
         self.assertEqual(in_template, mounts)
 
     def test_the_host_defaults_are_on_the_appdata_and_media_shares(self):
@@ -131,7 +132,7 @@ class UnraidTemplateTest(unittest.TestCase):
     def test_the_provisioner_and_the_mounts_land_on_the_same_model_folder(self):
         source = (ROOT / "tools" / "provision_model.py").read_text(encoding="utf-8")
         self.assertRegex(source, r'--into"[^\n]*default=pathlib\.Path\("models"\)')
-        self.assertIn("${CAPTIONARR_MODELS:-./models}:/models:ro", self.main)
+        self.assertIn("${CAPTIONARR_MODELS:-./models}:/models\n", self.main)
         self.assertIn("/mnt/user/appdata/captionarr/models:/models", self.text)
         self.assertIn("provision_model.py large-v3-turbo --into /models", self.text)
         self.assertTrue(self.paths["/models"].get("Default").endswith("/models"))

@@ -4,8 +4,8 @@
 #   docker build -t captionarr:gpu --target gpu .        # the same code with CUDA 12 cuBLAS and cuDNN 9
 #   docker build -t captionarr:web --target web .        # the web interface, without FFmpeg and speech
 #
-# Models are never copied into an image. They live in the /models volume and are fetched by
-# tools/provision_model.py, the only code in the project that opens a network connection.
+# Models are never copied into an image. They live in the /models volume and are fetched into it
+# at the first start, or before by tools/provision_model.py.
 #
 # The base image is pinned by tag and digest (the multi-architecture index), and the direct speech
 # packages are pinned by requirements-speech.txt. Transitive packages and Debian's ffmpeg are not

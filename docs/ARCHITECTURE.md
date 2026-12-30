@@ -93,7 +93,7 @@ A picture that was encoded again is the same source. So is another mix of the sa
 - **Every piece is heard for itself** by a freshly loaded model with the same seed, in parts of at most 29.9 seconds that end in a pause. So it does not matter whether a run was interrupted.
 - **A part that repeats itself is heard once more.** So is a place where a voice was found for 3 seconds without words.
 - **Starts come from a second model,** which matches letters to the sound. Ends stay as heard: [taking them from it](benchmarks/README.md) was worse.
-- **Models are local folders.** Nothing is downloaded while hearing, and changed model files stop the run.
+- **Models are local folders.** `run_library` fetches a missing one of the catalogue before it hears, checked by size and SHA-256, and never replaces one that is there. Nothing is downloaded while hearing, and changed model files stop the run.
 - **Nothing changes in silence.** A missing graphics card is an error, and the processor hears only if it is chosen.
 - **On another computer** the same steps run through `ear` and `remote`. Questions and answers are signed, and the key is never sent. If the service is away, the work waits and never moves to this computer.
 
