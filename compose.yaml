@@ -2,13 +2,13 @@
 #
 #   docker build -t captionarr .   # or let `docker compose up -d` build it (target standard)
 #   mkdir -p models config media
-#   python3 -B tools/provision_model.py large-v3-turbo --into models   # the one network step, on the host
 #   docker compose up -d
 #
 # What hears has to be chosen: a graphics card (NVIDIA below), another computer with one (CAPTIONARR_SPEECH), or the
 # processor of this one, which is much slower (CAPTIONARR_DEVICE=cpu in .env). Until then the healthcheck fails.
 #
-# This container connects only to what you allow on the page Access. OpenRouter, which repairs misheard lines, is needed:
+# If the speech model is missing from the models folder, the container fetches it once from Hugging Face, about 2 GB.
+# Apart from that it connects only to what you allow on the page Access. OpenRouter, which repairs misheard lines, is needed:
 # put your key there into config/openrouter.key. It runs run_library.py, which makes nothing until you say so
 # (docs/install.md). The other tools run through it:
 #
@@ -43,7 +43,7 @@ services:
       CAPTIONARR_SPEECH_KEY: /config/speech.key
       CAPTIONARR_REPAIR_KEY: /config/openrouter.key
     volumes:
-      - ${CAPTIONARR_MODELS:-./models}:/models:ro
+      - ${CAPTIONARR_MODELS:-./models}:/models
       - ${CAPTIONARR_CONFIG:-./config}:/config
       - ${CAPTIONARR_MEDIA:-./media}:/media:ro
     healthcheck:

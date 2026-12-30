@@ -18,13 +18,13 @@ Then, for all of them: [the web interface](#the-web-interface), [the key](#the-k
 ```sh
 docker build -t captionarr .
 mkdir -p models config media
-python3 -B tools/provision_model.py large-v3-turbo --into models
 echo CAPTIONARR_DEVICE=cpu >> .env      # only to hear with the processor
 docker compose up -d
 docker compose ps
 ```
 
-- **Folders:** `./models` and `./media` are read only, and `./config` holds everything that Captionarr writes. Name others with `CAPTIONARR_MODELS`, `CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`. Inside they are `/models`, `/config` and `/media`.
+- **The first start fetches the speech model,** about 2 GB. The dashboard says so. Without a network, [fetch it before](#a-speech-model).
+- **Folders:** `./media` is read only, `./models` gets the speech model, and `./config` holds everything else that Captionarr writes. Name others with `CAPTIONARR_MODELS`, `CAPTIONARR_CONFIG` and `CAPTIONARR_MEDIA`. Inside they are `/models`, `/config` and `/media`.
 - **NVIDIA card:** `docker build -t captionarr:gpu --target gpu .`, and use the commented lines in `compose.yaml`.
 - **The container waits** until you have [named your folders](#make-the-library) and asked for a sample. `docker compose logs captionarr` says what for, without names.
 - **It runs as root for now,** so the files in `config` belong to root.
@@ -61,7 +61,7 @@ gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 --repo sax
 
 ## On Unraid
 
-1. **Get the model** into the folder for models. No Python is needed on the host, and the container never fetches one itself:
+1. **Get the model** into the folder for models. Only `v0.1.0-pre.4` needs this step; a newer image fetches a missing model by itself. No Python is needed on the host:
 
    ```sh
    docker run --rm -v /mnt/user/appdata/captionarr/models:/models \
@@ -73,7 +73,7 @@ gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 --repo sax
 
    | Template path | Container path | Mode | What to put there |
    | --- | --- | --- | --- |
-   | Models | `/models` | read-only | the model folder and its record |
+   | Models | `/models` | read-write | the model folder and its record |
    | Config | `/config` | read-write | state, keys and everything Captionarr writes |
    | Media | `/media` | read-only | the videos; never changed |
 
@@ -105,7 +105,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install -r requirements-speech.txt
 export CAPTIONARR_DEVICE=cpu      # only to hear with the processor
-python3 -B tools/provision_model.py large-v3-turbo --into models
+python3 -B tools/provision_model.py large-v3-turbo --into models   # or let run_library.py do it
 python3 -B tools/check_install.py --model models/large-v3-turbo --state state
 ```
 
@@ -120,7 +120,9 @@ For the web interface: `pip install -r requirements-web.txt`, build the pages as
 
 ## A speech model
 
-`provision_model.py` is the only code that fetches a model, and only one that you name. It takes a fixed version and checks the size and SHA-256 of every file. If it fails, nothing is left behind: run it again. `--force` replaces a model, and `--check` proves one that is there.
+**`run_library.py` fetches the model that it was told to use, if it is missing,** and tries again every 10 minutes if that fails. It never replaces a model that is there, and it fetches none with a speech service on another computer. That computer and `demonstrate_episode.py` need it fetched by hand.
+
+`provision_model.py` does the same by hand, for a computer without a network or for another model. It takes a fixed version and checks the size and SHA-256 of every file. If it fails, nothing is left behind: run it again. `--force` replaces a model, and `--check` proves one that is there.
 
 ```sh
 python3 -B tools/provision_model.py large-v3-turbo --into models
@@ -136,7 +138,7 @@ Without a clone, use the image, as in step 1 [on Unraid](#on-unraid), with your 
 
 `large-v3-turbo` is the default model, and all results were measured with it.
 
-**A second, small model always comes along:** `wav2vec2-base-960h`, 360 MiB, finds where each word begins. It needs up to 2.6 GB of memory while it works and about 40 seconds for an episode. If you had a speech model before, fetch it by its name:
+**A second, small model always comes along:** `wav2vec2-base-960h`, 360 MiB, finds where each word begins. It needs up to 2.6 GB of memory while it works and about 40 seconds for an episode. It is fetched by itself too, or by its name:
 
 ```sh
 python3 -B tools/provision_model.py wav2vec2-base-960h --into models
@@ -154,7 +156,7 @@ A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. 
 
 The dashboard and the log say it when one of these is missing.
 
-**What leaves the machine: only what you allow on the page Access.** OpenRouter gets the lines of the subtitle, the translation of the same moment and the names of the episode, but no title and no file name. There is no telemetry and no update check. `onnxruntime`, which finds the pauses, would report to Microsoft by itself; Captionarr turns that off before it loads it. `provision_model.py` fetches a model when you run it.
+**What leaves the machine: only what you allow on the page Access.** OpenRouter gets the lines of the subtitle, the translation of the same moment and the names of the episode, but no title and no file name. There is no telemetry and no update check. `onnxruntime`, which finds the pauses, would report to Microsoft by itself; Captionarr turns that off before it loads it. A missing speech model is fetched from Hugging Face, which sees your address and which model it is.
 
 ## The web interface
 
@@ -297,7 +299,7 @@ To go back: stop the containers, **move the current Config folder away** (it can
 
 | Path | Holds |
 | --- | --- |
-| `models/<name>/`, `models/<name>.json` | The model as it was published, and the record of its files. Written only by `provision_model.py` |
+| `models/<name>/`, `models/<name>.json` | The model as it was published, and the record of its files. Written at the first start or by `provision_model.py` |
 | `config/state/` | The database, with what was heard and what was spent |
 | `config/state/access.db` | The login and the permissions, as hashes where that is possible. **Not in a backup,** so set it up again after a restore |
 | `config/state/record.db` | What was done with the login, with sharing and with the questions. Lines are only added |

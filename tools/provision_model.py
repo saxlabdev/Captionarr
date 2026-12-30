@@ -2,8 +2,8 @@
 
 A model is a folder holding at least ``config.json``, ``model.bin`` and ``tokenizer.json``; without the last the
 library would go to the network for it, which is why :mod:`captionarr.whisper` refuses a folder that lacks it.
-Nothing else in this project downloads anything, so this is the only place a connection is opened, and it runs
-only when somebody names a model.
+Nothing else in this project fetches a model. It runs when somebody names one, and ``run_library.py`` calls it at its
+start for the model that it was told to use, if that is missing.
 
     python3 -B tools/provision_model.py --list
     python3 -B tools/provision_model.py small --into models
@@ -188,6 +188,17 @@ def swap(staging: pathlib.Path, folder: pathlib.Path, fresh: pathlib.Path, recor
     shutil.rmtree(aside, ignore_errors=True)
 
 
+def missing(folder: pathlib.Path) -> list[str]:
+    """What has to be fetched before a model of the catalogue can hear. What is there, whole or not, is left alone."""
+    if folder.name not in MODELS:
+        return []
+    return [name for name in (folder.name, LETTERS) if not _there(folder.with_name(name))]
+
+
+def _there(folder: pathlib.Path) -> bool:
+    return folder.is_symlink() or folder.exists() and (not folder.is_dir() or any(folder.iterdir()))
+
+
 def recover(folder: pathlib.Path, fresh: pathlib.Path) -> None:
     """After a run that was stopped inside ``swap``: the old model counts until the new record is in place."""
     aside = folder.with_name(f".{folder.name}.old")
@@ -201,12 +212,12 @@ def recover(folder: pathlib.Path, fresh: pathlib.Path) -> None:
     os.replace(aside, folder)
 
 
-def provision(name: str, into: pathlib.Path, source: str = SOURCE, force: bool = False) -> str:
+def provision(name: str, into: pathlib.Path, source: str | None = None, force: bool = False) -> str:
     """Fetch one model into ``into/name``, and write its record beside the folder. Returns the digest."""
     if name not in MODELS:
         raise Refused(f"there is no model called {name}; the catalogue holds {', '.join(sorted(MODELS))}")
     try:
-        return _provision(name, into, source, force)
+        return _provision(name, into, source or SOURCE, force)
     except OSError as error:
         raise Refused(f"{name} could not be put in place: {why(error)}") from error
 
@@ -223,6 +234,8 @@ def _provision(name: str, into: pathlib.Path, source: str, force: bool) -> str:
     staging = into / f".{name}"  # a folder of our own beside the target, so nothing half-built is ever the model
     if staging.exists():
         shutil.rmtree(staging)  # left by a run that did not finish
+    if (free := shutil.disk_usage(into).free) < (size := sum(one[0] for one in spec["files"].values())):
+        raise Refused(f"{name} needs {size / 2**20:.0f} MiB, and {free / 2**20:.0f} are free")
     staging.mkdir()
     try:
         for file_name, (size, want) in sorted(spec["files"].items()):

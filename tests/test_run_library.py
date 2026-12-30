@@ -2,10 +2,15 @@
 
 import contextlib
 import functools
+import hashlib
 import io
 import itertools
 import os
+import pathlib
+import shutil
 import sqlite3
+import tempfile
+import unittest
 from unittest import mock
 
 from captionarr import folders, jobs, library, lookup, online, orders, presence, remote, rewrite, sharing, store as st
@@ -13,7 +18,7 @@ from captionarr.migrations import MIGRATIONS, ORDERS
 from captionarr.store import Store, StoreError
 from tests import test_demonstrate_episode as made
 from tests.test_make_subtitles import ONE, TWO, Case
-from tools import run_library as tool
+from tools import provision_model, run_library as tool
 
 
 class Enough(Exception):
@@ -617,6 +622,94 @@ class Running(Case):
         with mock.patch.object(library, "SETTLED", 0.0), self.assertRaises(Enough):
             self.worker.run(wait)
         self.assertEqual((waits, len(self.subtitles())), ([tool.BLINK] * 3, 1))
+
+
+class Fetching(unittest.TestCase):
+    """A model that is missing is fetched, from an imaginary place."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.models, self.said, self.words, self.now = self.dir / "models", [], [], 0.0
+        size = lambda body: (len(body), hashlib.sha256(body).hexdigest())
+        spec = {"repo": "acme/speech", "commit": "0" * 40}
+        catalogue = {"small": spec | {"files": {name: size(b"made up") for name in provision_model.NEEDED}},
+                     provision_model.LETTERS: spec | {"folder": "onnx/", "files": {"model.onnx": size(b"letters")}}}  # fmt: skip
+        self.mirror = self.dir / "mirror/acme/speech/resolve" / ("0" * 40)
+        (self.mirror / "onnx").mkdir(parents=True)
+        for name in provision_model.NEEDED:
+            (self.mirror / name).write_bytes(b"made up")
+        (self.mirror / "onnx/model.onnx").write_bytes(b"letters")
+        self.fetched = []
+        real = provision_model.fetch
+        for patch in (mock.patch.dict(provision_model.MODELS, catalogue, clear=True),
+                      mock.patch.object(provision_model, "SOURCE", str(self.dir / "mirror")),
+                      mock.patch.object(provision_model, "fetch", lambda *a: (self.fetched.append(a[1].name), real(*a))),
+                      mock.patch.object(tool, "Whisper", self.whisper),
+                      mock.patch.object(tool.time, "monotonic", lambda: self.now)):  # fmt: skip
+            self.enterContext(patch)
+        self.ears = self.start("small")
+
+    def start(self, name):
+        return tool.Local(self.models / name, self.said.append, self.words.append)
+
+    def whisper(self, folder, **how):
+        return folder, how
+
+    def test_it_is_fetched_once_with_the_one_for_the_starts(self):
+        self.assertEqual(self.ears(names=("Orrin",)), (self.models / "small", {"names": ("Orrin",)}))
+        self.assertEqual(sorted(self.fetched), ["config.json", "model.bin", "model.onnx", "tokenizer.json"])
+        for name in provision_model.MODELS:
+            provision_model.check(name, self.models)
+        self.assertEqual((self.words, len(self.said)), (["fetching"] * 2, 2))
+        self.start("small")(), self.ears()
+        self.assertEqual((len(self.fetched), len(self.said)), (4, 2))
+        self.assertNotIn(str(self.dir), "".join(self.said))
+
+    def test_only_the_missing_one_is_fetched(self):
+        self.ears()
+        shutil.rmtree(self.models / provision_model.LETTERS)
+        self.fetched.clear()
+        self.start("small")()
+        self.assertEqual(self.fetched, ["model.onnx"])
+
+    def test_what_is_there_is_never_replaced(self):
+        for name in ("small", provision_model.LETTERS):
+            (self.models / name).mkdir(parents=True)
+            (self.models / name / "own").write_text("mine")
+        self.ears()
+        self.assertEqual((self.fetched, self.words), ([], []))
+
+    def test_a_model_of_ones_own_is_not_looked_for(self):
+        self.start("my-own")()
+        self.assertEqual(self.fetched, [])
+
+    def test_without_a_card_nothing_is_fetched(self):
+        with mock.patch.object(tool, "Whisper", side_effect=tool.Missing("no card")), self.assertRaises(tool.Missing):
+            self.ears()
+        self.assertEqual(self.fetched, [])
+
+    def test_after_a_failure_it_rests_and_says_the_same(self):
+        (self.mirror / "model.bin").write_bytes(b"mad3 up")
+        said = []
+        for self.now, many in ((0.0, 1), (tool.REST - 1, 1), (tool.REST, 2)):
+            with self.assertRaises(tool.Missing) as no:
+                self.ears()
+            said.append(str(no.exception))
+            self.assertEqual(self.fetched.count("model.bin"), many)
+        self.assertEqual(len(set(said)), 1)
+        self.assertIn("could not be fetched", said[0])
+        self.assertNotIn(str(self.dir), said[0])
+        self.assertFalse((self.models / "small").exists())
+        (self.mirror / "model.bin").write_bytes(b"made up")
+        self.now += tool.REST
+        self.ears()
+        provision_model.check("small", self.models)
+
+    def test_a_full_disk_is_noticed_before(self):
+        with mock.patch.object(provision_model.shutil, "disk_usage", return_value=mock.Mock(free=20)):
+            with self.assertRaisesRegex(tool.Missing, "free"):
+                self.ears()
+        self.assertEqual(self.fetched, [])
 
 
 class Answers(Case):
