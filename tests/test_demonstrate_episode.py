@@ -524,6 +524,14 @@ class Demonstration(unittest.TestCase):
                 self.assertEqual(asked, [["Orrin"]] * own)
                 self.assertEqual([(f["terms"], f["chosen"], f["own"]) for f in self.of("names")], [(0, own, own)])
 
+    def test_two_translations_of_one_video_do_not_make_one_mention_two(self):
+        episode(self.root / "own.mkv", text=styled(("Default", 5, 6, "Wait, Orrin-san!")))
+        real = tool.captions.translated
+        double = lambda *args: {n + more: t for n, t in real(*args).items() for more in (0, 100)}  # noqa: E731
+        with mock.patch.object(self, "made", self.root), mock.patch.object(tool.captions, "translated", double):
+            self.assertEqual(self.go("own", hearing=mock.Mock(side_effect=AssertionError)), "done")
+        self.assertEqual([(f["translations"], f["own"]) for f in self.of("names")], [(2, 0)])
+
     def test_a_glossary_file_is_read_with_the_personal_choices(self):
         path, here = self.root / "glossary.json", glossary.Scope(series="s", season=1)
         path.write_text(json.dumps({"episode": {"series": "s", "season": 1}, "spellings": [

@@ -25,6 +25,8 @@ APOSTROPHES = "'’"
 SMALL = frozenset(("the", "of", "and", "a"))  # parts of names that say nothing alone
 LEAST_LETTERS = 3  # of a part of a name that is sent alone
 LEAST_TIMES = 2  # that the translations of a show have a name which no source has
+# Short forms before a name: they end no sentence and are no names. So does a single letter.
+SHORT = frozenset(("mr", "mrs", "ms", "dr", "st", "prof", "capt", "col", "gen", "lt", "sgt", "maj", "cmdr", "rev"))
 ALIKE = 0.8  # from here on, two words of the same length are two spellings of one name
 HISSING = ("s", "x", "z", "ch", "sh")  # the plural of such a name is not made with a bare s
 Place = tuple[int, int]  # the first and the last word, both included
@@ -255,9 +257,11 @@ def _capitals(line: str) -> list[str]:
     for text in re.sub(r"(^|\s)[-\u2010-\u2015]+(?=\s|\w)", r"\1. ", _one(line)).split():
         for n, part in enumerate(_apart(text).split()):
             word = re.sub(r"['’][sS]$", "", _bare(part))
-            own = _capital(word) and not re.match("I['’]", word)  # "I'm" is no name
+            own = _capital(word) and not re.match("I['’]", word) and _key(word) not in SHORT  # "I'm" is no name
             if own and not (starts and n == 0) and not (len(word) > 1 and word.isupper()):
                 out.append(word)
+        if (last := _key(text)) in SHORT or len(last) == 1 and last != "i" and _capital(_bare(text)):
+            continue  # what follows is in the same sentence, or begins it as before
         starts = text.rstrip("\"'”’)]").endswith((".", "!", "?", "…", ":")) or not _bare(text) and starts
     return out
 
@@ -276,10 +280,10 @@ def hint(
     ``others`` are the lines of translations of the show's other episodes, and never captions of the dub. They bring no
     name into this episode. They tell which words are ordinary ones too, and which names are frequent in the show.
 
-    ``spoken`` are those of the ``lines`` that are dialogue. Their own names come behind the known ones, so none of
+    ``spoken`` is the dialogue of one of the translations, because two would count each name twice. Its own names come behind the known ones, so none of
     those is cut for them: words with a capital inside a sentence that the show has at least twice and never written
     small, and that are no other spelling of a known name or of one that a person ``left_out``."""
-    lines, others = list(lines), list(others)
+    lines, others, spoken = list(lines), list(others), list(spoken)
     terms = [t for t in terms if t.source not in NEVER_PROPOSED]
     known: dict[str, list[tuple[int, str, str, int]]] = {}  # by what a line can have: rank, form, what to send, term
 
@@ -343,7 +347,7 @@ def hint(
 
     mine = Counter(word for line in spoken for word in _capitals(line))
     if mine:
-        all_ = Counter(_key(word) for line in (*lines, *others) for word in _capitals(line))
+        all_ = Counter(_key(word) for line in (*spoken, *others) for word in _capitals(line))
         taken = {_key(part) for t in terms for form in (t.text, *t.accepted, *(o.text for o in t.others)) for part in _apart(form).split()}
         taken |= {_key(part) for text in left_out for part in _apart(text).split()}
         own: dict[str, str] = {}

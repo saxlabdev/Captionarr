@@ -240,6 +240,12 @@ class Hints(unittest.TestCase):
         lines = ["To the Wessels!", "The Wessels' house", "By Corvus.", "It is Corvus's."]
         self.assertEqual(self.own(*lines), [("Corvus", 2), ("Wessels", 2)])
 
+    def test_a_short_form_ends_no_sentence_and_is_no_name(self):
+        for short in ("Mr.", "Mrs.", "Capt.", "Prof.", "St.", "J.", "Dr"):
+            with self.subTest(short):
+                self.assertEqual(self.own(f"Ask {short} Wessel.", f"{short} Wessel?"), [])
+                self.assertEqual(self.own(f"Ask {short} Wessel.", f"Tell {short} Wessel."), [("Wessel", 2)])
+
     def test_what_is_no_name_of_its_own_is_not_sent(self):
         for text, lines in {
             "the start of a sentence": ["Later. Wessel!", "- Wessel is here.", "Wait... Wessel?"],

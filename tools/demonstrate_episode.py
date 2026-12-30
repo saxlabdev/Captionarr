@@ -138,13 +138,13 @@ class Episode:
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         files = [signs.read(t) for t in beside]  # these begin with the picture
         texts = [x for one in (*read, *files) for x in (*one.lines, *one.others)]
-        spoken = [x.text for x in texts if x.kind == "dialogue"]  # credits are signs, and nobody says them
-        found = names.hint(self.terms, [x.text for x in texts], self.others, spoken, self.left_out)
-        self.sent = [n.text for n in found.names]
-        self.named = self.hearing(self.sent) if self.sent and self.hearing else None
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
         best = max([one for one in files if one.dialogue] or read, key=lambda one: one.dialogue, default=None)
+        spoken = [x.text for x in (*best.lines, *best.others) if x.kind == "dialogue"] if best else []  # no credits
+        found = names.hint(self.terms, [x.text for x in texts], self.others, spoken, self.left_out)
+        self.sent = [n.text for n in found.names]
+        self.named = self.hearing(self.sent) if self.sent and self.hearing else None
         said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best and best.dialogue else ()
         self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
         self.silent = render.silences((x.start, x.end) for x in self.lines)
