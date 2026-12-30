@@ -18,10 +18,18 @@ Everything else waits until Captionarr is better than DubTitlerr, its predecesso
 
 "Before the reset" is without the AI repair and "Now" is with it.
 
-1. **Check it on 26 unused episodes** beside DubTitlerr ([#292](https://github.com/saxlabdev/Captionarr/issues/292)). 22 of them are from shows that were used before, so this does not replace the test on unused shows that [decisions 0016 and 0017](DECISIONS.md) need before 1.0.
-2. **Decide whether one hearing is enough** instead of two ([#357](https://github.com/saxlabdev/Captionarr/issues/357)).
-3. **Remove words that nobody said.** They are what is left of the gap in words, mostly under songs.
-4. **Names:** which source helps most ([#337](https://github.com/saxlabdev/Captionarr/issues/337)).
+On 26 episodes that no test had used, 22 of them from used shows:
+
+| 26 new episodes | Word error | Names right | Starts within 0.25 s | Ends within 0.25 s |
+| --- | ---: | ---: | ---: | ---: |
+| Now, without the rule for songs | 5.60% | **92.9%** | **84.4%** | **71.4%** |
+| Now, with it | **5.03%** | **92.9%** | **84.4%** | **71.4%** |
+| DubTitlerr, finished | 5.41% | 92.4% | 82.8% | 69.4% |
+
+**Done:** this check ([#292](https://github.com/saxlabdev/Captionarr/issues/292#issuecomment-8200574268)), the rule for songs ([#363](https://github.com/saxlabdev/Captionarr/pull/363)), and the test of one hearing instead of two, which did not pass ([#357](https://github.com/saxlabdev/Captionarr/issues/357)).
+
+1. **Test it on unused shows** ([#292](https://github.com/saxlabdev/Captionarr/issues/292)). The 26 episodes do not replace this test, which [decisions 0016 and 0017](DECISIONS.md) need before 1.0.
+2. **Names:** which source helps most ([#337](https://github.com/saxlabdev/Captionarr/issues/337)).
 
 **One default, no options.** A step is always on or it is not built. A switch comes only after the default is good, and only for what leaves the computer or writes into the library.
 
@@ -83,7 +91,7 @@ The owner approved the timing and break targets on 23 December 2026. They count 
 
 ## How a change is tested
 
-1. Write down the question, the limits and the episodes first, and get another agent to agree. Score once. **The owner approves the thresholds for a release, and how much worse something may get, before a candidate for it is tested.**
+1. Write down the question, the limits and the episodes first, and get another agent to agree. Score once. **The owner approves the thresholds for a release, and how much worse something may get, before candidate testing.**
 2. Take the captions of the dub away before anything is made from an episode. Only layout may learn from captions, and only from shows used for development.
 3. Compare with today's version on the same episodes. Report every show, everything left out, and errors as missing, extra and wrong words.
 4. A result on used shows decides whether something is worth building. Only unused episodes say how good it is, and only unused shows say that it holds elsewhere.
