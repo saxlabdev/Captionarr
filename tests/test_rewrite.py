@@ -133,36 +133,79 @@ class Asking(Case):
                 self.assertAlmostEqual(rewrite.spent(self.store, transcript=self.transcript), rewrite.LOST * rewrite.most(asked))
         self.assertEqual(self.pauses, [])
 
-    def test_an_answer_without_text_is_asked_for_again_at_once(self):
-        whole = answered("Tell Orrin the bridge is closed.", "Nobody went across it.")
-        for n, empty in enumerate((b"", {"error": {"code": 502}}, {"choices": [{"message": {"content": None}}], "usage": {"cost": 0}})):
-            with self.subTest(n):
-                empty = empty and json.dumps(empty).encode()
-                self.store.db.execute("DELETE FROM paid_request")
-                self.sent.clear(), self.pauses.clear()
-                self.transcript = self.heard(request=recognition.Request("m", str(n), "r", "en", "", {}, {}), words=HEARD)
-                self.says = [empty, whole]
-                self.assertEqual((len(self.decide()), len(self.sent), self.pauses), (2, 2, [rewrite.REST]))
-                most = rewrite.most(self.sent[0]["messages"][0]["content"])
-                self.assertAlmostEqual(rewrite.spent(self.store), most + 0.0001)  # the empty one counts in full
+    def many(self, groups):
+        return [Line(n, n, f"word{n}", "") for n in range(rewrite.GROUP * (groups - 1) + 1)]
 
-    def test_a_service_that_gives_no_text_stops_the_run_and_is_not_paid_for_ever(self):
-        self.says = [b"{}", b"{}"]
-        with self.assertRaises(Stopped) as no:
-            self.decide()
-        self.assertEqual((no.exception.reason, len(self.sent), self.pauses), ("repair_away", 2, [rewrite.REST]))
-        with self.assertRaises(Stopped):  # an outage does not use up the lines of an episode in a moment
-            self.decide()
+    def good(self, group, groups):
+        lines = self.many(groups)[rewrite.GROUP * group :][: rewrite.GROUP]
+        return answered(*(x.text.replace("word", "wort") for x in lines))
+
+    def test_an_answer_without_text_is_asked_for_again_after_the_others(self):
+        said = lambda text: {"choices": [{"message": {"content": text}}], "usage": {"cost": 0}}
+        with mock.patch.object(rewrite, "GROUP", 2):
+            want = [r.text for r in repair.readings(self.store, self.transcript, self._all_good())]
+            for n, empty in enumerate((None, {"error": {"code": 502}}, said(None), said(""), said(" \n"))):
+                with self.subTest(n):
+                    empty = b"" if empty is None else json.dumps(empty).encode()
+                    self.fresh(str(n))
+                    self.says = [self.good(0, 4), empty, self.good(2, 4), empty, self.good(1, 4), self.good(3, 4)]
+                    ids = self.decide(self.many(4))
+                    self.assertEqual([r.text for r in repair.readings(self.store, self.transcript, ids)], want)
+                    self.assertEqual((ids, len(self.sent), self.pauses), (sorted(ids, key=self.first), 6, [rewrite.REST]))
+                    asked = [x["messages"][0]["content"] for x in self.sent]
+                    self.assertEqual((asked[1], asked[3]), (asked[4], asked[5]))
+                    most = rewrite.most(asked[1]) + rewrite.most(asked[3])
+                    self.assertAlmostEqual(rewrite.spent(self.store), most + 4 * 0.0001)  # an empty one counts in full
+                    self.assertEqual((self.decide(self.many(4)), len(self.sent)), (ids, 6))
+
+    def first(self, number):
+        return self.store._one("SELECT first FROM decision WHERE id = ?", number)[0]
+
+    def fresh(self, name):
+        self.store.db.execute("DELETE FROM paid_request")
+        self.sent.clear(), self.pauses.clear()
+        self.transcript = self.heard(request=recognition.Request("m", name, "r", "en", "", {}, {}), words=HEARD)
+
+    def _all_good(self):
+        self.says = [self.good(n, 4) for n in range(4)]
+        return self.decide(self.many(4))
+
+    def later(self):
         self.store.db.execute("UPDATE paid_request SET created = created - ?", (rewrite.TIMEOUT,))
-        self.assertEqual((self.decide(), len(self.sent)), ([], 2))  # then these lines stay as heard
+
+    def test_two_answers_in_a_row_without_text_stop_the_run(self):
+        """That is an outage. It must not use up the lines of an episode in a moment."""
+        with mock.patch.object(rewrite, "GROUP", 2):
+            self.says = [b"{}", b"{}"]
+            for _ in range(2):  # the second one may still be waited for
+                with self.assertRaises(Stopped) as no:
+                    self.decide(self.many(3))
+                self.assertEqual((no.exception.reason, self.says, self.pauses), ("repair_away", [], []))
+                self.says = [self.good(0, 3)]
+            self.later()
+            self.says = [self.good(1, 3), self.good(2, 3)]
+            self.assertEqual((len(self.decide(self.many(3))), len(self.sent)), (5, 5))
+
+    def test_lines_without_text_twice_stop_the_run_and_then_stay_as_heard(self):
+        self.says = [b"{}", b"{}"]
+        with self.assertRaises(Stopped):
+            self.decide()
+        self.assertEqual((len(self.sent), self.pauses), (2, [rewrite.REST]))
+        with self.assertRaises(Stopped):
+            self.decide()
+        self.later()
+        self.assertEqual((self.decide(), len(self.sent)), ([], rewrite.LOST))
 
     def test_an_answer_that_was_lost_before_counts_with_an_empty_one(self):
         self.says = [online.Unanswered("made up", status=502)]
         with self.assertRaises(Stopped):
             self.decide()
-        self.store.db.execute("UPDATE paid_request SET created = created - ?", (rewrite.TIMEOUT,))
-        self.says = [b"{}"]
-        self.assertEqual((self.decide(), len(self.sent)), ([], rewrite.LOST))
+        self.later()
+        self.says = [online.Unanswered("made up", status=429)] * 2 + [b"{}"]
+        with self.assertRaises(Stopped):  # so that an outage uses up one question at a time
+            self.decide()
+        self.later()
+        self.assertEqual((self.decide(), len(self.sent)), ([], 4))
 
     def test_what_was_surely_not_billed_is_tried_again_and_costs_nothing(self):
         fails = [online.Unanswered("made up", status=429), online.Unanswered("made up", sent=False)]
