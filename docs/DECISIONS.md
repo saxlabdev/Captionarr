@@ -26,7 +26,7 @@ What was decided, in short. Each number links to the full record with its option
 | [0018](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0018-names-before-hearing.md) | **Names are looked up before hearing, and AniList is a source** | The list comes from the web alone. AniList has its own permission, and gets a title and year only where no number is known. More than one match is no answer. Its one test formally failed: four of five limits held, and one show missed the fifth by one name ([#177](https://github.com/saxlabdev/Captionarr/issues/177)). The owner keeps AniList, knowing this. |
 | [0019](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0019-review-subagents.md) | **A review subagent counts, with an exception** | Started only to review, without the author's conversation. **It does not count for publication, stored data or scoring.** |
 | [0020](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0020-repair-for-everybody.md) | **A language model repairs every line** | Always on. Without the OpenRouter key and its permission nothing is made, and the reason is shown. Limits: $0.05 an episode, $2 a day, $10 in 30 days. Only providers that say they keep nothing. Two exceptions to the [provider contract](PROVIDERS.md#the-repair-at-openrouter): no probe beforehand, and the ledger is made with the library. Another model needs its own test and the owner's yes. |
-| [0021](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0021-fandom-name-source.md) | **Fandom, for an installation with one user** | The host's terms forbid programs, and the owner takes that on for their own installation. Page names only, a permission of its own, never shipped or offered to others. Not measured yet. |
+| [0021](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0021-fandom-name-source.md) | **Fandom, for an installation with one user** | The host's terms forbid programs, and the owner takes that on for their own installation. Page names only, a permission of its own, never shipped or offered to others. Not measured yet. Changed below: the wiki is found by itself, and places, groups and terms are read too. |
 
 0001 to 0006, 0012 to 0021 and the licence in 0011 were accepted by the owner. 0007 to 0011 are engineering proposals that were merged after review.
 
@@ -68,3 +68,25 @@ By the owner, while the names on the page of a show waited on it (#332).
 **Risks and limits.** A spelling typed from memory can be wrong. The page marks a personal choice, and taking it back shows what the lookup found. An installation without personal choices behaves as before.
 
 **Going back.** Take the answer back on the page of the show; the lookup permission alone governs looked-up names.
+
+## 30 December 2026 · 0021 · The fan wiki is found by itself, and more than characters is read
+
+By the owner, who is the only user of the installation and accepts the conflict with Fandom's terms. It changes two rules of 0021. The others stay: a permission of its own, off at first, only the names of pages, nothing shipped, and not for an installation with more than one user.
+
+**Decision.** Nobody names the wiki of a show. Captionarr tries addresses made of the show's titles in the library and at AniList, and takes a wiki only if it has pages for at least three of the show's characters. Of several, the one with the most counts. Then it reads the lists of characters, places, groups and terms, before anything is heard.
+
+**Why.** 448 of 782 names and terms that were lost on the 54 episodes were in no source ([count](https://github.com/saxlabdev/Captionarr/issues/337)), and many of them are places, groups and terms. No other source has those. The way to find a wiki and to read its lists comes from `glossary/wiki_discover.py` and `glossary/wiki_build.py` of the owner's [DubTitlerr](https://github.com/SaxxyToo/DubTitlerr/tree/68154488) (GPL-3.0). No package was added.
+
+**Rules.**
+
+- **No guess without proof.** Without known characters nothing is asked. A title alone is never enough, because many wikis with a fitting address are about something else.
+- **What is sent** is in the question on the page Access: guesses at addresses, which are visible in the request, and names of characters.
+- **One permission** covers every computer directly below `fandom.com`. A wiki that moved is followed there and nowhere else.
+- **A person can be known by a part of the name, a place or term only by all of it.** Otherwise "Royal" would be sent for a "Royal Pavilion".
+- **What is not said is not sent.** The translation of an episode still picks the names, as for every other source.
+
+**Risks and limits.** A show whose wiki has a name of its own is not found. A very large wiki is read for at most 150 requests, the top lists first. Lists hold ordinary words too. The gain in finished subtitles is not measured yet.
+
+**Not taken over.** Learned mishearings, words that only the subtitles have, and the title list of AniDB.
+
+**Going back.** Take the permission away on the page Access: then its names are asked for no more. `lookup.forget(store, "fandom")` deletes those that are there.

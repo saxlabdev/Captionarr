@@ -84,7 +84,7 @@ def names(store: Store, show: int, titles: bool = False) -> Names:
         by = services.setdefault(called.setdefault(spelled._key(one.text), one.text), [])
         if one.service not in by:
             by.append(one.service)
-        pages[one.service, lookup.PAGES[one.service].format(one.entry)] = None
+        pages[one.service, one.page] = None
 
     def row(key: str, name: str) -> Name:
         choice = own.get(key)

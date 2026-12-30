@@ -7,7 +7,7 @@
 
 	let { show }: { show: number } = $props();
 	const MOST = 200; // so many are listed at once
-	const SERVICES: Record<string, string> = { wikidata: 'Wikidata', ann: 'Anime News Network', anilist: 'AniList' };
+	const SERVICES: Record<string, string> = { wikidata: 'Wikidata', ann: 'Anime News Network', anilist: 'AniList', fandom: 'its fan wiki at Fandom' };
 	const NONE: Record<string, string> = {
 		no_number: 'This show has no public number, for example from TheTVDB. AniList can also find it by its title, if you allow that on the page Access.',
 		unknown: 'The services for names do not know this show.',
