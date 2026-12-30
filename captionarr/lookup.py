@@ -14,6 +14,7 @@ Nothing here starts by itself, and nothing changes a subtitle.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -134,8 +135,10 @@ def _due(store: Store, show: _Show, service: str, by: list, now: float) -> bool:
         return True  # it is from a version that did not ask for the numbers of AniList
     if service == ANILIST and last["answer"] in ("found", "none") and TITLED not in json.loads(last["leads"]):
         return True  # nor did it keep the other titles
-    if service == FANDOM and last["answer"] == "unknown" and json.loads(last["leads"]) != _cast(store, show.id):
-        return True
+    if service == FANDOM:
+        cast, known = _fandom_sources(names(store, show.id))
+        if json.loads(last["leads"]) != _fandom_leads(cast, known):
+            return True
     if json.loads(last["by"]) != by and (service != WIKIDATA or last["answer"] in ("unknown", "two_answers")):
         return True
     return not show.episodes <= set(json.loads(last["episodes"])) and not 0 <= now - last["created"] < WEEK
@@ -163,7 +166,8 @@ def _by(store: Store, show: _Show, service: str, permissions: sharing.Sharing, n
             return []  # it may still give the cast and other titles
         last = _last(store, show.id, ANILIST)
         titles = [lead.removeprefix(TITLED) for lead in json.loads(last["leads"]) if lead != TITLED] if last else []
-        return list(dict.fromkeys([show.title, *titles])) if _cast(store, show.id) else []
+        cast, _ = _fandom_sources(names(store, show.id))
+        return list(dict.fromkeys([show.title, *titles])) if cast else []
     # A number of the library, or else one that Wikidata has, or else the title.
     if show.anilist[0] != "title":
         return list(show.anilist)
@@ -174,10 +178,18 @@ def _by(store: Store, show: _Show, service: str, permissions: sharing.Sharing, n
     return list(show.anilist)
 
 
-def _cast(store: Store, show: int) -> list[str]:
-    """The characters that prove a wiki. Those of AniList have the main ones first."""
-    found = [name for name in names(store, show) if name.service != FANDOM]
-    return [n.text for n in sorted(found, key=lambda n: n.service != ANILIST) if _latin(n.text)][: fandom.TITLES]
+def _fandom_sources(stored: tuple[Name, ...]) -> tuple[list[str], set[str]]:
+    """The cast that proves a wiki, and the spellings that can displace a redirect."""
+    found = [name for name in stored if name.service != FANDOM]
+    # AniList has the main characters first.
+    cast = [n.text for n in sorted(found, key=lambda n: n.service != ANILIST) if _latin(n.text)][: fandom.TITLES]
+    return cast, {n.text.casefold() for n in found}
+
+
+def _fandom_leads(cast: list[str], known: set[str]) -> list[str]:
+    """Remember which source names the wiki lookup used without storing a second copy of them."""
+    inputs = json.dumps([cast, sorted(known)]).encode()
+    return ["names:" + hashlib.sha256(inputs).hexdigest()]
 
 
 def _left(store: Store, service: str, now: float) -> float:
@@ -477,8 +489,10 @@ def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str,
 
 def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]] | None]:
     """The names in the lists of the wiki that has the show's characters, or None if the old ones stay."""
-    old = next((name.entry for name in names(asking.store, asking.show) if name.service == FANDOM), None)
-    old, cast = old and old.partition(KIND)[0], _cast(asking.store, asking.show)
+    stored = names(asking.store, asking.show)
+    old = next((name.entry.partition(KIND)[0] for name in stored if name.service == FANDOM), None)
+    cast, known = _fandom_sources(stored)
+    leads = _fandom_leads(cast, known)
     answered = set()
 
     def ask(wiki: str, query: dict, read):
@@ -489,17 +503,16 @@ def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, 
     if (wiki := fandom.find(ask, by, cast, old)) is None:
         # A wiki that is gone does not make its names wrong. One that has another cast does, and so has another title.
         gone = old and old not in answered and json.loads(_last(asking.store, asking.show, FANDOM)["by"])[0] == by[0]
-        return "unknown", cast, None if gone else []  # with another cast it is asked again
+        return "unknown", leads, None if gone else []
     try:
         found: dict[str, str] = {}
-        known = [name.text for name in names(asking.store, asking.show) if name.service != FANDOM]
         for kind, name in fandom.names(asking.wiki, wiki, known):
             for text in filter(_latin, _clean([name])):
                 found.setdefault(text, kind)
     except LookupError:  # it went away in the middle
         raise online.Unanswered("the wiki is gone", whole=False) from None
     entry = {kind: wiki if kind == fandom.PERSON else wiki + KIND + kind for kind in fandom.LISTS}
-    return "found" if found else "none", [], [(entry[kind], text) for text, kind in found.items()][:MOST]
+    return "found" if found else "none", leads, [(entry[kind], text) for text, kind in found.items()][:MOST]
 
 
 def look_up(
@@ -537,8 +550,9 @@ def look_up(
             now, last = clock(), _last(store, show.id, service)
             # A number that AniList lacks does not make names wrong that it gave for another number or the title.
             kept = service == ANILIST and answer == "unknown" and last is not None and last["answer"] == "found"
+            if kept:
+                leads = json.loads(last["leads"]) or leads
             kept = kept or names is None
-            leads = json.loads(last["leads"]) or leads if kept else leads
             with _writing(store.db):
                 store.db.execute(
                     "INSERT OR REPLACE INTO asked (show, service, by, episodes, answer, leads, created)"
