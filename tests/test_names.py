@@ -338,6 +338,20 @@ class Lines(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(line=line):
                 self.assertEqual(self.lines(line, cast=terms((name, ()))), [line])
+        for name, *lines in (
+            ("Marina", "Marina! Wait!", "Look, Marika!"), ("Marina", "MARINA!", "Look, Marika!"),  # the right one is there
+            ("Yukio", "Hey, Yuki!"), ("Angela", "Oh, my Angel."), ("Mastera", "Yes, Master."),  # a word of its own
+            ("Yukio", "Hey, Yuki and Yukiko."),  # one of them at least is somebody else
+            ("Marian", "Two Martians."), ("Valdoria", "The Valdorans."),
+            ("Kamui", "Hey, Kami!"), ("Germaine", "Hey, Germany."),
+        ):  # fmt: skip
+            with self.subTest(lines=lines):
+                self.assertEqual(self.lines(*lines, cast=terms((name, ()))), lines)
+        for name, line, wanted in (
+            ("Renjirou", "Look, Renjiro's here!", "Look, Renjirou's here!"),  # a long vowel, which is written in two ways
+            ("Yuuto", "Look, Yuto!", "Look, Yuuto!"),
+        ):
+            self.assertEqual(self.lines(line, cast=terms((name, ()))), [wanted])
         lines = ("Orin-san, wait!", "The orin sings.")
         self.assertEqual(self.lines(*lines), list(lines))  # small letters count also against a form of address
 

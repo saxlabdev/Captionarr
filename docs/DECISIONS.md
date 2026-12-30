@@ -72,7 +72,7 @@ Approved by the owner as a trial. It holds only if it wins on the 54 test episod
 - **Without a translation** a video is heard without anything.
 - **Speech on another computer** gets the lines too, and the permission on the page Access says so.
 
-**Evidence.** [#364](https://github.com/saxlabdev/Captionarr/issues/364): three made-up episodes with computer voices under real music, 69 places with a name or term. Right were 15 without anything, 44 with the list of the episode and 57 with the lines. Word error was 10.2%, 11.6% and 4.6%. The translation was made up too, and real ones differ more from the dub.
+**Evidence.** [#364](https://github.com/saxlabdev/Captionarr/issues/364): three made-up episodes with computer voices under real music, 69 places with a name or term. Right were 15 without anything, 44 with the list of the episode and 57 with the lines. Word error was 10.2%, 11.6% and 4.6%. The names in these lines were spelled right. With 10 of 16 names misspelled there and then corrected by the rule (7 of the 10), it was 46 names and 5.6%. The translation was made up too, and real ones differ more from the dub.
 
 **Risks.** The recogniser can write a word of the translation in place of the one that was said, most of all where music covers it. So words that only the translation has are counted in the test. A wrong spelling that is not corrected is copied, and so is a wrong correction. Hearing takes longer, because parts with different lines are not heard together.
 

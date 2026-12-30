@@ -329,7 +329,7 @@ def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str]
         """The word, and without the ending of a possessive or a plural."""
         return {_key(form) for form, _ in _forms(word)}
 
-    small, inside = set(), set()
+    small, inside, seen = set(), set(), set()
     for line in others:
         for word in map(_bare, _one(line).split()):
             if word and not _capital(word):
@@ -342,8 +342,10 @@ def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str]
                 keys = base(called[1] if called else bare)
                 if not _capital(bare):
                     small |= keys
-                elif called or not start:
-                    inside |= keys
+                else:
+                    seen |= keys
+                    if called or not start:
+                        inside |= keys
             start = word.rstrip("\"'”’)")[-1:] in tuple(".!?…:-–—") or not bare
 
     whole: dict[str, set[str]] = {}
@@ -358,18 +360,26 @@ def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str]
     forms = "|".join(re.escape(form) for form in sorted(whole_to, key=len, reverse=True))  # a longer name goes first
 
     near = {key: p for key, p in parts.items()
-            if len(key) >= SURE and _capital(p) and key not in SMALL and key not in inside}  # fmt: skip
+            if len(key) >= SURE and _capital(p) and key not in SMALL and key not in seen}  # fmt: skip
     known: dict[str, str] = {}
+    times: Counter[str] = Counter()
     for key in inside - small - ORDINARY:
-        if len(key) < SURE or base(key.capitalize()) & (parts.keys() | ORDINARY):
+        if len(key) < SURE or not key.isalpha() or base(key.capitalize()) & (parts.keys() | ORDINARY):
             continue
         same, alike = SequenceMatcher(b=key, autojunk=False), []
         for name in near:
             same.set_seq1(name)
             if same.real_quick_ratio() > NEARLY and same.quick_ratio() > NEARLY and same.ratio() > NEARLY:
                 alike.append(name)
-        if len(alike) == 1 and not key.startswith(alike[0]):  # "Valdorian" is of "Valdoria", and not a wrong spelling
-            known[key] = near[alike[0]]
+        times.update(alike)
+        if len(alike) != 1:
+            continue
+        name = alike[0]
+        # "Valdorian" is of "Valdoria" and "Yuki" is not "Yukio". Only a long vowel is written with and without its sign.
+        own = key.startswith(name) or name.startswith(key) and name[len(key):] not in ("u", "h")
+        if not own and key.endswith("s") == name.endswith("s"):  # and a plural is not a name
+            known[key] = name
+    known = {key: near[name] for key, name in known.items() if times[name] == 1}  # two words are not one name
 
     def one(word: re.Match) -> str:
         return known.get(_key(word[0]), word[0]) if _capital(word[0]) and not word[0].isupper() else word[0]
