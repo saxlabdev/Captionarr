@@ -39,8 +39,8 @@
 	async function answer(allow: boolean) {
 		busy = true;
 		no = null;
-		// A no also takes back what was allowed before something failed.
-		for (const one of services) if (one.asks || (!allow && one.allowed)) no ??= await door.share(one.id, allow, show);
+		// Also those that the other answer had reached before something failed.
+		for (const one of services) if (one.asks || one.allowed !== allow) no ??= await door.share(one.id, allow, show);
 		busy = false;
 		if (no?.reason === 'proof') {
 			no = null;

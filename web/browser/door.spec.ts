@@ -112,6 +112,27 @@ test.describe('the first setup', () => {
 			await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
 		});
 
+	test('a yes also holds for what half a no refused', async ({ page, library }) => {
+		await setUp(page, library.secret);
+		await refuse(page, 2, { status: 503, json: { reason: 'files', wait: 0 } });
+		await page.getByRole('button', { name: 'No', exact: true }).click();
+		await expect(page.getByRole('alert')).toContainText('Nothing was allowed.');
+		await page.unroute('**/api/v1/sharing');
+		await yes(page).click();
+		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(2);
+	});
+
+	test('what was left for later is asked after the next sign-in', async ({ page, library }) => {
+		await setUp(page, library.secret);
+		await refuse(page, 1, { status: 503, json: { reason: 'files', wait: 0 } });
+		await yes(page).click();
+		await page.getByRole('button', { name: 'Go on' }).click();
+		await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+		await password(page).fill(GOOD);
+		await page.getByRole('button').click();
+		await expect(heading(page, QUESTION)).toBeVisible();
+	});
+
 	test('the question fits on a phone and can be read in every theme', async ({ page, library }) => {
 		await page.setViewportSize({ width: 360, height: 740 });
 		await setUp(page, library.secret);

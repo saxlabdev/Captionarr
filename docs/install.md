@@ -156,7 +156,7 @@ A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. 
 
 The dashboard and the log say it when one of these is missing.
 
-**What leaves the machine: only what you allow, after the setup or on the page Access.** OpenRouter gets the lines of the subtitle, the translation of the same moment and the names of the episode, but no title and no file name. There is no telemetry and no update check. `onnxruntime`, which finds the pauses, would report to Microsoft by itself; Captionarr turns that off before it loads it. A missing speech model is fetched from Hugging Face, which sees your address and which model it is.
+**What leaves the machine: only what you allow on the page Access or in the question after the setup.** OpenRouter gets the lines of the subtitle, the translation of the same moment and the names of the episode, but no title and no file name. There is no telemetry and no update check. `onnxruntime`, which finds the pauses, would report to Microsoft by itself; Captionarr turns that off before it loads it. A missing speech model is fetched from Hugging Face, which sees your address and which model it is.
 
 ## The web interface
 
@@ -167,7 +167,7 @@ docker compose --profile web up -d web
 docker compose logs web          # shows the setup code
 ```
 
-Open <http://127.0.0.1:8686/> on the same computer, type the code and choose a password. A code works once and for an hour; `docker compose restart web` prints a new one until there is a password. Then it asks whether it may use OpenRouter for the repair and look up character names online, and it asks again until you answer. An installation from before this question sees it once after an update. Update the worker and the web interface together, with `docker compose --profile web up -d`: an older one cannot read the login of a newer one.
+Open <http://127.0.0.1:8686/> on the same computer, type the code and choose a password. A code works once and for an hour; `docker compose restart web` prints a new one until there is a password. Then it asks whether it may use OpenRouter for the repair and look up character names online, and it asks again until you answer. An installation from before this question sees it once after an update. Update the worker and the web interface together, with `docker compose --profile web up -d --build`: an older one cannot read the login of a newer one.
 
 - **It needs a library** in `/config/state`, which the Captionarr container makes at its first start. Until then it tries again, and the log says so.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every session and prints a new code.
