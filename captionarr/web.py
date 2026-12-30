@@ -58,9 +58,9 @@ STATUS = {"code": 403, "password": 403, "short": 422, "long": 422, "wait": 429, 
           "done": 409, "proof": 403, "share": 404, "permission": 403, "version": 503, "changed": 409, "same_title": 409, "title": 422,
           "episode": 422, "name": 422}  # fmt: skip
 EVERY = 1.0  # seconds between two looks at the store while a page listens
-# Seconds that an unused connection stays open. Pages ask again every 5 s, and a proxy often keeps its connections for
-# 60 s. If this end closes first, a request can meet the closing and is lost.
-IDLE = 75
+# Seconds that an unused connection stays open. Pages ask again every 5 s, and a proxy keeps its connections for up to
+# 2 minutes (Caddy; Traefik 90 s, nginx 60 s). If this end closes first, a request can meet the closing and is lost.
+IDLE = 130
 SAFE = (
     (b"cache-control", b"no-store"),
     (b"content-security-policy", b"default-src 'none'; script-src 'self'; style-src 'self'; "
