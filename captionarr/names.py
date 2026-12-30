@@ -25,7 +25,15 @@ APOSTROPHES = "'’"
 SMALL = frozenset(("the", "of", "and", "a"))  # parts of names that say nothing alone
 LEAST_LETTERS = 3  # of a part of a name that is sent alone
 TITLED = re.compile(r"(.+)-(?:san|kun|chan|sama|sensei|senpai|dono)(?:['’]s)?")
-NEARLY, SURE = 0.8, 4  # a word in a translation is a known name if it is so much alike and has so many letters
+NEARLY, SURE = 0.8, 4  # a word in a translation is a known name if it is more alike than this and has so many letters
+# With a capital and still nobody's name. The first line is family and gods, who are called like people in Japanese.
+ORDINARY = frozenset("""
+    okaa okaasan otou onii onee oji ojii oba obaa nii nee kaa tou jii baa kami hime ohime danna oku kyaku okyaku minna
+    january february march april may june july august september october november december monday tuesday wednesday
+    thursday friday saturday sunday christmas easter halloween valentine lord lady king queen prince princess captain
+    english german french spanish italian russian chinese japanese korean american british roman greek latin indian
+    germany france spain italy russia china japan korea america britain england rome greece india europe asia
+""".split())
 HISSING = ("s", "x", "z", "ch", "sh")  # the plural of such a name is not made with a bare s
 Place = tuple[int, int]  # the first and the last word, both included
 
@@ -216,12 +224,12 @@ def _unknown(words: Sequence[Word], tokens: list[_Token], rest: list[int]) -> tu
     return tuple(sorted(listed, key=lambda u: (-len(u.places), u.places)))
 
 
-# --- the names that the recogniser is given -------------------------------------------------------------------------------
+# --- the names that the repair is given ----------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Sent:
-    """A spelling for ``Whisper(names=...)``, the terms it comes from with their sources, and how often it is meant."""
+    """A spelling for the repair, the terms it comes from with their sources, and how often it is meant."""
 
     text: str = field(repr=False)
     terms: tuple[Term, ...]
@@ -308,49 +316,71 @@ def hint(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()
 def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()) -> tuple[str, ...]:
     """The lines of a translation with the names in the spelling that holds for the dub.
 
-    A form of another source is replaced as a whole. A single word is replaced if it is nearly like a part of exactly
-    one known name, has a capital inside a sentence somewhere, and is never written small. Everything else stays, since
-    it can be somebody whom no source knows. ``others`` are lines of the show's other episodes, as for ``hint``."""
-    lines, terms = tuple(lines), [t for t in terms if t.source not in NEVER_PROPOSED]
-    right = {_key(form) for t in terms for form in (t.text, *t.accepted)}
+    The form of another source is replaced as a whole, but not inside a name that is right. A single word is replaced if
+    it is nearly like a part of exactly one known name that these lines do not have, since a translation that has both
+    means two people. It needs a capital inside a sentence or a form of address, and to be written small nowhere.
+    Everything else stays, since it can be somebody whom no source knows. A wrong correction is worse than none: the
+    recogniser copies what it reads. ``others`` are lines of the show's other episodes, as for ``hint``."""
+    lines, terms = tuple(map(_one, lines)), [t for t in terms if t.source not in NEVER_PROPOSED]
+    right = {_one(form) for t in terms for form in (t.text, *t.accepted)}
+    parts = {_key(p): _bare(p) for form in right for p in form.split()}
+
+    def base(word: str) -> set[str]:
+        """The word, and without the ending of a possessive or a plural."""
+        return {_key(form) for form, _ in _forms(word)}
+
+    small, inside = set(), set()
+    for line in others:
+        for word in map(_bare, _one(line).split()):
+            if word and not _capital(word):
+                small |= base(TITLED.sub(r"\1", word))
+    for line in lines:
+        start = True
+        for word in line.split():
+            if bare := _bare(word):
+                called = TITLED.fullmatch(bare)  # by a form of address, so also where a sentence begins it is a name
+                keys = base(called[1] if called else bare)
+                if not _capital(bare):
+                    small |= keys
+                elif called or not start:
+                    inside |= keys
+            start = word.rstrip("\"'”’)")[-1:] in tuple(".!?…:-–—") or not bare
+
     whole: dict[str, set[str]] = {}
     for t in terms:
         for other in t.others:
-            if other.source != "suggestion" and _key(other.text) not in right:
-                whole.setdefault(_one(other.text), set()).add(t.text)
-    parts = {_key(p): _bare(p) for t in terms for form in (t.text, *t.accepted) for p in _one(form).split()}
-    near = {key: p for key, p in parts.items() if len(key) >= SURE and _capital(p) and key not in SMALL}
-    small, inside = set(), set()
+            form = _one(other.text)
+            if other.source == "suggestion" or form in right or _key(form) in parts:
+                continue
+            if " " in form or _key(form) in inside - small:  # one word can be an ordinary one
+                whole.setdefault(form, set()).add(t.text)
+    whole_to = {form: next(iter(to)) for form, to in whole.items() if len(to) == 1} | {form: form for form in right}
+    forms = "|".join(re.escape(form) for form in sorted(whole_to, key=len, reverse=True))  # a longer name goes first
 
-    def base(word: str) -> str:
-        return _key(word).removesuffix("'s")
-
-    small.update(base(w) for line in others for w in _one(line).split() if _bare(w) and not _capital(_bare(w)))
-    for line in lines:
-        start = True
-        for word in _one(line).split():
-            if bare := _bare(word):
-                if title := TITLED.fullmatch(bare):  # nobody but a person is called so, also where a sentence begins
-                    inside.add(_key(title[1]))
-                elif not _capital(bare):
-                    small.add(base(bare))
-                elif not start:
-                    inside.add(base(bare))
-            start = word.rstrip("\"'”’)")[-1:] in tuple(".!?…:-–—") or not bare
+    near = {key: p for key, p in parts.items()
+            if len(key) >= SURE and _capital(p) and key not in SMALL and key not in inside}  # fmt: skip
     known: dict[str, str] = {}
-    for key in inside - small - parts.keys():
-        alike = [n for n in near if SequenceMatcher(None, key, n, autojunk=False).ratio() >= NEARLY]
-        if len(key) >= SURE and len(alike) == 1:
+    for key in inside - small - ORDINARY:
+        if len(key) < SURE or base(key.capitalize()) & (parts.keys() | ORDINARY):
+            continue
+        same, alike = SequenceMatcher(b=key, autojunk=False), []
+        for name in near:
+            same.set_seq1(name)
+            if same.real_quick_ratio() > NEARLY and same.quick_ratio() > NEARLY and same.ratio() > NEARLY:
+                alike.append(name)
+        if len(alike) == 1 and not key.startswith(alike[0]):  # "Valdorian" is of "Valdoria", and not a wrong spelling
             known[key] = near[alike[0]]
 
     def one(word: re.Match) -> str:
         return known.get(_key(word[0]), word[0]) if _capital(word[0]) and not word[0].isupper() else word[0]
 
-    others = {form: next(iter(to)) for form, to in whole.items() if len(to) == 1 and _key(form) not in small}
-    forms = "|".join(re.escape(form) for form in sorted(others, key=len, reverse=True))
+    def single(text: str) -> str:
+        return re.sub(r"(?<![\w'’-])[^\W\d_]+(?!\w|-[^a-z])", one, text)
+
+    if not forms:
+        return tuple(map(single, lines))
     out = []
-    for line in map(_one, lines):
-        if forms:
-            line = re.sub(rf"(?<![\w-])(?:{forms})(?!\w|-[^a-z])", lambda m: others[m[0]], line)
-        out.append(re.sub(r"(?<![\w'’-])[^\W\d_]+(?!\w|-[^a-z])", one, line))
+    for line in lines:
+        pieces = re.split(rf"(?<![\w-])({forms})(?!\w|-[^a-z])", line)  # every second one is a name as a whole
+        out.append("".join(whole_to[piece] if n % 2 else single(piece) for n, piece in enumerate(pieces)))
     return tuple(out)

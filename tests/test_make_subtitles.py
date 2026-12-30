@@ -298,7 +298,7 @@ class Correcting(Case):
         self.allow()
         code, said, _ = self.run_tool()
         self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with, 2 have no public number"))
-        ends = [line.endswith(" translated lines and 1 names") for line in said]
+        ends = [line.endswith(" translated lines, 1 names") for line in said]
         self.assertEqual((sum(ends), sum("translated lines" in line for line in said)), (1, 4))
         self.assertEqual((len(self.given), self.named.heard, self.listener.heard), (1, 1, 4))
         self.assertIn("Wait, Orrin!", self.given[0])

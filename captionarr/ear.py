@@ -3,8 +3,8 @@
     /ask   what the recogniser here would use: the ``Request`` with versions, model and settings
     /hear  the words of one piece of sound, if it would still use the same
 
-It answers only who has the key, hears one piece at a time and keeps nothing: no sound, no words, no lines. It writes
-no log of requests. The client is :mod:`captionarr.remote`.
+It answers only who has the key, hears one piece at a time and writes nothing down: no sound, no words, no lines
+and no log of requests. The lines of the last video stay in memory until another one is heard. The client is :mod:`captionarr.remote`.
 
     python3 -m captionarr.ear MODEL --key FILE [--listen ADDRESS] [--port PORT]
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import pathlib
 import sys
@@ -93,8 +94,10 @@ class Ear:
             about = json.loads(about)
             given = _given(about)
             wanted = Request(**about["request"]) if path == "/hear" else None
-            begin = float(about.get("begin", 0.0))
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            begin = about["begin"] if path == "/hear" else 0.0
+            if type(begin) not in (int, float) or not math.isfinite(begin):
+                raise ValueError
+        except (ValueError, OverflowError, TypeError, KeyError, AttributeError, RecursionError):
             raise Refusal(400, "form") from None
         if len(samples) % 2 or bool(samples) != (path == "/hear"):
             raise Refusal(400, "form")

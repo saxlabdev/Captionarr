@@ -210,6 +210,11 @@ class Guarded(Case):
         for body in (b"", b"[]\n", b'{"given": {}}\n', self.body + b"ab", self.body.replace(b"[]", b"[1]")):
             with self.subTest(body=body):
                 self.assertEqual(self.raw("/ask", body, self.question(body))[:2], (400, {"reason": "form"}))
+        for begin in ("NaN", "Infinity", '"5"', "true", "null", "1" + "0" * 400):
+            asked = json.dumps({**json.loads(self.body), "request": dataclasses.asdict(Made().request())})
+            body = f'{asked[:-1]}, "begin": {begin}}}'.encode() + b"\nab"
+            with self.subTest(begin=begin[:9]):
+                self.assertEqual(self.raw("/hear", body, self.question(body, "/hear"))[:2], (400, {"reason": "form"}))
         odd = json.dumps({**json.loads(self.body), "request": dataclasses.asdict(Made().request())}).encode() + b"\nabc"
         self.assertEqual(self.raw("/hear", odd, self.question(odd, "/hear"))[0], 400)
 

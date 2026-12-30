@@ -459,7 +459,8 @@ there already stays as it is.
 ## Hear on another computer
 
 Captionarr can run where the videos are and hear on another computer of yours that has a graphics card. Only the
-sound goes there, in pieces, and the lines of the translated subtitle in the video. Without the setting nothing connects.
+sound goes there, in pieces, and the lines of the translated subtitle in the video. After an update that
+changes what is sent, the page Access asks for the permission again. Without the setting nothing connects.
 
 **On the computer with the card**, from a clone, with a [model](#2-a-model) and the NVIDIA Container Toolkit. Put the
 address of that computer in your network into `.env` beside `compose.yaml`:

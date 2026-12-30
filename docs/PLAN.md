@@ -39,7 +39,7 @@ Nobody starts these without the owner. The numbers are the old task numbers, whi
 
 ## What always holds
 
-- **The dub decides the words.** Slang, swearing and meant stutters stay. A translation may help to choose between things that were heard, and never fills a gap.
+- **The dub decides the words.** Slang, swearing and meant stutters stay. A translation may help to hear and to choose between things that were heard ([decision 0023](DECISIONS.md), on trial), and never fills a gap.
 - **The video is never changed.** Subtitles are ASS files beside it or in a folder of their own; SRT is an extra, and an embedded track goes into a new video only. Files of others are never overwritten.
 - **Dialogue comes first on the screen.** At most two lines of 42 characters, 20 frames to 7 seconds, two frames between subtitles. More than 20 characters a second is counted as fast.
 - **Order of spellings:** personal choice, approved community entry, the dub's own captions where several episodes agree, wiki or metadata, official translation, other translation, guess. A guess needs a person.

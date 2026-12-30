@@ -356,11 +356,39 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.of("names"), [found])
 
     def test_a_known_name_gets_the_spelling_of_the_dub_before_the_hearing(self):
-        asked, terms = [], self.chosen(("Orryn", "wiki_metadata"))
+        asked, terms = [], self.chosen(("Orriin", "wiki_metadata"))
         self.assertEqual(self.go("names", terms=terms, hearing=lambda x: asked.append(x) or Named()), "done")
         text = " ".join(text for *_, text in asked[0])
-        self.assertEqual((text.count("Orryn") > 0, text.count("Orrin")), (True, 0))
+        self.assertEqual((text.count("Orriin") > 0, text.count("Orrin")), (True, 0))
         self.assertGreater(self.of("names")[0]["respelled"], 0)
+
+    def test_the_comparison_with_captions_and_stored_speech_are_never_mixed_with_the_lines(self):
+        asked, real = [], speech.known
+
+        def known(store, source, position, seen, recognizer, *more, **how):
+            asked.append(recognizer)
+            return real(store, source, position, seen, recognizer, *more, **how)
+
+        named, compared, hear = Named(), [], speech.transcribe
+
+        def transcribe(store, source, position, video, seen, recognizer, *, spans=None, **how):
+            compared.append((spans is not None, recognizer))
+            return hear(store, source, position, video, seen, recognizer, spans=spans, **how)
+
+        with mock.patch.object(speech, "known", known), mock.patch.object(speech, "transcribe", transcribe):
+            self.assertEqual(self.go("names", hearing=lambda _: named, videos=True), "done")
+        self.assertTrue(all(one is named for one in asked) and asked)  # speech heard without lines is another answer
+        self.assertTrue(all(one is (self.listener if part else named) for part, one in compared))
+        self.assertEqual({part for part, _ in compared}, {True, False})
+
+    def test_an_output_after_another_is_compared_without_its_lines(self):
+        with Store(self.root / "s") as store:
+            made = tool.Episode(store, str(self.made / "names.mkv"), self.listener, lambda *_, **__: None, None)
+            made.ears = object()  # what the output before this one was heard with
+            with mock.patch.object(speech, "transcribe") as heard:
+                made.hear(0, spans=[(0.0, 1.0)])
+                made.hear(0)
+        self.assertEqual([call.args[5] for call in heard.call_args_list], [self.listener, made.ears])
 
     def test_without_names_the_lines_are_given_and_without_lines_nothing(self):
         asked = []

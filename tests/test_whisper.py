@@ -352,7 +352,7 @@ class Adapter(unittest.TestCase):
         self.assertEqual(Whisper(self.folder, lines=[]).request(), Whisper(self.folder).request())
         with self.assertRaises(ValueError):
             Whisper(self.folder, lines=lines, prompt="Names: Kessa")
-        for wrong in ("Kessa", [("a", 1, "Kessa")], [(0, 1, None)], [(0, 1)], [(2, 1, "Kessa")], [(0, float("nan"), "Kessa")]):
+        for wrong in ("Kessa", [("a", 1, "Kessa")], [(0, 1, None)], [(0, 1)], [(2, 1, "Kessa")], [(0, float("nan"), "Kessa")], ["123"], [(0, float("inf"), "Kessa")], [(0, 10**400, "Kessa")]):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "line"):
                 Whisper(self.folder, lines=wrong)
 
@@ -372,6 +372,29 @@ class Adapter(unittest.TestCase):
         self.assertEqual(calls, [None, "Hello."])  # the first and the last part, and then the one between them
         self.assertEqual(len(said), len(set(said)))
         self.assertEqual(said, sorted(said, key=lambda w: int(w[2:])))
+
+    def test_words_at_the_border_of_two_parts_keep_the_order_of_the_parts(self):
+        self.spoken = [(round(a * speech.RATE), round(b * speech.RATE)) for a, b in ((1, 28.5), (31, 57), (59, 79))]
+        words = {0: [word(" one", 1, 2)], 30: [word(" two", 31, 32), word(" last", 58.3, 58.6)], 58: [word(" first", 57.9, 58.4)]}
+
+        def transcribe(sound, **how):
+            return iter([segment(words[round(c["start"])], c["start"], c["end"], seek=round(c["start"] * 100))
+                         for c in how["clip_timestamps"]]), info()  # fmt: skip
+
+        self.transcribe = transcribe
+        with mock.patch.object(whisper, "_lost", return_value=[]):
+            for lines in ([], [(35, 50, "Hello.")]):  # then the first and the last part are heard together
+                said = Whisper(self.folder, lines=lines).hear(bytes(2 * 80 * speech.RATE))
+                self.assertEqual([w.text for w in said if isinstance(w, recognition.Word)], [" one", " two", " last", " first"])
+
+    def test_a_text_is_given_once_for_a_part(self):
+        """Some signs without a mark are written anew for every frame, and some dialogue once more for its outline."""
+        signs = [(1 + n / 100, 1 + n / 100 + 0.01, "SHOP") for n in range(100)]
+        self.assertEqual(self.told((0.2, 1, "Kessa, run!"), *signs), [(0.0, 2.0, "Kessa, run! SHOP")])
+
+    def test_a_short_line_on_a_border_belongs_to_a_part(self):
+        found = self.told((29.55, 29.95, "No!"), seconds=58, spoken=[(1, 28.5), (31, 57)])
+        self.assertEqual([text for *_, text in found], ["No!", "No!"])  # half of it is in each
 
     def test_a_place_that_was_lost_is_heard_again_without_the_lines(self):
         given = []

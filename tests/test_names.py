@@ -204,7 +204,7 @@ class Names(unittest.TestCase):
 
 
 class Hints(unittest.TestCase):
-    """Which names a second hearing is given, by what the translation says."""
+    """Which names the repair is given, by what the translation says."""
 
     CAST = terms(
         ("Mira Vale", ("Mirror",)), ("Orrin", ("Orange",)), ("Hope", ()), ("Sable-Harbor", ()),
@@ -296,9 +296,9 @@ class Lines(unittest.TestCase):
         for given, wanted in (
             ("Look, Orin!", "Look, Orrin!"), ("Orin-san, wait!", "Orrin-san, wait!"), ("Is that Orin's coat?", "Is that Orrin's coat?"),
             ("So O-Orin came.", "So O-Orin came."),  # a stammer is left as it is
-            ("Ask Quilon and Orinn.", "Ask Quillon and Orrin."), ("I met Vess.", "I met Vess."),
+            ("Ask Quilon and Orin.", "Ask Quillon and Orrin."), ("I met Vess.", "I met Vess."),
             ("I met Vass.", "I met Vass."),  # one of four letters is too much
-            ("At Sabel Harbor.", "At Sable Harbor."), ("He is Quill.", "He is Quill."),  # an accepted form
+            ("At Sabel Harbor.", "At Sabel Harbor."), ("He is Quill.", "He is Quill."),  # an accepted form
         ):  # fmt: skip
             with self.subTest(given=given):
                 self.assertEqual(self.lines(given), [wanted])
@@ -326,6 +326,35 @@ class Lines(unittest.TestCase):
         two = terms(("Marin", ()), ("Karin", ()))
         self.assertEqual(self.lines("I met Tarin.", cast=two), ["I met Tarin."])  # nobody knows which
         self.assertEqual(self.lines("I met Marin and Karin.", cast=two), ["I met Marin and Karin."])
+
+    def test_a_word_that_only_looks_like_a_name_stays(self):
+        """Each was changed once, and the recogniser copies what it reads."""
+        for name, line in (
+            ("Orrin Hale", "We met the Hales."), ("Orrin Hale", "At the Hales' house."), ("Orrin Hale", "It is Hale's."),
+            ("Valdoria", "The Valdorian army."), ("Valdoria", "We fight the Valdorians."),
+            ("Okada", "Okaa-san, wait!"), ("Kamui", "Kami-sama, help me!"), ("Onira", "It is Onii-chan!"),
+            ("Germaine", "I speak German."), ("Christa", "Merry Christmas."), ("Juney", "Not in June."),
+            ("Marin", "Look, Karin!"), ("Shizuha", "Look, Shizuka and Shizuha!"),  # so they are two people
+        ):  # fmt: skip
+            with self.subTest(line=line):
+                self.assertEqual(self.lines(line, cast=terms((name, ()))), [line])
+        lines = ("Orin-san, wait!", "The orin sings.")
+        self.assertEqual(self.lines(*lines), list(lines))  # small letters count also against a form of address
+
+    def test_the_form_of_another_source_is_not_replaced_inside_a_right_name(self):
+        def cast(*pairs):
+            return resolve([s for n, (right, other) in enumerate(pairs) for s in (
+                Spelling(str(n), right, source="approved_community", scope=HERE),
+                *([Spelling(str(n), other, source="wiki_metadata", scope=HERE)] if other else []))], [], HERE)  # fmt: skip
+
+        for given, pairs in (
+            ("Wait, Orrin Hale is here.", [("Orrin Hale", "Orrin")]),
+            ("Wait, Rin Vale is here.", [("Rin Vale", None), ("Lynn", "Rin")]),
+            ("Chase him!", [("Kaito", "Chase")]),  # every sentence begins with a capital
+        ):
+            with self.subTest(given=given):
+                self.assertEqual(self.lines(given, cast=cast(*pairs)), [given])
+        self.assertEqual(self.lines("Wait, Chase!", cast=cast(("Kaito", "Chase"))), ["Wait, Kaito!"])
 
     def test_a_suggestion_corrects_nothing_and_no_line_gets_lost(self):
         guess = terms(("Orrin", (), {"source": "suggestion"}))

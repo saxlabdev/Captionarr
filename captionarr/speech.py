@@ -101,9 +101,11 @@ def told(lines: Iterable[tuple[float, float, str]]) -> tuple[tuple[float, float,
     out = []
     for one in lines:
         try:
+            if isinstance(one, str):
+                raise TypeError
             first, last, text = one
             first, last, text = float(first), float(last), " ".join(text.split())
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError, OverflowError):
             raise ValueError("a line is its first and last second and its text") from None
         if not 0 <= last - first < float("inf"):
             raise ValueError("a line ends after it starts")

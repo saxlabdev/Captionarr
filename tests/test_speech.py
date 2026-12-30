@@ -430,10 +430,14 @@ class Speech(unittest.TestCase):
         _, chunks = self.result(self.hear(plain))
         self.assertEqual(set(plain.places), {()})
         self.hear(told)
-        offset = self.seen.audio[0].start - self.seen.picture.start
         for (begin,), chunk in zip(told.places, chunks, strict=True):
             self.assertAlmostEqual(begin, chunk.start, places=6)
-        self.assertGreater(told.places[1][0], offset)
+        # The sound of this one starts two seconds after the picture, and the lines count from the picture.
+        video, seen = self.make("late.mkv", "a.wav", late=2)
+        told.places.clear()
+        self.hear(told, video, seen, self.store.record(video, seen).source)
+        self.assertAlmostEqual(told.places[0][0], 2.0, places=2)
+        self.assertGreater(told.places[1][0], 2.0)
 
     def test_signals_stay_beside_their_words_and_change_nothing(self):
         class Unsure(Tones):

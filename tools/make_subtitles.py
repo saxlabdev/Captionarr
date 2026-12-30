@@ -249,7 +249,7 @@ class Maker:
             if key in found.get(step, {}):
                 line += words.format(found[step][key])
         if "names" in found:
-            line += f", heard with {found['names']['lines']} translated lines and {found['names']['chosen']} names"
+            line += f", {found['names']['lines']} translated lines, {found['names']['chosen']} names"
         self.say(line)
         if result in FOR_ALL:
             self.say(f"Stopped: {FOR_ALL[result]}")

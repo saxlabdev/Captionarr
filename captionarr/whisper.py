@@ -36,7 +36,7 @@ LOST, SURE, EDGE = 3.0, 0.6, 0.2
 LIMITS = ("log_prob_threshold", "compression_ratio_threshold", "no_speech_threshold")
 COMPUTE = {"cuda": "float16", "cpu": "int8_float32"}  # by their full names; "int8" would mean another one on each
 ROOM = 200  # tokens of translated lines. The library cuts what is longer than 223 without a word
-TOUCH = 0.3  # seconds of a line that have to be in a part, or the part is not given the line
+TOUCH = 0.3  # seconds of a line that have to be in a part, or half of a shorter one, or the part is not given it
 # The model that finds where each word begins. It stands beside the speech model.
 LETTERS, LETTERS_NEEDED = "wav2vec2-base-960h", ("model.onnx",)
 DEVICE = "CAPTIONARR_DEVICE"  # "cuda" for the graphics card, as without it, or "cpu" for the processor
@@ -150,8 +150,11 @@ class Whisper:
         return Request(versions, "whisper", revision, self.language, self.prompt, {}, how)
 
     def _given(self, begin: float, end: float) -> str:
-        """The lines of this moment. If there is no room for all, the first ones are left out, each as a whole."""
-        texts = [text for first, last, text in self.lines if first < end - TOUCH and last > begin + TOUCH]
+        """The lines of this moment, each text once. If there is no room, the first ones are left out as a whole."""
+        texts = list(dict.fromkeys(
+            text for first, last, text in self.lines
+            if min(last, end) - max(first, begin) >= min(TOUCH, (last - first) / 2)
+        ))  # fmt: skip
         while texts and len(self._count.encode(f" {' '.join(texts)}", add_special_tokens=False).ids) > ROOM:
             del texts[0]
         return " ".join(texts)
@@ -192,12 +195,14 @@ class Whisper:
         together: dict[str, list[tuple[float, float]]] = {}  # the library takes one text for all parts of a call
         for a, b in _cut(length, spoken):
             together.setdefault(self._given(begin + a, begin + b) or self.prompt, []).append((a, b))
-        found = [one for text, parts in together.items() for one in self._heard(model, sound, parts, text)]
-        # Parts that were heard together are not in the order of the sound.
-        words = sorted((w for words, _ in found for w in words), key=lambda w: w.start)
-        for first, last in _lost(spoken, words, length):
+        heard = {}
+        for text, parts in together.items():
+            heard.update(zip(parts, self._heard(model, sound, parts, text)))
+        found = [one for part in sorted(heard) for one in heard[part]]  # in the order of the sound again
+        for first, last in _lost(spoken, [w for words, _ in found for w in words], length):
             parts = _cut(last - first, _voices(sound[int(first * RATE) : int(last * RATE)]))
-            more = [one for one in self._heard(model, sound, [(first + a, first + b) for a, b in parts], "") if one[0]]
+            again = self._heard(model, sound, [(first + a, first + b) for a, b in parts], "")
+            more = [one for part in again for one in part if one[0]]
             sure = [w.confidence for words, _ in more for w in words]
             if sure and sum(sure) / len(sure) >= SURE:
                 found += more
@@ -217,8 +222,8 @@ class Whisper:
             raise Changed("the model for the start of each word changed while it was loaded")
         return align.Aligner(session, _library("numpy"))
 
-    def _heard(self, model, sound, parts: list[tuple[float, float]], prompt: str) -> list[tuple[list[Word], Passage]]:
-        """What is said in some parts of the sound, each heard for itself."""
+    def _heard(self, model, sound, parts: list[tuple[float, float]], prompt: str) -> list[list[tuple[list[Word], Passage]]]:
+        """For each part of the sound what is said there, heard for itself."""
         how = {"language": self.language or None, "word_timestamps": True}
         segments, _ = _library("faster_whisper").BatchedInferencePipeline(model).transcribe(
             sound, clip_timestamps=[{"start": a, "end": b} for a, b in parts], initial_prompt=prompt or None,
@@ -233,7 +238,7 @@ class Whisper:
             if any(segment.compression_ratio > STUCK for segment in own):
                 own, _ = model.transcribe(sound[int(begin * RATE) : int(end * RATE)], **how, **AGAIN)
                 at = begin
-            out += [_said(segment, at, begin, end) for segment in own]
+            out.append([_said(segment, at, begin, end) for segment in own])
         return out
 
 
