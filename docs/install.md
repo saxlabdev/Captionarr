@@ -36,7 +36,7 @@ The normal and the web image need no login. There is no `latest` tag and no stab
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4`
 - `ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4-web`
 
-**The pre-releases do not have the repair of the lines yet,** so they need no OpenRouter key and no network. [Get a model](#a-speech-model) first, then:
+**The pre-releases are older than this page.** They have no repair of the lines, no posters and no AniList, so they need no OpenRouter key. [Get a model](#a-speech-model) first, then:
 
 ```sh
 docker pull ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4
@@ -46,6 +46,10 @@ docker run -d --name captionarr --init --restart unless-stopped --network none \
   ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 \
   python3 -B tools/run_library.py /config/state /config/subtitles --model /models/large-v3-turbo
 ```
+
+Leave out `--network none` for the lookup of names or [another computer that hears](#hear-on-another-computer).
+
+**Start the web interface** with the `docker run` under [On Unraid](#on-unraid), step 5, and your own config folder. Both images must have the same version, so do not use the one that Compose builds from the clone.
 
 The images carry build provenance attestations. They prove which workflow built an image; the commit is in its label `org.opencontainers.image.revision`. The images of `v0.1.0-pre.1` were removed.
 
@@ -73,9 +77,9 @@ gh attestation verify oci://ghcr.io/saxlabdev/captionarr:v0.1.0-pre.4 --repo sax
    | Config | `/config` | read-write | state, keys and everything Captionarr writes |
    | Media | `/media` | read-only | the videos; never changed |
 
-3. **Say what hears.** With an NVIDIA card, build the GPU image as [above](#run-in-a-container), change the Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to the ExtraParams. With [another computer](#hear-on-another-computer), set `CAPTIONARR_SPEECH` and leave `CAPTIONARR_SPEECH_KEY=/config/speech.key`; no model is needed then. With neither, set `CAPTIONARR_DEVICE=cpu`. For another model, change `CAPTIONARR_MODEL`.
-4. **Put [your OpenRouter key](#the-key-for-the-repair)** into `openrouter.key` in the Config folder.
-5. **Start the web interface** after that container, because it needs the library that the container makes. Leave out `CAPTIONARR_SPEECH` without a speech service. The image can also be your own `captionarr:web`, from `docker build -t captionarr:web --target web .`:
+3. **Say what hears.** With an NVIDIA card, build the GPU image as [above](#run-in-a-container), change the Repository to `captionarr:gpu`, and add `--runtime=nvidia` and `-e NVIDIA_VISIBLE_DEVICES=all` to the ExtraParams. With [another computer](#hear-on-another-computer), set `CAPTIONARR_SPEECH` and leave `CAPTIONARR_SPEECH_KEY=/config/speech.key`; no model is needed then. With neither, set `CAPTIONARR_DEVICE=cpu`. For another model, change `CAPTIONARR_MODEL`. **With an image that you built yourself,** run step 1 again with that image and with `wav2vec2-base-960h`, and use your own `captionarr:web` in step 5, because both must have the same version.
+4. **With an image newer than `v0.1.0-pre.4`,** put [your OpenRouter key](#the-key-for-the-repair) into `openrouter.key` in the Config folder.
+5. **Start the web interface** after that container, because it needs the library that the container makes. Leave out `CAPTIONARR_SPEECH` without a speech service. Your own `captionarr:web` comes from `docker build -t captionarr:web --target web .`:
 
    ```sh
    docker run -d --name captionarr-web --restart unless-stopped \
@@ -100,6 +104,7 @@ Needed are Python 3.12 or later, and `ffmpeg` and `ffprobe` on the path.
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install -r requirements-speech.txt
+export CAPTIONARR_DEVICE=cpu      # only to hear with the processor
 python3 -B tools/provision_model.py large-v3-turbo --into models
 python3 -B tools/check_install.py --model models/large-v3-turbo --state state
 ```
@@ -116,6 +121,12 @@ For the web interface: `pip install -r requirements-web.txt`, build the pages as
 ## A speech model
 
 `provision_model.py` is the only code that fetches a model, and only one that you name. It takes a fixed version and checks the size and SHA-256 of every file. If it fails, nothing is left behind: run it again. `--force` replaces a model, and `--check` proves one that is there.
+
+```sh
+python3 -B tools/provision_model.py large-v3-turbo --into models
+```
+
+Without a clone, use the image, as in step 1 [on Unraid](#on-unraid), with your own folder.
 
 | Name | Size | Source | Licence |
 | --- | ---: | --- | --- |
@@ -135,7 +146,7 @@ It comes from `Xenova/wav2vec2-base-960h`, which names no licence itself. The mo
 
 ## The key for the repair
 
-A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. **Without it no subtitle is made.** An episode of 25 minutes costs about 0.003 dollars. Captionarr stops at 0.05 dollars for an episode, 2 in a day and 10 in 30 days.
+A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. **Without it no subtitle is made.** The pre-releases up to `v0.1.0-pre.4` do not have this step and need no key. An episode of 25 minutes costs about 0.003 dollars. Captionarr stops at 0.05 dollars for an episode, 2 in a day and 10 in 30 days.
 
 1. Make a key at OpenRouter and put some credit on the account.
 2. Write the key into `config/openrouter.key`, so that only you can read it.
@@ -209,11 +220,11 @@ The questions can be answered there too. The lists name your shows, so keep them
 
 | Command | For | Example |
 | --- | --- | --- |
-| `answer_questions.py /config/state` | Shows, and with `--show 12` their episodes | `--make 12`, `--leave 12` |
+| `answer_questions.py /config/state` | Shows. With `--show 12` the episodes of that show, and the numbers are then theirs | `--make 12`, `--leave 12`, `--show 12 --make 41` |
 | `name_videos.py /config/state` | Videos with an unclear name | `--is 41 12 S01E05`, `--new 41 "Paper Boats (2019)" film` |
 | `choose_sound.py /config/state` | Which sound is the dub | `--use 41 2` |
 
-`--undo` takes an answer back in all three.
+`--undo` takes an answer back in all three. The numbers of shows, as the 12 in `--is 41 12`, come from `answer_questions.py --shows`.
 
 ## Hear on another computer
 
@@ -231,7 +242,7 @@ docker compose --profile ear up -d ear
 docker compose logs ear
 ```
 
-The first start makes the key file `config/speech.key`. The container runs as user 1000; if `config` belongs to another one, name it with `CAPTIONARR_USER=1001:1001`. `docker compose up -d` without a name also starts the container that works on episodes, which is not needed there. Without a container: `python3 -m captionarr.ear models/large-v3-turbo --key speech.key --listen 192.168.1.20`.
+The first start makes the key file `config/speech.key`. The container runs as user 1000; if `config` belongs to another one, name it with `CAPTIONARR_USER=1001:1001`. `docker compose up -d` without a name also starts the container that works on episodes, which is not needed there. Without a container: `python3 -m captionarr.ear models/large-v3-turbo --key speech.key --listen 192.168.1.20`, and the firewall has to let the other computer in at port 8687.
 
 **On the computer with the videos:**
 

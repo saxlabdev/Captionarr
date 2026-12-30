@@ -59,7 +59,7 @@ flowchart TD
 ## Finding videos
 
 - **Reading a library changes nothing in it,** and starts no work without an answer of a person: one sample, all, or stop.
-- **Mixed folders:** only a genre or tag in a `.nfo` file says that a show is anime. Without one, it is one question for the show.
+- **Mixed folders:** only a genre or tag in a `.nfo` file says that a show is anime. Another genre leaves it out. Animation, or no information, is one question for the show.
 - **A folder that is missing, empty or unreadable changes nothing.** Its items stay.
 - **Answers:** the newest counts, and one for an episode wins over that of its show. An answer about a name is for exactly one file, and one about the sound for the videos of a show whose files say the same about every stream.
 - **States:** `ready`, `waiting`, `skipped`, `asks` and `held`, each with a reason. `library.files` works them out, and `reasons` explains them on the page.
@@ -75,12 +75,12 @@ flowchart TD
 Which rule wins, from the top:
 
 1. **An interrupted publication** is settled before anything new.
-2. **A video still being copied waits.** One without an English dub or without sound is held. So is a destination that cannot be read, is not ours or was changed by others, also if the video changed.
+2. **A video still being copied waits.** One without an English dub or without sound is held. If the dub, the history or the destination cannot be verified, or there is a newer generation, that is settled first. A destination that is not ours or was changed by others is held, also if the video changed.
 3. **New sound, another dub or an explicit fresh request** needs hearing. Finished work that was not delivered yet is used, except by a fresh request.
 4. **A new model or setting never starts a hearing by itself.** The stored words stay, with the note `recognition_update_available`.
 5. **A lost cache is no reset.** A verified file stays current.
 6. **A missing file of ours is put back** from the saved bytes if cut, dub, words, corrections and layout still fit.
-7. **Otherwise the first stage that changed** is done again: correction, then layout.
+7. **Otherwise the first stage that changed** is done again: words, then correction, then layout. If the stored words that it needs are gone, the episode is heard again.
 
 After each step the caller names the new transcript or correction in `desired`. Without that the plan would keep the old file. A plan gives no permission to spend, and is no evidence for a score.
 
@@ -100,17 +100,18 @@ An episode is heard twice where a name lookup is allowed and its translation has
 
 ## Corrections
 
-They run in this order, and each one starts from the words as heard:
+They run in this order, and each one works on the result of the one before. The heard words themselves stay stored unchanged:
 
 1. **Names** come from Wikidata, ANN and AniList (`lookup`). `glossary` decides which spelling holds, in the order of the [plan](PLAN.md#what-always-holds). `names.hint` picks those that the episode's translation has.
-2. **The second hearing** is given these names. `second` takes a name from it for one to four heard words. Where a translation is there, it also decides the other places where the two differ ([decision 0017](DECISIONS.md)). A name that both hearings nearly have is corrected if the translated line has it.
+2. **The second hearing** is given these names. `second` takes a name from it in place of one heard word. Where it has a name in place of up to four words, the translated line has to speak for it ([decision 0017](DECISIONS.md)). Otherwise the place stays as heard and is listed for review. The translation also decides the other places where the two differ. A given name that the translated line does not have is no evidence. A name that both hearings nearly have is corrected if the translated line has it.
 3. **The repair** ([decision 0020](DECISIONS.md)) sends every line to a language model, ten at a time, with the translation beside each. A line is taken if it is 0.6 to 1.5 times as long. A broken answer changes nothing.
 
 What always holds:
 
 - **A translation gives no words to the steps 1 and 2.** It only chooses between things that were heard, and tells which names are in the episode.
 - **Dub captions of an episode under test** never reach any of these steps.
-- **A failed second hearing or repair stops the output.** Nothing is published as if it had been tried. What was heard is kept, and a subtitle that is there stays.
+- **The model sees the translation only to confirm** a name or a garbled word, and is told never to copy it.
+- **A failed second hearing or repair stops the output.** Nothing is published as if it had been tried. Only lines whose answer was lost twice stay as heard. What was heard is kept, and a subtitle that is there stays.
 - **Each paid request is written down before it is sent.** The [provider contract](PROVIDERS.md) has the limits. A speech service needs word times or a registered aligner.
 
 ## Layout
@@ -126,7 +127,7 @@ The [results](benchmarks/README.md) say what each rule changed. `render.revision
 
 **Signs and lyrics** are off until they were measured ([#195](https://github.com/saxlabdev/Captionarr/issues/195)). `signs` shows them as plain text at the top, from one translated track. Dialogue never moves for them ([decision 0009](DECISIONS.md)).
 
-**SRT** has text and times only. **An embedded track** goes into a new video, never into the source: `embed` copies picture and sound without encoding them, opens the result again and compares it.
+**SRT** has text and times only. A spoken line that looks like markup, such as `<i>`, may be taken for it by a player. **An embedded track** goes into a new video, never into the source: `embed` copies picture and sound without encoding them, opens the result again and compares it.
 
 ## Check and publication
 
@@ -140,7 +141,7 @@ The [results](benchmarks/README.md) say what each rule changed. `render.revision
 4. After an interruption it compares the disk with both digests. What it cannot prove, it keeps and reports. It never takes a file for a success because it exists.
 
 - **A late worker cannot replace a newer result,** because each job has a generation.
-- **A subtitle renamed together with its video** still counts as ours, if its bytes are those of our last delivery and the old place is empty.
+- **A subtitle renamed together with its video** still counts as ours, if its bytes are those of our last delivery for the same item, the old place is empty, and we delivered nothing newer at the new one.
 - **No video is read while the database is locked.**
 - **`remove_subtitles.py`** deletes only files whose bytes are still ours, and `show_leftovers.py` lists copies that nobody could prove.
 
@@ -148,7 +149,7 @@ The [results](benchmarks/README.md) say what each rule changed. `render.revision
 
 - **The web process has no media, hears nothing and writes no subtitle.** It keeps answers, and the worker acts on them.
 - **An answer names what the person saw.** If that changed meanwhile, it is refused with `changed`. An old page can stop the work, but not start it.
-- **Lists and changes:** each list names its `last_event`, and `/api/v1/events?after=` goes on from there. `/api/v1/openapi.json` describes all addresses.
+- **Lists and changes:** the lists of jobs, episodes and places to review name their `last_event`, and `/api/v1/events?after=` goes on from there. The pages ask for the others again. `/api/v1/openapi.json` describes all addresses.
 - **What never goes out:** paths, apart from the library folders and videos without a show, the words of an episode apart from places to review, keys, and the text of an error.
 - **Nothing is loaded from another site.** [Posters](DECISIONS.md) pass through the web process and stay in memory.
 
@@ -159,7 +160,7 @@ The [results](benchmarks/README.md) say what each rule changed. `render.revision
 ## Backup and going back
 
 - **`backup.snapshot`** copies the database, `record.db` and the assets, with a digest of each. Login, sessions, permissions and keys are not in it.
-- **A restored copy is inactive** until `backup.activate`. **Stop the old installation first,** because from then on the copy may finish deliveries in the real library.
+- **A restored copy is inactive** until `backup.activate`. **Stop the old installation first,** because from then on the copy may finish deliveries in the real library. It also has the last answer to "one sample, all, or stop": give `run_library.py --answer stop` before starting it if it should rest.
 - **The database is copied before every upgrade.** An older version refuses a newer database, so going back needs that copy.
 
 ## Not built
