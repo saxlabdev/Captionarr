@@ -66,6 +66,14 @@ class Places(unittest.TestCase):
         both = self.places("Orrun is here.", "Orrin has come.", "Orrin is here.", ["Orrin Vale"])
         self.assertEqual([p[0] for p in both], ["translation"])  # it counts once
 
+    def test_a_sent_name_is_right_also_if_another_sounds_like_it(self):
+        self.assertEqual(self.places("Orrin is here.", "", "Orrin is here.", ["Orrin", "Orrun"]), [])
+
+    def test_only_the_translation_of_that_moment_counts(self):
+        cards = tool.scorer.read_cards(ass("Go!", "The brige fell.", "Go!").encode())[0]
+        for start, many in ((0.0, 0), (1.9, 1), (3.9, 1), (4.0, 0)):
+            self.assertEqual(len(tool.places(cards, [(start, start + 0.2, "The bridge.")], [], [])), many, start)
+
     def test_a_word_that_is_there_twice_is_judged_at_each_place(self):
         found = self.places("Orrun and Orrun.", "", "Orrin and Orrun.", ["Orrin"])
         self.assertEqual([(p[2], p[3]) for p in found], [("Orrin and Orrun.", "other"), ("Orrun and Orrin.", "heard")])
