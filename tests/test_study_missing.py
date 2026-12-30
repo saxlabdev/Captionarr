@@ -176,6 +176,26 @@ class Causes(Case):
                           sum(total["gaps"].values())), (5, 5, 5, 5))  # fmt: skip
         self.assertEqual(sum(x["words"] for x in total["kinds"]), 5)
 
+    def test_missing_words_are_counted_against_translation_dialogue_in_video_time(self):
+        captions = [(0, 1, "Wait."), (5, 6, "Hang the lantern."), (10, 11, "Take the boat."), (15, 16, "Go.")]
+        shown = [(2, 3, "Wait."), (17, 18, "Go.")]
+        one = self.one(captions, shown)
+        translation = self.dir / "translation.ass"
+        translation.write_text(ass((7, 8, "A translated line."), (12, 13, "♫ A song ♫")))
+        translated = one | {"translation": translation.name, "translation_styles": ["Default"]}
+        unknown = self.one(captions, shown, show=2)
+        report = self.run_it(translated, unknown)
+        self.assertEqual(report["shows"]["1"]["shifts"], [[2000, 2]])
+        self.assertEqual(report["total"]["missing"], 12)
+        self.assertEqual(report["shows"]["1"]["translation"],
+                         {"episodes": 1, "with_dialogue": 3, "without_dialogue": 3, "unmeasured": 0})
+        self.assertEqual(report["shows"]["2"]["translation"],
+                         {"episodes": 0, "with_dialogue": 0, "without_dialogue": 0, "unmeasured": 6})
+        self.assertEqual(report["total"]["translation"],
+                         {"episodes": 1, "with_dialogue": 3, "without_dialogue": 3, "unmeasured": 6})
+        self.assertNotIn("translation", self.run_it(one)["total"])
+        self.assertEqual(self.run_it(one | {"translation_styles": ["Default"]}), (2, "error: invalid_plan\n"))
+
     def test_what_is_refused(self):
         self.assertEqual(self.run_it(), (2, "error: invalid_plan\n"))
         self.assertEqual(self.run_it({"show": 1}), (2, "error: invalid_plan\n"))
