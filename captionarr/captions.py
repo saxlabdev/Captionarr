@@ -45,7 +45,7 @@ USUAL = frozenset("the and what this with she they your don't it's i'm".split())
 SOME = 0.05
 # A file with one of these words in its name is not the translation of the dialogue.
 ASIDE = frozenset("forced sign signs song songs lyrics karaoke dub dubbed dubtitle dubtitles dubtitlerr captionarr".split())
-BEST = 1.5  # times better than at any other place. Invented texts had 1.8 or more, those of another place 1.2 or less
+BEST = 1.5  # times better than at any other place. In invented episodes nearly all right texts had more, and no wrong one
 SLIDE = 2.0  # seconds for one step of that comparison
 MOST = 0.6  # of the words that the dub has. Full translations had 0.75 or more, signs and parts have half or less
 
@@ -300,8 +300,8 @@ def compare(heard: Iterable[Word] | None, track: Track, spans) -> Verdict:
 def whole(heard: Iterable[Word], track: Track, spans) -> bool:
     """Whether the text can be the translation of this episode. This is for one that :func:`compare` calls different.
 
-    It does not look at the times. So captions of the dub that belong to another cut, or that end early, are not taken
-    for a translation, and neither is a text that says much less than was heard.
+    How alike they are does not depend on the times. So captions of the dub that belong to another cut, or that end
+    early, are not taken for a translation, and neither is a text that says much less than was heard.
     Only different runs count, because a sign that moves is a line for each picture."""
     said = [((w.start + w.end) / 2, x) for w in heard if None not in (w.start, w.end) for x in _words(w.text)]
     shown = [word for _, word in dict.fromkeys(track.words or ())]  # an outline is a second line with the same text
@@ -325,7 +325,7 @@ def _in_place(said, shown, spans) -> bool:
     the same moments. So every word that both have speaks for one shift of the text, a rare word more than a usual one,
     and no shift has to fit much better than any that is far away."""
     at = defaultdict(list)
-    for time, word in shown:
+    for time, word in {(round(t / SLIDE), w): (t, w) for t, w in shown}.values():  # a moving sign has many events
         at[word].append(time)
     parts = {word: len({time // SECONDS for time in times}) for word, times in at.items()}
     count = len({time // SECONDS for time, _ in shown})

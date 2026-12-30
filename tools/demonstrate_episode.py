@@ -140,7 +140,7 @@ class Episode:
         self.named = self.hearing(self.sent) if self.sent else None
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
-        best = max(files or read, key=lambda one: one.dialogue, default=None)
+        best = max([one for one in files if one.dialogue] or read, key=lambda one: one.dialogue, default=None)
         said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best and best.dialogue else ()
         self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
         self.silent = render.silences((x.start, x.end) for x in self.lines)

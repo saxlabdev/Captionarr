@@ -149,6 +149,9 @@ class Demonstration(unittest.TestCase):
         episode(cls.made / "only-signs.mkv", text=styled(*signs, dialogue=False))
         half = [("Default", a, b, text) for a, b, _, text in lines(script("meaning"))[:8]]
         episode(cls.made / "half.mkv", text=styled(*half, dialogue=False))
+        parts = [script("meaning")[n : n + 4] for n in range(0, 128, 4)]
+        parts = [(w[0][0], w[-1][1], " ".join(x[2] for x in w)) for w in parts]
+        episode(cls.made / "elsewhere.mkv", text=styled(*(("Default", *part) for part in parts), dialogue=False))
         episode(cls.made / "names.mkv", text=styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn")))
 
     def setUp(self):
@@ -375,9 +378,11 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.go("names", terms=terms, hearing=lambda chosen: Named()), "done")
         inside, text = self.steps, self.subtitle.read_bytes()
         file = styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn"))
-        # only-signs has a track inside, but nobody speaks in it. In half.mkv it is not the dialogue of the episode
+        # only-signs has a track inside, but nobody speaks in it. That of half.mkv is a part, and the longer
+        # one of elsewhere.mkv has nothing in common with the dub
         for name, video, given in (("eng.ass", "plain", 1), ("eng.ass", "only-signs", 1), ("eng.ass", "half", 1),
-                                   ("eng.ass", "unknown", 1), ("eng.dubtitles.ass", "plain", 0), ("ger.ass", "plain", 0), ("eng.ass", "translated", 0)):  # fmt: skip
+                                   ("eng.ass", "elsewhere", 1), ("eng.ass", "unknown", 1), ("eng.dubtitles.ass", "plain", 0),
+                                   ("ger.ass", "plain", 0), ("eng.ass", "translated", 0)):  # fmt: skip
             with self.subTest(name, video=video):
                 self.folder, asked = self.root / f"{name} {video}", []
                 sample = pathlib.Path(tool._copy(self.made / f"{video}.mkv", self.folder))
@@ -392,6 +397,17 @@ class Demonstration(unittest.TestCase):
                 if given:
                     self.assertEqual(self.subtitle.read_bytes(), text)
                     self.assertEqual(self.of("repair"), [f for step, f in inside if step == "repair"])
+
+    def test_a_file_without_dialogue_does_not_replace_a_track(self):
+        placed = styled().replace(",,0,0,0,,", ",,0,0,0,,{\\pos(10,10)}")
+        sample = pathlib.Path(tool._copy(self.made / "elsewhere.mkv", self.folder))
+        sample.with_suffix(".text.eng.ass").write_text(placed, "utf-8")
+        with mock.patch.object(tool.repair, "settle", wraps=tool.repair.settle) as settle:
+            here = glossary.Scope(series="s")
+            terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+            self.go("elsewhere", terms=terms, hearing=lambda chosen: self.listener)
+        self.assertEqual([n["translations"] for n in self.of("names")], [2])
+        self.assertEqual(len(settle.call_args_list[0].kwargs["translation"]), 32)
 
     def test_the_times_of_a_file_beside_count_from_the_picture(self):
         file = styled(("Default", 5, 6, "Orrin-san, wait!"))

@@ -104,7 +104,21 @@ class Judging(unittest.TestCase):
         for late in (-59, -20, -7, 7, 12, 59):
             self.assertFalse(whole([(t + late, w) for t, w in meant(DUB)]), late)
         self.assertFalse(whole([(t * 0.959, w) for t, w in meant(DUB)]))
+        # A sign that moves is an event for each picture, but it is there only once
+        moving = lambda at, words: tuple((at + n / 24, w) for n in range(96) for w in words)
+        shown = lambda lines, *signs: Track("beside", 0, tuple(sorted((*spoken(lines), *sum(signs, ())))))
+        start, said = DUB[15]
+        self.assertFalse(captions.whole(HEARD, shown(another, moving(start, said[:2])), SPANS))
+        signs = [moving(t + 100, w[:3]) for t, w in DUB[10:300:30]]
+        self.assertTrue(captions.whole(HEARD, shown(meant(DUB, 8), *signs), SPANS))
         self.assertFalse(whole(alike(0)))  # nothing tells which episode it is
+
+    def test_the_right_place_has_to_fit_clearly_better(self):
+        # Every line has a word of its own, and in the text some of them stand a minute later
+        said = [(4.0 * n, f"word{n}") for n in range(360)]
+        fits = lambda here: captions._in_place(
+            said, [(t + 60 * (n % 20 >= here), w) for n, (t, w) in enumerate(said)], [(0, LENGTH)])  # fmt: skip
+        self.assertEqual([fits(here) for here in (11, 13)], [False, True])
 
     def test_captions_inside_the_video_are_skipped(self):
         self.assertEqual(self.outcome(track(DUB)), ("skip", "official_captions"))
