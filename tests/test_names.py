@@ -221,6 +221,42 @@ class Hints(unittest.TestCase):
         self.assertEqual(self.sent("Nobody."), [])
         self.assertEqual(self.sent(), [])
 
+    def own(self, *spoken, others=(), left_out=(), given=CAST, signs=()):
+        """What the translation has of its own, behind the known names."""
+        found = hint(given, [*signs, *spoken], others, spoken, left_out).names
+        self.assertEqual([bool(n.terms) for n in found], sorted((bool(n.terms) for n in found), reverse=True))
+        return [(n.text, n.times) for n in found if not n.terms]
+
+    def test_the_translations_own_names_come_behind_the_known_ones(self):
+        lines = ["Ask Wessel.", "Is Wessel's cat with Orrin?", "And Wessel-san?", "Was it Tamsin?"]
+        self.assertEqual([n.text for n in hint(self.CAST, lines, (), lines).names], ["Orrin", "Wessel"])
+        self.assertEqual(self.own(*lines), [("Wessel", 3)])
+        self.assertEqual(self.own(*lines, others=["It was Tamsin."]), [("Wessel", 3), ("Tamsin", 1)])
+        self.assertEqual(self.own(*lines, given=[]), [("Wessel", 3)])  # no source is needed
+        self.assertEqual(self.own("Nobody.", others=lines), [])  # it is not in this episode
+        self.assertEqual(self.sent(*lines), [("Orrin", 1)])  # nobody told what is spoken
+
+    def test_what_is_no_name_of_its_own_is_not_sent(self):
+        for text, lines in {
+            "the start of a sentence": ["Later. Wessel!", "- Wessel is here.", "Wait... Wessel?"],
+            "written small too": ["My Captain!", "The Captain!", "a captain"],
+            "loud": ["Oh NO!", "I said NO!"],
+            "short": ["Ask Bo.", "Tell Bo."],
+            "another spelling of a known name": ["Ask Quilloon.", "Tell Quilloon."],
+            "a part of a place": ["The Sable one.", "That Sable one."],
+        }.items():
+            with self.subTest(text):
+                given = terms(("Quillon", ()), ("Sable Harbor", (), {"whole": True}))
+                self.assertEqual(self.own(*lines, given=given), [])
+
+    def test_a_name_that_a_person_left_out_does_not_come_back(self):
+        lines = ["Ask Wessel.", "Tell Wessel."]
+        self.assertEqual(self.own(*lines, left_out=["Lord Wessel"]), [])
+        self.assertEqual(self.own(*lines, left_out=["Wesssel"]), [])
+
+    def test_credits_bring_no_name(self):
+        self.assertEqual(self.own("Hello.", signs=["Translation by Wessel", "Timing by Wessel"]), [])
+
     def test_a_part_of_a_name_is_sent_as_it_stands_there(self):
         self.assertEqual(self.sent("Mira!", "Lord Vale", "Tull", "the prince"), [("Mira", 1), ("Tull", 1), ("Vale", 1)])
         two = terms(("Mira Vale", ()), ("Orrin Vale", ()), ("Vess", ()), ("Vess Tan", ()), ("Al Of The", ()))

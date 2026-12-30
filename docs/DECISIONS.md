@@ -91,3 +91,17 @@ By the owner, who is the only user of the installation and accepts the conflict 
 **Not taken over.** Learned mishearings, words that only the subtitles have, and the title list of AniDB.
 
 **Going back.** Take the permission away on the page Access: then its names are asked for no more. `lookup.forget(store, "fandom")` deletes those that are there.
+
+## 30 December 2026 · The translation's own names
+
+Approved by the owner to be built and tested. It changes the rule of 0018 that the list of names comes from the web alone, and that a translation never tells how a name is spelled.
+
+**Decision.** The dialogue of an episode's translation adds the names that no source has to the list for the second hearing. Such a name has a capital inside a sentence, is at least twice in the show's translations and never written small there. It is no other spelling of a known name or of one that a person left out. It comes behind all known names, so none of them is cut for it.
+
+**Why.** Of 220 names that were written as another word on 80 episodes, 59 were in the translation and in no source. Wikipedia had 10 ([count](https://github.com/saxlabdev/Captionarr/issues/337)).
+
+**Not chosen.** Wikipedia, because it added nothing to what the translation has. Credits and signs of the translation, because nobody says them.
+
+**Risks and limits.** A translation may spell a name in another way than the dub does. A name that nobody says can be written where something like it was heard. Episodes of a show without a lookup are now heard twice, which takes longer. The gain in finished subtitles is measured before this is merged.
+
+**Going back.** Give `names.hint` no `spoken` lines. Nothing is stored, so there is nothing to clean up.

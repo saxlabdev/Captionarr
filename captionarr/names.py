@@ -13,6 +13,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from functools import partial
 
 from .glossary import NEVER_PROPOSED, Term
@@ -23,6 +24,8 @@ REASON = "these words are a known mishearing of a name"
 APOSTROPHES = "'’"
 SMALL = frozenset(("the", "of", "and", "a"))  # parts of names that say nothing alone
 LEAST_LETTERS = 3  # of a part of a name that is sent alone
+LEAST_TIMES = 2  # that the translations of a show have a name which no source has
+ALIKE = 0.8  # from here on, two words of the same length are two spellings of one name
 HISSING = ("s", "x", "z", "ch", "sh")  # the plural of such a name is not made with a bare s
 Place = tuple[int, int]  # the first and the last word, both included
 
@@ -218,7 +221,8 @@ def _unknown(words: Sequence[Word], tokens: list[_Token], rest: list[int]) -> tu
 
 @dataclass(frozen=True)
 class Sent:
-    """A spelling for ``Whisper(names=...)``, the terms it comes from with their sources, and how often it is meant."""
+    """A spelling for ``Whisper(names=...)``, the terms it comes from with their sources, and how often it is meant.
+    One without a term is from the translation alone."""
 
     text: str = field(repr=False)
     terms: tuple[Term, ...]
@@ -236,15 +240,45 @@ def _apart(text: str) -> str:
     return " ".join(re.sub("[-\u2010-\u2015]", " ", _one(text)).split())
 
 
-def hint(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()) -> Hint:
+def near(one: str, other: str) -> bool:
+    """Whether these are two spellings of one name, as far as the letters tell."""
+    a, b = one.casefold(), other.casefold()
+    if len(a.split()) != len(b.split()):
+        return False
+    match = SequenceMatcher(None, a, b, False)
+    return match.real_quick_ratio() >= ALIKE and match.quick_ratio() >= ALIKE and match.ratio() >= ALIKE
+
+
+def _capitals(line: str) -> list[str]:
+    """The words of a line that have a capital inside a sentence. At the start of one it says nothing."""
+    out, starts = [], True
+    for text in re.sub(r"(^|\s)[-\u2010-\u2015]+(?=\s|\w)", r"\1. ", _one(line)).split():
+        for n, part in enumerate(_apart(text).split()):
+            word = _bare(_forms(_bare(part))[-1][0]) if _bare(part) else ""
+            if word and not (starts and n == 0) and _capital(word) and not (len(word) > 1 and word.isupper()):
+                out.append(word)
+        starts = text.rstrip("\"'”’)]").endswith((".", "!", "?", "…", ":")) or not _bare(text) and starts
+    return out
+
+
+def hint(
+    terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = (), spoken: Iterable[str] = (),
+    left_out: Iterable[str] = (),
+) -> Hint:  # fmt: skip
     """The names that occur in an episode, as its translation tells, in the spelling that holds for the dub.
 
     ``terms`` are from ``glossary.resolve`` and ``lines`` are what a viewer of the translation reads. It says who is in
-    the episode and never how a name is spelled: a name that rests on a translation or a suggestion alone is not sent.
+    the episode, and how a name is spelled only if no source has it: a term that rests on a translation or a suggestion
+    alone is not sent.
     A part of a name that stands alone, such as a first name, is sent alone. Without a translation nothing is sent.
 
     ``others`` are the lines of translations of the show's other episodes, and never captions of the dub. They bring no
-    name into this episode. They tell which words are ordinary ones too, and which names are frequent in the show."""
+    name into this episode. They tell which words are ordinary ones too, and which names are frequent in the show.
+
+    ``spoken`` are those of the ``lines`` that are dialogue. Their own names come behind the known ones, so none of
+    those is cut for them: words with a capital inside a sentence that the show has at least twice and never written
+    small, and that are no other spelling of a known name or of one that a person ``left_out``."""
+    lines, others = list(lines), list(others)
     terms = [t for t in terms if t.source not in NEVER_PROPOSED]
     known: dict[str, list[tuple[int, str, str, int]]] = {}  # by what a line can have: rank, form, what to send, term
 
@@ -304,5 +338,21 @@ def hint(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str] = ()
                         common.add(text)
     show += times
     order = sorted(times, key=lambda text: (-show[text], text))
-    names = tuple(Sent(text, tuple(terms[n] for n in sorted(whose[text])), times[text]) for text in order)
-    return Hint(names, tuple(sorted(common)))
+    names = [Sent(text, tuple(terms[n] for n in sorted(whose[text])), times[text]) for text in order]
+
+    mine = Counter(word for line in spoken for word in _capitals(line))
+    if mine:
+        all_ = Counter(_key(word) for line in (*lines, *others) for word in _capitals(line))
+        taken = {_key(part) for t in terms for form in (t.text, *t.accepted, *(o.text for o in t.others)) for part in _apart(form).split()}
+        taken |= {_key(part) for text in left_out for part in _apart(text).split()}
+        own: dict[str, str] = {}
+        for word, _ in sorted(mine.items(), key=lambda one: (-one[1], one[0])):
+            own.setdefault(_key(word), word)  # the spelling that is there most often
+        fresh = [
+            (key, word) for key, word in own.items()
+            if len(word) >= LEAST_LETTERS and all_[key] >= LEAST_TIMES and key not in small | taken
+            and not any(near(key, one) for one in taken)
+        ]  # fmt: skip
+        fresh.sort(key=lambda one: (-all_[one[0]], one[1]))
+        names += [Sent(word, (), sum(n for text, n in mine.items() if _key(text) == key)) for key, word in fresh]
+    return Hint(tuple(names), tuple(sorted(common)))

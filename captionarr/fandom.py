@@ -12,7 +12,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
-from difflib import SequenceMatcher
+
+from .names import near
 
 # ask(wiki, query, read) gives the wiki that answered and what ``read`` makes of it, or None if there is no such wiki.
 Ask = Callable[[str, dict, Callable[[dict], object]], "tuple[str, object] | None"]
@@ -34,7 +35,6 @@ LISTS = {
 }  # fmt: skip
 OTHER = re.compile(r"galler|image|file|quote|template|stub|voice|actor|staff|real[ -]", re.IGNORECASE)  # no lists of names
 LONG = str.maketrans("āēīōūĀĒĪŌŪ", "aeiouAEIOU")  # a subtitle has no signs for long vowels
-ALIKE = 0.8  # from here on, another spelling of the same length is a wrong or an older one
 
 
 # --- which wiki -----------------------------------------------------------------------------------------------------
@@ -116,13 +116,7 @@ def _own(other: str, name: str) -> bool:
     words = other.split()
     if len(words) > 3 or not all(word[:1].isupper() for word in words) or sorted(words) == sorted(name.split()):
         return False
-    return not _near(other, name)
-
-
-def _near(other: str, name: str) -> bool:
-    """Whether these are two spellings of one name, as far as the letters tell."""
-    a, b = other.casefold(), name.casefold()
-    return len(a.split()) == len(b.split()) and SequenceMatcher(None, a, b, False).ratio() >= ALIKE
+    return not near(other, name)
 
 
 def names(ask: Ask, wiki: str, known: Iterable[str] = ()) -> list[tuple[str, str]]:
@@ -175,7 +169,7 @@ def names(ask: Ask, wiki: str, known: Iterable[str] = ()) -> list[tuple[str, str
     for title, (kind, others) in sorted(pages.items(), key=lambda one: order.index(one[1][0])):
         if _fits(name := _name(title), kind):
             also = [other for one in others if _fits(other := _name(one), kind) and _own(other, name)
-                    and (other.casefold() in known or not any(_near(other, one) for one in known))]  # fmt: skip
+                    and (other.casefold() in known or not any(near(other, one) for one in known))]  # fmt: skip
             for one in (name, *also):
                 out.setdefault(one, kind)
     return [(kind, name) for name, kind in out.items()]

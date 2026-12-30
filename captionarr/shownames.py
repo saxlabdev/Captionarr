@@ -67,6 +67,11 @@ def terms(store: Store, show: int, allowed: bool) -> tuple[glossary.Term, ...]:
     return glossary.resolve(spellings, glossary.choices(store), scope)
 
 
+def left_out(store: Store, show: int) -> list[str]:
+    """The names that a person does not want in this show, as they were found."""
+    return [choice.term for choice in _own(store, show).values() if choice.left_out]
+
+
 def _known(store: Store, show: int) -> None:
     """Refuses what is no show of the library."""
     sql = "SELECT 1 FROM file WHERE show = ?"

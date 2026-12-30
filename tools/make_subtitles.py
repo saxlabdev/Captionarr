@@ -19,8 +19,9 @@ already counts. What was heard is kept in the state folder, so a run that was st
 held for up to 15 minutes, in case the other run is still alive.
 
 If you allowed Wikidata and Anime News Network on the page Access, it looks up the names of characters for the shows of
-this run and corrects misheard ones: it hears each episode once more with the names that its translation has. Where the
-two hearings have other words too, the translation decides which one fits. That is the only switch. A show without names, or an episode without a translation, is made as before.
+this run. Each episode is heard once more with the names that its translation has, and that corrects misheard ones. Names
+that only the translation has are given too, and need no permission, because nothing is looked up. Where the two hearings
+have other words too, the translation decides which one fits. An episode without a translation is heard once.
 
 ``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
 there already stays as it is, and in a new folder nothing is heard again. The same goes for the names, but for them the
@@ -139,6 +140,10 @@ def _terms(store: Store, show: int | None, allowed: bool) -> tuple[glossary.Term
     return () if show is None else shownames.terms(store, show, allowed)
 
 
+def _left_out(store: Store, show: int | None) -> list[str]:
+    return [] if show is None else shownames.left_out(store, show)
+
+
 def _lines(store: Store, path: str) -> list[str]:
     """What the translations of a video say, which has no captions of its dub. A file that fails says nothing."""
     try:
@@ -241,13 +246,13 @@ class Maker:
         terms = _terms(self.store, one.show, bool(self.allowed))
         result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
                      into=place, signs_too=self.top, anyway=one.reason == "chosen",
-                     terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker,
-                     writer=self.writer)  # fmt: skip
+                     terms=terms, hearing=self.hearing, others=self._others(one), worker=self.worker,
+                     writer=self.writer, left_out=_left_out(self.store, one.show))  # fmt: skip
         line = f"{n}: {result}, {time.monotonic() - started:.0f} seconds"
         for step, key, words in SHOWN:
             if key in found.get(step, {}):
                 line += words.format(found[step][key])
-        if "names" in found and "repair" in found:
+        if found.get("names", {}).get("chosen") and "repair" in found:
             line += f", {found['names']['chosen']} names given, {found['repair']['replaced']} words corrected"
         self.say(line)
         if result in FOR_ALL:

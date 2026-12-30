@@ -367,7 +367,7 @@ class Demonstration(unittest.TestCase):
 
         self.assertEqual(self.go("names", terms=terms(*given), hearing=hearing), "done")
         self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
-        self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
+        self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "own": 0, "common": 0, "other_lines": 0,
                                              "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
         self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 2}])
         text = self.subtitle.read_text("utf-8")
@@ -510,6 +510,19 @@ class Demonstration(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             with mock.patch("sys.argv", ["x", "v", "f", "--model", "m", "--others", str(one)]):
                 tool.main()
+
+    def test_a_name_of_the_translation_alone_needs_no_source(self):
+        file = styled(("Default", 5, 6, "Wait, Orrin-san!"), ("Signs", 1, 2, "Made by Vess"))
+        # The show has to have it twice. Credits are no dialogue, and what a person left out stays out
+        for n, (others, left_out, own) in enumerate(((["Ask Orrin and Vess."], (), 1), ([], (), 0), (["Ask Orrin."], ["Orrin"], 0))):
+            with self.subTest(others=len(others), left_out=len(left_out)):
+                self.folder, asked = self.root / f"own{n}", []
+                sample = pathlib.Path(tool._copy(self.made / "plain.mkv", self.folder))
+                sample.with_suffix(".text.eng.ass").write_text(file, "utf-8")
+                hearing = lambda chosen: asked.append(chosen) or Named()  # noqa: E731
+                self.assertEqual(self.go(hearing=hearing, others=others, left_out=left_out), "done")
+                self.assertEqual(asked, [["Orrin"]] * own)
+                self.assertEqual([(f["terms"], f["chosen"], f["own"]) for f in self.of("names")], [(0, own, own)])
 
     def test_a_glossary_file_is_read_with_the_personal_choices(self):
         path, here = self.root / "glossary.json", glossary.Scope(series="s", season=1)

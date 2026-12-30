@@ -312,7 +312,7 @@ class Correcting(Case):
         with mock.patch.object(tool, "_lines", wraps=tool._lines) as read:
             self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0, 0]))
-        self.assertEqual(read.call_count, 2)  # each file once, and those of shows without names never
+        self.assertEqual(read.call_count, len({c.args[1] for c in read.call_args_list}))  # each file once
 
     def test_a_file_beside_another_episode_tells_its_words_too(self):
         self.allow()

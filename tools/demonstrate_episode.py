@@ -85,12 +85,13 @@ class Episode:
     """What is known about the video at one path while its outputs are made."""
 
     def __init__(self, store, video, recognizer, trace, layout, signs_too=False, named=None, terms=(), hearing=None,
-                 others=(), anyway=False, worker=WORKER, writer=None):  # fmt: skip
+                 others=(), anyway=False, worker=WORKER, writer=None, left_out=()):  # fmt: skip
         self.writer, self.sent = writer, []
         self.anyway, self.worker = anyway, worker
         self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
         self.trace, self.signs_too, self.top = trace, signs_too, None
         self.terms, self.hearing, self.others, self.lines, self.silent = terms, hearing, others, (), ()
+        self.left_out = left_out
         self.unvoiced = {}  # by the place of the sound and the transcript
         self.seen = observe(self.video)
         self.layout = layout or (render.Layout(fps=self.seen.fps) if self.seen.fps else render.Layout())
@@ -121,11 +122,11 @@ class Episode:
         self.trace("captions", verdicts=[v.result for v in found.verdicts], result=found.action, reason=found.reason)
         if found.action != "process" and not self.anyway:
             raise Held(found.reason)
-        if self.signs_too or self.terms or self.writer:
+        if self.signs_too or self.hearing or self.terms or self.writer:
             tracks = captions.translated(self.video, found.verdicts)  # once, because it reads the whole file
             if self.signs_too:
                 self.signs(tracks)
-            if self.terms or self.writer:
+            if self.hearing or self.terms or self.writer:
                 fits = [v for v in found.verdicts
                         if v.result == "different" and heard and captions.whole(heard, v.track, spans)]  # fmt: skip
                 inside = any(v.track.place == "inside" and v.track.number in tracks for v in fits)
@@ -136,9 +137,11 @@ class Episode:
         ``beside`` are the texts of files that are used because no track inside is the translation of the episode."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
         files = [signs.read(t) for t in beside]  # these begin with the picture
-        found = names.hint(self.terms, [x.text for one in (*read, *files) for x in (*one.lines, *one.others)], self.others)
+        texts = [x for one in (*read, *files) for x in (*one.lines, *one.others)]
+        spoken = [x.text for x in texts if x.kind == "dialogue"]  # credits are signs, and nobody says them
+        found = names.hint(self.terms, [x.text for x in texts], self.others, spoken, self.left_out)
         self.sent = [n.text for n in found.names]
-        self.named = self.hearing(self.sent) if self.sent else None
+        self.named = self.hearing(self.sent) if self.sent and self.hearing else None
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
         best = max([one for one in files if one.dialogue] or read, key=lambda one: one.dialogue, default=None)
@@ -147,7 +150,7 @@ class Episode:
         self.silent = render.silences((x.start, x.end) for x in self.lines)
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
         self.trace("names", translations=len(read) + len(files), terms=len(self.terms), chosen=len(found.names),
-                   sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
+                   own=sum(not n.terms for n in found.names), sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
 
     def signs(self, tracks):
         """Keeps the signs and lyrics of the translated track that has the most. Without any the file is as it was."""
@@ -339,15 +342,16 @@ def playback(video, subtitle, trace) -> None:
 
 
 def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=False, named=None,
-        terms=(), hearing=None, others=(), into=None, anyway=False, worker=WORKER, writer=None) -> str:  # fmt: skip
+        terms=(), hearing=None, others=(), into=None, anyway=False, worker=WORKER, writer=None,
+        left_out=()) -> str:  # fmt: skip
     """Makes the subtitles of one video, beside it or in the folder ``into``, and answers "done" or the reason why something is not there.
 
     An explicit layout overrides the average picture rate. Unknown rates use the default layout.
     ``signs_too`` also shows the signs and lyrics of a translated track. It is off until real episodes were measured.
     ``named`` is a recogniser with names, for a second hearing that may correct the first at a name. It is off too, and
     says nothing about a subtitle that is there already. Instead of it, ``terms`` are what ``glossary.resolve`` gave for
-    this episode, and ``hearing`` makes such a recogniser from the names of them that a translation has. Their known
-    mishearings are left open for review.
+    this episode, and ``hearing`` makes such a recogniser from the names of them that a translation has, and from its own
+    names that no source has. Known mishearings are left open for review. ``left_out`` are names that a person does not want.
     ``others`` are the lines of the translations of the show's other episodes.
     ``anyway`` is the answer of a person who wants a subtitle although there are, or may be, captions of this dub.
     ``worker`` is the name under which the work is claimed.
@@ -360,7 +364,7 @@ def run(store, video, recognizer, trace, *, layout=None, videos=None, signs_too=
     publish.recover(store)
     try:
         episode = Episode(store, video, recognizer, trace, layout, signs_too, named, terms, hearing, others,
-                          anyway, worker, writer)  # fmt: skip
+                          anyway, worker, writer, left_out)  # fmt: skip
         found = sound.settle(store, episode.source, video, episode.seen)
         trace("select", kinds=[s.kind for s in found.streams], outputs=len(found.outputs), question=found.question)
         if found.question:
