@@ -30,7 +30,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from captionarr import captions, embed, exports, jobs, planner, publish, recognition, render, repair, sound, speech
-from captionarr import glossary, names, remote, rewrite, second, signs, validation
+from captionarr import glossary, names, remote, rewrite, second, signs, validation, voice
 from captionarr.observe import Unusable, observe
 from captionarr.store import Store
 from tools.read_library import slow
@@ -91,6 +91,7 @@ class Episode:
         self.store, self.video, self.recognizer, self.named = store, os.path.abspath(video), recognizer, named
         self.trace, self.signs_too, self.top = trace, signs_too, None
         self.terms, self.hearing, self.others, self.lines, self.silent = terms, hearing, others, (), ()
+        self.unvoiced = {}  # by the place of the sound and the transcript
         self.seen = observe(self.video)
         self.layout = layout or (render.Layout(fps=self.seen.fps) if self.seen.fps else render.Layout())
         found = store.record(self.video, self.seen)
@@ -125,22 +126,27 @@ class Episode:
             if self.signs_too:
                 self.signs(tracks)
             if self.terms or self.writer:
-                self.names(tracks)
+                fits = [v for v in found.verdicts
+                        if v.result == "different" and heard and captions.whole(heard, v.track, spans)]  # fmt: skip
+                inside = any(v.track.place == "inside" and v.track.number in tracks for v in fits)
+                self.names(tracks, () if inside else captions.written(self.store, self.video, fits))
 
-    def names(self, tracks):
-        """Chooses the names for the second hearing by the translations. Without any there is no second hearing."""
+    def names(self, tracks, beside):
+        """Chooses the names for the second hearing by the translations. Without any there is no second hearing.
+        ``beside`` are the texts of files that are used because no track inside is the translation of the episode."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
-        found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
+        files = [signs.read(t) for t in beside]  # these begin with the picture
+        found = names.hint(self.terms, [x.text for one in (*read, *files) for x in (*one.lines, *one.others)], self.others)
         self.sent = [n.text for n in found.names]
         self.named = self.hearing(self.sent) if self.sent else None
         # One translation, the one that says the most. Two would only be two wordings of the same line. One that has
         # nothing but signs says nothing about the dialogue.
-        best = max(read, key=lambda one: one.dialogue, default=None)
+        best = max([one for one in files if one.dialogue] or read, key=lambda one: one.dialogue, default=None)
         said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best and best.dialogue else ()
         self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
         self.silent = render.silences((x.start, x.end) for x in self.lines)
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
-        self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
+        self.trace("names", translations=len(read) + len(files), terms=len(self.terms), chosen=len(found.names),
                    sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
 
     def signs(self, tracks):
@@ -151,6 +157,16 @@ class Episode:
         self.trace("signs", tracks=len(tracks), chosen=stream, signs=kinds["sign"], lyrics=kinds["lyric"],
                    not_taken=found.left, as_dialogue=found.dialogue,
                    read=signs.revision((*found.lines, *found.others)))  # fmt: skip
+
+    def without_voice(self, position, transcript):
+        """The words that only music stands behind. Told once for every transcript."""
+        key = position, transcript
+        if key not in self.unvoiced:
+            words = recognition.words_of(self.store, transcript)
+            found = voice.find(self.video, self.seen, position, words)
+            self.unvoiced[key] = found or frozenset()
+            self.trace("voice", compared=found is not None, words=len(found or ()))
+        return self.unvoiced[key]
 
     def above(self):
         return () if self.top is None else signs.kept(self.store, self.top, self.source)
@@ -164,7 +180,8 @@ class Episode:
         transcript = int(old.stages.transcript) if kept else speech.known(
             store, self.source, position, self.seen, self.recognizer)  # fmt: skip
         correction, ready = old.stages.correction if kept else "new", "words" if transcript and not kept else "nothing"
-        look = render.revision(self.layout, duration=self.duration, silent=self.silent) + signs.revision(self.above())
+        look = render.revision(self.layout, duration=self.duration, silent=self.silent,
+                               voice=voice.revision(self.seen, position)) + signs.revision(self.above())  # fmt: skip
         for _ in range(STEPS):
             stages = planner.Stages(self.recognized(transcript), str(transcript or "new"), correction, look)
             plan = self.plan(track, stages, old, destination, ready, bool(kept))
@@ -218,8 +235,8 @@ class Episode:
             self.trace("glossary", heard=sum(bool(f.heard) for f in found.found), doubts=len(found.doubts),
                        listed=len(known), unknown=len(found.unknown))  # fmt: skip
         if self.writer:
-            cues = rewrite.shown(self.store, transcript, decisions,
-                                 self.layout, self.duration)  # fmt: skip
+            cues = rewrite.shown(self.store, transcript, decisions, self.layout, self.duration,
+                                 self.without_voice(position, transcript))  # fmt: skip
             asked = rewrite.lines(words, cues, self.lines)
             changed = self.writer.decide(self.store, transcript, asked, self.sent)
             decisions += changed
@@ -253,8 +270,9 @@ class Episode:
     def render(self, job, track, transcript, correction, plan, destination):
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
+        unvoiced = self.without_voice(track.position, transcript)
         cues, gone = render.finished(words, repair.readings(self.store, transcript, decisions),
-                                     self.layout, self.duration, silent=self.silent)  # fmt: skip
+                                     self.layout, self.duration, silent=self.silent, unvoiced=unvoiced)  # fmt: skip
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))
@@ -263,7 +281,7 @@ class Episode:
         checked = validation.check(
             self.store, track=track, transcript=transcript, plan=plan, data=data, duration=self.duration,
             findings=(), attempts=0, decisions=decisions, layout=self.layout, top=self.top,
-            silent=self.silent,
+            silent=self.silent, unvoiced=unvoiced,
         )  # fmt: skip
         self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review),
                    left_out=len(gone))  # fmt: skip

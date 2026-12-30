@@ -139,10 +139,12 @@ def _terms(store: Store, show: int | None, allowed: bool) -> tuple[glossary.Term
     return () if show is None else shownames.terms(store, show, allowed)
 
 
-def _lines(path: str) -> list[str]:
-    """What the translations inside a video say, which has no captions of its dub. A file that fails says nothing."""
+def _lines(store: Store, path: str) -> list[str]:
+    """What the translations of a video say, which has no captions of its dub. A file that fails says nothing."""
     try:
         found = [signs.read(text) for text in captions.english(path).values()]
+        if not any(one.dialogue for one in found):
+            found += [signs.read(text) for text in captions.written(store, path)]
     except (Unusable, OSError):
         return []
     return [x.text for one in found for x in (*one.lines, *one.others)]
@@ -221,7 +223,7 @@ class Maker:
                 now = os.stat(path)
                 file = now.st_size, now.st_mtime_ns  # it can be replaced while run_library.py goes on
                 if self.said.get(path, (None,))[0] != file:
-                    self.said[path] = file, _lines(path)
+                    self.said[path] = file, _lines(self.store, path)
                 out += self.said[path][1]
         return out
 

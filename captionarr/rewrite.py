@@ -271,10 +271,11 @@ def _keep(store: Store, transcript: int, one: Line, text: str) -> int:
 
 
 def shown(store: Store, transcript: int, decisions: Iterable[int], layout: render.Layout,
-          duration: float) -> list[render.Cue]:  # fmt: skip
-    """Every line, also those that are left out later, so that the words of each are one range."""
+          duration: float, unvoiced: frozenset[int] = frozenset()) -> list[render.Cue]:  # fmt: skip
+    """Every line, also those that are left out later. ``unvoiced`` words are in none, but the range of one can hold some."""
     words = recognition.words_of(store, transcript)
-    return render.cues(render.shown(words, readings=repair.readings(store, transcript, decisions)), layout, duration)
+    readings = repair.readings(store, transcript, decisions)
+    return render.cues(render.shown(words, readings=readings, unvoiced=unvoiced), layout, duration)
 
 
 def chosen(state, environ: Mapping[str, str] = os.environ) -> Writer:

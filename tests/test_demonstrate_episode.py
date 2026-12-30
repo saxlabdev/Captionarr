@@ -37,6 +37,8 @@ def script(word, count=128, late=1.0):
 
 
 DUB, OTHER = script(SECRET), script("another", late=1.6)
+# Worded in another way, but some words are the same at the same moment, as names are
+MEANT = [mine if n % 4 == 1 else other for n, (mine, other) in enumerate(zip(DUB, script("meaning"), strict=True))]
 
 
 def lines(words):
@@ -46,20 +48,24 @@ def lines(words):
 
 def styled(*rows, dialogue=True):
     """A translated track with styles: dialogue all through it, and rows of a style, two times and a text."""
-    rows = [("Default", a, b, text) for a, b, _, text in lines(script("meaning")) if dialogue] + list(rows)
+    rows = [("Default", a, b, text) for a, b, _, text in lines(MEANT) if dialogue] + list(rows)
     return render.HEADER + "".join(
         f"Dialogue: 0,{render._clock(round(a * 100))},{render._clock(round(b * 100))},{style},,0,0,0,,{text}\n"
         for style, a, b, text in rows
     )
 
 
-def episode(path, words=DUB, text=None, picture="navy", fps=24, language="eng"):
+def episode(path, words=DUB, text=None, picture="navy", fps=24, language="eng", japanese=None):
     with tempfile.TemporaryDirectory() as folder:
         work = pathlib.Path(folder)
         generate._write_audio(work / "dub.wav", words, 2, RATE, SECONDS)
         args = ["-f", "lavfi", "-i", f"color=c={picture}:s=320x180:r={fps}:d={SECONDS}", "-i", work / "dub.wav"]
         maps = ["-map", "0:v", "-map", "1:a", "-metadata:s:a:0", "language=eng"]
-        if text:
+        if japanese:
+            generate._write_audio(work / "japanese.wav", japanese, 2, RATE, SECONDS)
+            args += ["-i", work / "japanese.wav"]
+            maps += ["-map", "2:a", "-metadata:s:a:1", "language=jpn"]
+        elif text:
             (work / "text.ass").write_text(text if isinstance(text, str) else generate.ass(lines(text)), "utf-8")
             args += ["-i", work / "text.ass"]
             maps += ["-map", "2:s", "-metadata:s:s:0", f"language={language}", "-metadata:s:s:0", f"title={SECRET}"]
@@ -126,7 +132,11 @@ class Demonstration(unittest.TestCase):
         cls.addClassCleanup(folder.cleanup)
         cls.made = pathlib.Path(folder.name)
         episode(cls.made / "plain.mkv")
-        episode(cls.made / "translated.mkv", text=script("meaning"))
+        episode(cls.made / "translated.mkv", text=MEANT)
+        plain = cls.made / "plain.mkv"
+        generate._run("ffmpeg", "-v", "error", "-nostdin", "-itsoffset", "1", "-i", plain, "-i", plain, "-map", "0:v",
+                      "-map", "1:a", "-c", "copy", cls.made / "late-picture.mkv")  # fmt: skip
+        episode(cls.made / "japanese.mkv", japanese=DUB[:8])  # a tone has its pitch by its place
         episode(cls.made / "captioned.mkv", text=DUB)
         cls.first = lines(DUB)[0]
         song = " ".join(w[2] for w in DUB[8:16])  # is sung in the dub too, so the dialogue has it
@@ -144,6 +154,9 @@ class Demonstration(unittest.TestCase):
         episode(cls.made / "only-signs.mkv", text=styled(*signs, dialogue=False))
         half = [("Default", a, b, text) for a, b, _, text in lines(script("meaning"))[:8]]
         episode(cls.made / "half.mkv", text=styled(*half, dialogue=False))
+        parts = [script("meaning")[n : n + 4] for n in range(0, 128, 4)]
+        parts = [(w[0][0], w[-1][1], " ".join(x[2] for x in w)) for w in parts]
+        episode(cls.made / "elsewhere.mkv", text=styled(*(("Default", *part) for part in parts), dialogue=False))
         episode(cls.made / "names.mkv", text=styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn")))
 
     def setUp(self):
@@ -192,6 +205,16 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(inside.decode().count(SECRET), len(DUB))
         self.assertEqual((self.made / "plain.mkv").read_bytes(), before)
         self.assertEqual(self.video.read_bytes(), before)
+
+    def test_words_that_the_japanese_sound_has_too_go(self):
+        self.assertEqual(self.go("japanese"), "done")
+        self.assertEqual(self.of("voice"), [{"compared": True, "words": 8}])
+        text = self.subtitle.read_text("utf-8")
+        self.assertEqual([n for n in range(128) if not re.search(rf"{SECRET}{n}\b", text)], list(range(8)))
+        self.assertEqual(self.go("japanese"), "done")
+        self.assertEqual((self.work(), self.of("voice")), (["skip"], []))  # and nothing is compared again
+        self.assertEqual(self.go("plain"), "done")
+        self.assertEqual(self.of("voice"), [{"compared": False, "words": 0}])
 
     def test_unsure_words_go_where_the_translation_is_silent(self):
         writer = mock.Mock()
@@ -363,6 +386,62 @@ class Demonstration(unittest.TestCase):
                 self.assertEqual([n["chosen"] for n in self.of("names")], [0])
                 self.assertEqual(self.of("repair"), [{"decisions": 0, "replaced": 0}])
                 self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
+
+    def test_a_translation_beside_the_video_does_what_one_inside_does(self):
+        here = glossary.Scope(series="s")
+        terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda chosen: Named()), "done")
+        inside, text = self.steps, self.subtitle.read_bytes()
+        file = styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn"))
+        # only-signs has a track inside, but nobody speaks in it. That of half.mkv is a part, and the longer
+        # one of elsewhere.mkv has nothing in common with the dub
+        for name, video, given in (("eng.ass", "plain", 1), ("eng.ass", "only-signs", 1), ("eng.ass", "half", 1),
+                                   ("eng.ass", "elsewhere", 1), ("eng.ass", "unknown", 1), ("eng.dubtitles.ass", "plain", 0),
+                                   ("ger.ass", "plain", 0), ("eng.ass", "translated", 0)):  # fmt: skip
+            with self.subTest(name, video=video):
+                self.folder, asked = self.root / f"{name} {video}", []
+                sample = pathlib.Path(tool._copy(self.made / f"{video}.mkv", self.folder))
+                sample.with_suffix(f".text.{name}").write_text(file, "utf-8")
+
+                def hearing(chosen, asked=asked):
+                    asked.append(chosen)
+                    return Named()
+
+                self.assertEqual(self.go(video, terms=terms, hearing=hearing), "done")
+                self.assertEqual(asked, [["Orrin"]] * given)
+                if given:
+                    self.assertEqual(self.subtitle.read_bytes(), text)
+                    self.assertEqual(self.of("repair"), [f for step, f in inside if step == "repair"])
+
+    def test_a_file_without_dialogue_does_not_replace_a_track(self):
+        placed = styled().replace(",,0,0,0,,", ",,0,0,0,,{\\pos(10,10)}")
+        sample = pathlib.Path(tool._copy(self.made / "elsewhere.mkv", self.folder))
+        sample.with_suffix(".text.eng.ass").write_text(placed, "utf-8")
+        with mock.patch.object(tool.repair, "settle", wraps=tool.repair.settle) as settle:
+            here = glossary.Scope(series="s")
+            terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+            self.go("elsewhere", terms=terms, hearing=lambda chosen: self.listener)
+        self.assertEqual([n["translations"] for n in self.of("names")], [2])
+        self.assertEqual(len(settle.call_args_list[0].kwargs["translation"]), 32)
+
+    def test_the_times_of_a_file_beside_count_from_the_picture(self):
+        file = styled(("Default", 5, 6, "Orrin-san, wait!"))
+        sample = pathlib.Path(tool._copy(self.made / "late-picture.mkv", self.folder))
+        sample.with_suffix(".text.eng.ass").write_text(file, "utf-8")
+        with mock.patch.object(tool.repair, "settle", wraps=tool.repair.settle) as settle:
+            here = glossary.Scope(series="s")
+            terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+            self.go("late-picture", terms=terms, hearing=lambda chosen: self.listener)
+        lines = settle.call_args_list[0].kwargs["translation"]
+        self.assertEqual([round(x.start, 2) for x in lines if "Orrin" in x.text], [5.0])
+
+    def test_a_file_with_only_signs_is_no_translation(self):
+        here = glossary.Scope(series="s")
+        terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+        sample = pathlib.Path(tool._copy(self.made / "plain.mkv", self.folder))
+        sample.with_suffix(".text.eng.ass").write_text(styled(("Default", 5, 6, "Orrin Street"), dialogue=False), "utf-8")
+        self.assertEqual(self.go(terms=terms, hearing=mock.Mock(side_effect=AssertionError)), "done")
+        self.assertEqual([n["translations"] for n in self.of("names")], [0])
 
     def test_a_nearly_right_name_in_both_hearings_is_written_as_the_line_has_it(self):
         here = glossary.Scope(series="s")
