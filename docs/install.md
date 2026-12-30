@@ -206,7 +206,7 @@ No library folder may lie inside another, and a folder keeps its kind. A new fol
 
 **Why a video has no subtitle** is on the page Library, with the number of videos for each reason. The page Questions shows what waits for your answer: unclear names, which sound is the English dub, and shows that may not be anime.
 
-**Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access, Captionarr looks up the names of your shows. AniList gets the title of a show that has no number there. For a large library this can take an hour or two, once. They correct the names in the translation that the speech model reads, and the repair of the lines gets them too. A subtitle that is there already stays as it is.
+**Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access, Captionarr looks up the names of your shows. AniList gets the title of a show that has no number there. For a large library this can take an hour or two, once. They correct the names in the translation that the speech model reads, and the repair of the lines gets them too. A subtitle that is there already stays as it is. If a name was found in a wrong spelling, open its show in the Library: under Names you can correct it or leave it out.
 
 **Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the `command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`. `remove_subtitles.py /config/state --remove` takes back every one that nobody changed.
 

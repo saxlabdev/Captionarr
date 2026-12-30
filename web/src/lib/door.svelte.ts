@@ -1,6 +1,6 @@
 // Whether a person is signed in, and the ways in and out. captionarr/web.py decides; this only shows it.
 
-import { onSignedOut, type Door, type Folders, type Questions, type Shares, type Work } from './api';
+import { onSignedOut, type Door, type Folders, type Names, type Questions, type Shares, type Work } from './api';
 import { live } from './live.svelte';
 
 const DOOR = '/api/v1/access';
@@ -78,6 +78,9 @@ class Way {
 	/** Makes an offered folder one of the library. */
 	folder = (number: number, kind: 'anime' | 'mixed', then: (now: Folders) => void) =>
 		this.#send('POST', '/api/v1/folders', then, { number, kind });
+
+	/** What a person says about a name of a show. */
+	name = (show: number, said: object, then: (now: Names) => void) => this.#send('POST', `/api/v1/names/${show}`, then, said);
 
 	/** Null if it worked. */
 	async #send<T>(method: string, path: string, then: (said: T) => void, body?: object): Promise<No | null> {

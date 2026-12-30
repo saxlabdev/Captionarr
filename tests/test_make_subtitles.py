@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from captionarr import access, captions, glossary, library, lookup, online, remote, rewrite, sharing
+from captionarr import access, captions, glossary, library, lookup, online, remote, rewrite, sharing, shownames
 from captionarr.store import Store
 from tests import test_demonstrate_episode as made
 from tests import test_lookup as answers
@@ -272,7 +272,7 @@ class Correcting(Case):
     def recogniser(self, _, lines=()):
         """Hears the name only where the lines have it as the dub spells it. The translation in the video does not."""
         given = [text for *_, text in lines]
-        if not any("Orrin" in text for text in given):
+        if not any(name in text for text in given for name in ("Orrin", "Orryn")):
             return self.listener
         self.given.append(given)
         return self.named
@@ -369,7 +369,7 @@ class Correcting(Case):
                 mock.patch.object(lookup, "look_up", return_value=[]),
                 mock.patch.object(lookup, "due", return_value={}),
                 mock.patch.object(lookup, "states", return_value=states),
-                mock.patch.object(lookup, "names", side_effect=lambda _, show: ("Orrin",) if show == 2 else ()),
+                mock.patch.object(tool, "_terms", side_effect=lambda _, show, __: ("Orrin",) if show == 2 else ()),
             ):
                 tool._look_up(None, mock.MagicMock(), {1, 2}, said.append)
             self.assertEqual(said, [f"1 of 2 shows have names to correct with, 1 {words}"])
@@ -397,8 +397,35 @@ class Correcting(Case):
             glossary.choose(store, glossary.Choice("Orryn", here, name="Orrin Vale"))
             store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', ?, 1)",
                              (show, "Orrin Vale"))  # fmt: skip
-            found = {t.text: t.source for t in tool._terms(store, show)}
-        self.assertEqual((found, tool._terms(store, None)), ({"Orryn": "personal"}, ()))
+            found = {t.text: t.source for t in tool._terms(store, show, True)}
+            self.assertEqual((found, tool._terms(store, None, True)), ({"Orryn": "personal"}, ()))
+            store.db.execute("INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', 'Vess', 1)", (show,))
+            self.assertEqual({t.text for t in tool._terms(store, show, True)}, {"Orryn", "Vess"})
+            self.assertEqual([t.text for t in tool._terms(store, show, False)], ["Orryn"])  # what was looked up is not used
+
+    def found(self, *names):
+        """What a lookup found before. Gives the store and the show."""
+        store = self.enterContext(Store(self.state))
+        show = next(f.show for f in library.files(store) if self.show in f.path)
+        sql = "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, 'ann', '11', ?, 1)"
+        store.db.executemany(sql, [(show, name) for name in names])
+        return store, show
+
+    def test_a_name_that_a_person_corrected_is_used_without_the_permission(self):
+        store, show = self.found("Orin", "Quillon")
+        shownames.say(store, show, "Orin", "is", "Orryn", 0)  # and the translation has the found one
+        code, said, _ = self.run_tool()
+        self.assertEqual((code, self.asked, len(self.given)), (0, [], 1))
+        self.assertIn("Wait, Orryn!", self.given[0])
+        self.assertNotIn("Orr", "".join(said))
+
+    def test_a_name_that_is_left_out_is_not_given(self):
+        self.allow()
+        store, show = self.found("Orrin Vale")
+        shownames.say(store, show, "Orrin Vale", "out", None, 0)
+        self.assertEqual((self.run_tool()[0], self.given), (0, []))
+        self.assertIn("Orrin Vale", [n.text for n in lookup.names(store, show)])  # it was found again
+        self.assertEqual([t.count("Orrin") for t in self.texts()], [0])
 
 
 if __name__ == "__main__":

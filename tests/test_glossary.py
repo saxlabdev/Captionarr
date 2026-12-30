@@ -390,6 +390,17 @@ class Kept(unittest.TestCase):
             self.assertNotIn("Oren", str(error.exception))
         self.assertEqual(self.store._all("SELECT * FROM spelling_choice"), [])
 
+    def test_a_name_is_left_out_where_the_narrowest_choice_says_so(self):
+        found = [said("Orin", name="Orin")]
+        choose(self.store, Choice("Orin", SHOW, term="Orin", left_out=True))
+        self.assertEqual([c.left_out for c in choices(self.store)], [True])
+        self.assertEqual(resolve(found, choices(self.store), HERE), ())
+        choose(self.store, Choice("Orrin", SECOND, name="Orin"))
+        (term,) = resolve(found, choices(self.store), HERE)
+        self.assertEqual((term.text, [s.source for s in term.others]), ("Orrin", ["approved_community"]))
+        reset(self.store, choices(self.store))
+        self.assertEqual([t.text for t in resolve(found, choices(self.store), HERE)], ["Orin"])
+
     def test_the_history_never_changes(self):
         choose(self.store, Choice("Oren", SHOW, name="gl-1"))
         for change in ("UPDATE spelling_choice SET text = 'x'", "DELETE FROM spelling_choice"):

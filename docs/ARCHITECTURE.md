@@ -29,7 +29,7 @@ flowchart TD
 | Choose the dub, and look for captions of it | `selection`, `sound`, `captions` |
 | Decide what to do | `planner`, `exports`, `jobs` |
 | Hear | `speech`, `whisper`, `align`, `remote`, `ear`, `recognition` |
-| Names | `lookup`, `glossary`, `names` |
+| Names | `lookup`, `glossary`, `names`, `shownames` |
 | Settle doubts and repair lines | `repair`, `rewrite` |
 | Lay out and check | `render`, `breaks`, `signs`, `formats`, `validation` |
 | Publish | `publish`, `embed` |
@@ -103,12 +103,13 @@ A picture that was encoded again is the same source. So is another mix of the sa
 They run in this order, and each one works on the result of the one before. The heard words themselves stay stored unchanged:
 
 1. **Names** come from Wikidata, ANN and AniList (`lookup`). `glossary` decides which spelling holds, in the order of the [plan](PLAN.md#what-always-holds). `names.hint` picks those that the episode's translation has, for the repair.
-2. **The lines of the translation** get known names in the right spelling before the hearing (`names.respelled`), because the recogniser writes a name as it reads it there. A word is replaced if it is nearly like a part of exactly one known name, has at least four letters and a capital inside a sentence or a form of address such as `-san`, and is written small in no line, also of the show's other episodes. It stays if the lines have the right name too, because then they mean two people. So do words of family, months, days and peoples, a word with one change in five letters, a plural, one that begins as the name does (except for a long vowel, as in `Renjiro` and `Renjirou`), and two different words that are near the same name. The other form that a source gives for a name is replaced as a whole; the lookup does not say yet which of its spellings are one name, so today only a glossary file does that. How often a correction is wrong on real translations is not measured.
+2. **The lines of the translation** get known names in the right spelling before the hearing (`names.respelled`), because the recogniser writes a name as it reads it there. A word is replaced if it is nearly like a part of exactly one known name, has at least four letters and a capital inside a sentence or a form of address such as `-san`, and is written small in no line, also of the show's other episodes. It stays if the lines have the right name too, because then they mean two people. So do words of family, months, days and peoples, a word with one change in five letters, a plural, one that begins as the name does (except for a long vowel, as in `Renjiro` and `Renjirou`), and two different words that are near the same name. The other form that a source gives for a name is replaced as a whole; the lookup does not say yet which of its spellings are one name, so today only a correction on the page of a show or a glossary file does that. How often a correction is wrong on real translations is not measured.
 3. **The repair** ([decision 0020](DECISIONS.md)) sends every line to a language model, ten at a time, with the translation beside each. A line is taken if it is 0.6 to 1.5 times as long. A broken answer changes nothing.
 
 What always holds:
 
 - **No rule copies a word from the translation.** The recogniser reads its lines and writes what it hears. It can still write a word that only the translation has, so such words are counted in the trial.
+- **A person's choice about a name comes first.** On the page of a show one corrects a name that was found, or leaves it out (`shownames`); it is a choice of `glossary` for that show, and a correction holds without any permission because it sends nothing. Spellings that differ only in capitals, in the apostrophe or in the form of an accent are one name and share a choice. A name that is left out can still be sent as a part of a longer one that is not.
 - **Dub captions of an episode under test** never reach any of these steps.
 - **The model sees the translation only to confirm** a name or a garbled word, and is told never to copy it.
 - **A failed hearing or repair stops the output.** Nothing is published as if it had been tried. Only lines whose answer was lost twice stay as heard. What was heard is kept, and a subtitle that is there stays.
