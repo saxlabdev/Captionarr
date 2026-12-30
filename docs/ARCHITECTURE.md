@@ -127,6 +127,8 @@ What always holds:
 - subtitles with Japanese script or with credits of a video site,
 - a passage where the translation is silent for 20 seconds or more and the mean confidence is under 0.7. These are mostly songs. A translation with fewer than 50 lines counts as none.
 
+**Where one subtitle ends** is chosen from the words, their times and the marks (`breaks`). At the end of a sentence the translation has a say as well: two sentences that it has in one line go together where they fit, and others stay apart ([#394](https://github.com/saxlabdev/Captionarr/issues/394)). A line with two dashes has two speakers and puts nothing together. None of its words are used. Without a translation, or with fewer than 50 lines, only the words count. A text that fits on one line of 42 characters stays on one.
+
 The [results](benchmarks/README.md) say what each rule changed. `render.revision` names the layout and everything that changes it, so a new layout is made from stored words. Limits for lines and times are in the [plan](PLAN.md#what-always-holds).
 
 **Signs and lyrics** are off until they were measured ([#195](https://github.com/saxlabdev/Captionarr/issues/195)). `signs` shows them as plain text at the top, from one translated track. Dialogue never moves for them ([decision 0009](DECISIONS.md)).

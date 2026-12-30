@@ -225,6 +225,8 @@ class Demonstration(unittest.TestCase):
         with mock.patch.multiple(tool.render, **rules):
             self.assertEqual(self.go("half", writer=writer), "done")
             self.assertEqual(self.work(), ["render", "skip"])  # neither heard nor repaired again
+            made = self.of("names")[0]
+            self.assertEqual((made["translations"], made["together"]), (1, 8))
             gone = len(DUB) // 2 - 4  # the first subtitle after the last line begins less than a second after it
             self.assertEqual(self.of("check")[0]["left_out"], gone)
             self.assertEqual(self.subtitle.read_text("utf-8").count(SECRET), len(DUB) - gone)
@@ -368,7 +370,7 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.go("names", terms=terms(*given), hearing=hearing), "done")
         self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
         self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
-                                             "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
+                                             "together": 0, "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
         self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 2}])
         text = self.subtitle.read_text("utf-8")
         # The line at that moment has the name, so a word more is taken there. Elsewhere the lines do not have it.

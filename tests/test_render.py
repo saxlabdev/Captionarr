@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-4-8d7e347deb50dbd8")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-5-43a004da7178d7e0")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -105,6 +105,35 @@ class Layouts(unittest.TestCase):
         self.assertNotEqual(render.revision(silent=((30.0, 100.0),)), render.revision())
         self.assertEqual(render.revision(silent=()), render.revision())
 
+    def test_the_translation_says_which_sentences_share_a_subtitle(self):
+        words = spoken("Stay down. They have already seen us.", 10)
+        apart, one = [("Stay down.",), ("They have already seen us.",)], [("Stay down. They have already seen us.",)]
+
+        def lines(*together):
+            made, gone = render.finished(words, together=together)
+            self.assertEqual(([n for cue in made for n in cue.words], gone), (list(range(len(words))), frozenset()))
+            return [cue.lines for cue in made]
+
+        first, last = words[0].start, words[-1].end
+        self.assertEqual(lines(), apart)
+        self.assertEqual(lines((first, last)), one)
+        self.assertEqual(lines((first, words[1].end), (words[2].start, last)), apart)
+        self.assertEqual(lines((first - 9, first - 5)), apart)
+        self.assertNotEqual(render.revision(together=((first, last),)), render.revision())
+        self.assertEqual(render.revision(together=()), render.revision())
+
+    def test_a_translated_line_of_two_people_puts_nothing_together(self):
+        lines = [(n * 2.0, n * 2.0 + 1.5, "Well-known. So - no.") for n in range(render.ENOUGH)]
+        every = tuple(x[:2] for x in lines)
+        self.assertEqual(render.together(reversed(lines)), every)
+        self.assertEqual(render.together(lines[1:]), ())  # too short to say anything
+        self.assertEqual(render.together([*lines[1:], (0.0, 1.5, "- Who is it? - Me.")]), every[1:])
+
+    def test_a_text_that_fits_on_one_line_stays_on_one(self):
+        self.assertEqual(breaks.lines("I would stay here, but nobody asked me to.".split(), 42),
+                         ("I would stay here, but nobody asked me to.",))
+        self.assertEqual(len(breaks.lines("I would stay here, but nobody asked me too.".split(), 42)), 2)
+
     def finished(self, words):
         made, gone = render.finished(words)
         self.assertEqual([n for cue in made for n in cue.words], [n for n in range(len(words)) if n not in gone])
@@ -142,13 +171,13 @@ class Layouts(unittest.TestCase):
             ("She walked all the way back to the old harbor with her brother", "She walked all the way back"),
             ("I would stay here, but nobody ever asked me", "I would stay here,"),
         ):
-            self.assertEqual(breaks.lines(text.split(), 42, 32)[0], first)
+            self.assertEqual(breaks.lines(text.split(), 42)[0], first)
 
     def test_two_bad_lines_are_worse_than_one_long_line(self):
         self.assertEqual(
-            breaks.lines(["Extraordinary", "misunderstandings!!"], 42, 32), ("Extraordinary misunderstandings!!",)
+            breaks.lines(["Extraordinary", "misunderstandings!!"], 42), ("Extraordinary misunderstandings!!",)
         )
-        self.assertEqual(len(breaks.lines(["Extraordinary", "misunderstandings!!"], 20, 20)), 2)
+        self.assertEqual(len(breaks.lines(["Extraordinary", "misunderstandings!!"], 20)), 2)
 
     def test_slow_speech_does_not_leave_two_words_alone(self):
         words = [Word(word, n * 1.5, n * 1.5 + 0.3) for n, word in enumerate("gets dark and nobody can find".split())]

@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 4  # raise it when the same words and layout give another file
+VERSION = 5  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -63,7 +63,9 @@ EDGE = 1.0  # at both ends of it stays
 APART = 15.0  # between two subtitles begins another passage
 UNSURE = 0.7  # the mean confidence of the words of a passage, below which it goes
 AROUND = 0.3  # its words begin at most this far outside its subtitles
-ENOUGH = 50  # lines, or the translation is too short to say anything by its silence
+ENOUGH = 50  # lines, or the translation is too short to say anything by its silence, or by what it puts together
+
+DASHED = re.compile(r"(?:^|\s)[-–—]\s?[\"'A-Z]")  # one who speaks, in a line that two share
 
 
 class RenderError(Exception):
@@ -85,7 +87,6 @@ class Shown:
 @dataclass(frozen=True)
 class Layout:
     width: int = 42
-    single: int = 32  # up to this many characters stay on one line
     fps: float = 24000 / 1001
     opening: float = 2.0  # seconds. ``invented`` leaves stock phrases out by it, and 0 leaves none out
 
@@ -108,13 +109,15 @@ def picture_end(duration: float) -> int:
 
 
 def revision(layout: Layout = Layout(), *, duration: float | None = None, silent: Sequence[tuple] = (),
-             voice: tuple = ()) -> str:  # fmt: skip
+             voice: tuple = (), together: Sequence[tuple] = ()) -> str:  # fmt: skip
     """The ``render`` stage of ``planner.Stages``. ``voice`` is what :func:`voice.revision` gave."""
     values = asdict(layout)
     if voice:  # as below
         values["voice"] = voice
     if silent:  # a video without any keeps its file
         values["silent"] = silent, SILENCE, EDGE, APART, UNSURE, AROUND, ENOUGH
+    if together:
+        values["together"] = together, breaks.TOGETHER, breaks.SEPARATE, breaks.NEAR
     # Preserve existing revisions unless the old calculation could have clipped the last cue differently.
     if duration is not None and (limit := picture_end(duration)) != int(duration * 100):
         values["picture_end"] = limit
@@ -169,6 +172,13 @@ def silences(lines: Iterable[tuple[float, float]]) -> tuple[tuple[float, float],
             out.append((last + EDGE, start - EDGE))
         last = max(last, end)
     return tuple(out)
+
+
+def together(lines: Iterable[tuple[float, float, str]]) -> tuple[tuple[float, float], ...]:
+    """When a line of the translation is up that one person says, from the start, end and text of each of its lines.
+    Sentences in one such line belong together. Two dashes are two people, who stay apart."""
+    lines = sorted(lines)
+    return tuple((a, b) for a, b, text in lines if len(DASHED.findall(text)) < 2) if len(lines) >= ENOUGH else ()
 
 
 def _sung(words: Sequence[Word], made: Sequence[Cue], silent: Iterable[tuple[float, float]]) -> list[Cue]:
@@ -335,7 +345,7 @@ def _lines(part: Sequence[Shown], layout: Layout) -> tuple[str, ...] | None:
         voice = voice if one.voice is None else one.voice
         sides[-1].append(one.text)
     if len(sides) == 1:
-        return breaks.lines(sides[0], layout.width, layout.single)
+        return breaks.lines(sides[0], layout.width)
     both = tuple("- " + " ".join(side) for side in sides)
     return both if len(both) == 2 and max(map(len, both)) <= layout.width else None
 
@@ -368,8 +378,12 @@ def _times(spans: list[tuple[int, int]], sizes: list[int], layout: Layout, end_o
     return list(zip(starts, ends, strict=True))
 
 
-def cues(text: Sequence[Shown], layout: Layout = Layout(), duration: float | None = None) -> list[Cue]:
-    """``duration`` is the length of the video in seconds; nothing is shown after it."""
+def cues(
+    text: Sequence[Shown], layout: Layout = Layout(), duration: float | None = None,
+    together: Sequence[tuple[float, float]] = (),
+) -> list[Cue]:  # fmt: skip
+    """``duration`` is the length of the video in seconds; nothing is shown after it. ``together`` is what
+    :func:`together` gave for the translation."""
     text = _whole([one for one in text if one.text], layout.width)
     if not text:
         return []
@@ -380,7 +394,7 @@ def cues(text: Sequence[Shown], layout: Layout = Layout(), duration: float | Non
 
     chosen = breaks.choose(
         [one.text for one in text], [(one.start, one.end) for one in text],
-        2 * layout.width + 1, fits,
+        2 * layout.width + 1, fits, together,
     )  # fmt: skip
     parts = [text[i:j] for i, j in chosen]
     laid = [_lines(part, layout) or (part[0].text,) for part in parts]
@@ -396,20 +410,21 @@ def finished(
     words: Sequence[Word], readings: Iterable[Reading] = (),
     layout: Layout = Layout(), duration: float | None = None, voices: Mapping[int, object] | None = None,
     silent: Sequence[tuple[float, float]] = (), unvoiced: frozenset[int] = frozenset(),
+    together: Sequence[tuple[float, float]] = (),
 ) -> tuple[list[Cue], frozenset[int]]:  # fmt: skip
     """The subtitles of a transcript without what nobody said, as far as this can tell, and the numbers of the words that
-    were left out for it. They stay in the store. ``silent`` is what :func:`silences` gave for the translation, and
-    ``unvoiced`` what :func:`voice.find` gave."""
+    were left out for it. They stay in the store. ``silent`` and ``together`` are what :func:`silences` and
+    :func:`together` gave for the translation, and ``unvoiced`` what :func:`voice.find` gave."""
     if unvoiced:
         kept, some, readings, voices = _heard(words, readings, voices, unvoiced)
-        made, gone = finished(some, readings, layout, duration, voices, silent)
+        made, gone = finished(some, readings, layout, duration, voices, silent, together=together)
         return [replace(c, words=tuple(kept[n] for n in c.words)) for c in made], unvoiced | {kept[n] for n in gone}
     if not words:
         return [], frozenset()
     text = shown(words, voices, readings)
     said = _stuck(without(text, invented(words, layout.opening)))
     gone = {n for one in text for n in one.words} - {n for one in said for n in one.words}
-    made = cues(said, layout, duration)
+    made = cues(said, layout, duration, together)
     kept = [cue for cue in made if not UNSAID.search(" ".join(cue.lines))]
     sung = _sung(words, kept, silent)
     kept = [cue for cue in kept if cue not in sung]
