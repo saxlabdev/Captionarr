@@ -88,6 +88,7 @@ The same rule is stated in the admission section above and in the architecture, 
 | Consent | The permission for OpenRouter on the page Access. It is looked up before every request |
 | Key | The file named by `CAPTIONARR_REPAIR_KEY`. It is in no message, no database and no backup |
 | Price | Every request carries the highest price it may have, 0.06 dollars for a million tokens sent and 0.37 for a million received. A dearer provider is not used |
+| Hints | A line also carries at most three words that sound like one of the translation, and at most three names that only the translation has. They are questions to the model: the translation is often another wording |
 | Limits | 0.05 dollars for an episode, 2 in a day, 10 in 30 days |
 | Kept text | Only providers that say they do not keep or train on the text (`data_collection: deny`) |
 | Ledger | The table `paid_request` in the library. It is made together with the library and not as a step of its own, because the repair is not a choice. It also holds the question and the answer |

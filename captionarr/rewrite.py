@@ -5,7 +5,7 @@
     spent        what was paid since a moment
 
 The instructions and the form of the question are from DubTitlerr (GPL-3.0, SaxxyToo/DubTitlerr at 68154488:
-pipeline/repair_batch.py). The model never sees captions of the dub. An answer is taken if it is not much longer or
+pipeline/repair_batch.py). So are the hints about single words, see :mod:`captionarr.alike`. The model never sees captions of the dub. An answer is taken if it is not much longer or
 shorter than the line. Everything else stays as heard.
 
 Every request is in ``paid_request`` before it is sent, with the most that it can cost. An answer replaces that by its
@@ -22,14 +22,14 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from . import online, recognition, render, repair
+from . import alike, online, recognition, render, repair
 from .access import Access, Refused
 from .sharing import OPENROUTER, Sharing
 from .store import Store, _writing
 
 KEY = "CAPTIONARR_REPAIR_KEY"  # names the file with the key
 MODEL = "qwen/qwen4-35b-a3b"
-NAME = f"{MODEL} lines-1"  # raise the number when the instructions or the check change
+NAME = f"{MODEL} lines-2"  # raise the number when the instructions or the check change
 PRICE = {"prompt": 0.06, "completion": 0.37}  # dollars for a million tokens, at most
 ANSWER = 1024  # tokens
 GROUP = 10  # lines in one request
@@ -57,6 +57,16 @@ Rules for every line:
 
 Output one JSON array, one object per input line, in input order, nothing else:
 [{"i": 1, "line": "<corrected line>"}, {"i": 2, "line": "<corrected line>"}]
+"""
+
+PAIRS = """
+A ? line lists words on that line that may be misheard: "heard" / "sounds like" (from the REF). Decide by sense:
+write the second word when the line only makes sense with it, and keep the first when the line is fine as it is.
+Most of these are fine as they are.
+"""
+ABSENT = """
+A N line gives names the REF has and the line does not. The dub often leaves a name out, so most lines are fine.
+Write the name only in place of a word on the line that is that name misheard. Never add it.
 """
 
 
@@ -97,13 +107,20 @@ def lines(words, cues: Sequence[render.Cue], translation: Iterable[repair.Line])
     return out
 
 
-def question(group: Sequence[Line], names: Iterable[str]) -> str:
-    rows = [RULES, f"Correct spellings (verification only, not a list to insert): {', '.join(names)}.", "",
+def question(group: Sequence[Line], names: Iterable[str], marks: Sequence[alike.Marks] = ()) -> str:
+    """``marks`` are of the same lines. What none of them has is not explained either."""
+    rules = RULES + PAIRS * any(m.pairs for m in marks) + ABSENT * any(m.absent for m in marks)
+    rows = [rules, f"Correct spellings (verification only, not a list to insert): {', '.join(names)}.", "",
             "LINES (format: <n> | line, <n>R| reference):"]  # fmt: skip
     for n, one in enumerate(group, 1):
         rows.append(f"{n} | {one.text}")
         if one.meant:
             rows.append(f"{n}R| {one.meant}")
+        mark = marks[n - 1] if marks else alike.Marks()
+        if mark.absent:
+            rows.append(f"{n}N| " + ", ".join(mark.absent))
+        if mark.pairs:
+            rows.append(f"{n}?| " + "; ".join(f'"{heard}" / "{word}"' for heard, word in mark.pairs))
     return "\n".join(rows) + "\n"
 
 
@@ -117,7 +134,7 @@ def answers(text: str, count: int) -> list[str] | None:
         return None
     if len(rows) != count or any(type(n) is not int for n in by) or set(by) != set(range(1, count + 1)):
         return None
-    return [re.sub(r"^\d+\s*R?\s*\|\s*", "", by[n]) for n in range(1, count + 1)]
+    return [re.sub(r"^\d+\s*[RN?]?\s*\|\s*", "", by[n]) for n in range(1, count + 1)]
 
 
 def taken(line: str, answer: str) -> bool:
@@ -149,16 +166,18 @@ class Writer:
 
     def decide(self, store: Store, transcript: int, asked: Sequence[Line], names: Sequence[str]) -> list[int]:
         """The decisions for the lines that are to be read differently. What was answered before is not asked again."""
-        out, groups = [], [asked[k : k + GROUP] for k in range(0, len(asked), GROUP)]
+        out, marks = [], alike.marks(asked, names)  # of all lines, because the ones before and after count
+        groups = [asked[k : k + GROUP] for k in range(0, len(asked), GROUP)]
+        questions = [question(asked[k : k + GROUP], names, marks[k : k + GROUP]) for k in range(0, len(asked), GROUP)]
         texts: list[str | None] = []
-        for group in groups:  # one without text is left for the end, but two in a row are an outage
+        for one in questions:  # one without text is left for the end, but two in a row are an outage
             outage = bool(texts) and texts[-1] is None
-            texts.append(self._answer(store, transcript, question(group, names), outage))
+            texts.append(self._answer(store, transcript, one, outage))
         if None in texts:
             self.pause(REST)
-        for group, text in zip(groups, texts, strict=True):
+        for group, one, text in zip(groups, questions, texts, strict=True):
             if text is None:
-                text = self._answer(store, transcript, question(group, names))
+                text = self._answer(store, transcript, one)
             said = answers(text, len(group))
             for one, text in zip(group, said or (), strict=False):
                 if taken(one.text, text):

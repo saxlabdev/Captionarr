@@ -30,7 +30,7 @@ flowchart TD
 | Decide what to do | `planner`, `exports`, `jobs` |
 | Hear | `speech`, `whisper`, `align`, `remote`, `ear`, `recognition` |
 | Names | `lookup`, `glossary`, `names`, `shownames`, `second` |
-| Settle doubts and repair lines | `repair`, `rewrite` |
+| Settle doubts and repair lines | `repair`, `rewrite`, `alike` |
 | Lay out and check | `render`, `breaks`, `signs`, `formats`, `validation` |
 | Publish | `publish`, `embed` |
 | Keep | `store`, `migrations`, `backup`, `record` |

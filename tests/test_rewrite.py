@@ -67,9 +67,18 @@ class Asking(Case):
         self.assertEqual(self.paid(), [(0.0001, 1)])
         self.assertEqual(recognition.words_of(self.store, self.transcript), HEARD)
         asked = self.sent[0]["messages"][0]["content"]
-        self.assertIn("1 | Tell Orrun the bridge is close.\n1R| Say it to Orrin.\n2 | Nobody went a cross it.\n", asked)
+        self.assertIn("1 | Tell Orrun the bridge is close.\n1R| Say it to Orrin.\n1N| Orrin\n1?| \"Orrun\" / \"Orrin\"\n2 | Nobody went a cross it.\n", asked)
         self.assertIn(": Orrin.\n", asked)
         self.assertEqual(self.sent[0]["provider"], {"max_price": rewrite.PRICE, "data_collection": "deny"})
+
+    def test_the_hints_are_in_the_question_that_is_sent(self):
+        self.lines = [Line(0, 5, "Tell them the brige is close.", "Orrin has to know: the bridge!"), self.lines[1]]
+        self.says = [answered("Tell them the bridge is close.", "1? | Nobody went across it.")]
+        ids = self.decide()
+        self.assertEqual([r.text for r in repair.readings(self.store, self.transcript, ids)], ["Tell them the bridge is close.", "Nobody went across it."])
+        asked = self.sent[0]["messages"][0]["content"]
+        self.assertIn('the bridge!\n1N| Orrin\n1?| "brige" / "bridge"\n2 | Nobody', asked)
+        self.assertIn(rewrite.PAIRS + rewrite.ABSENT, asked)
 
     def test_an_answer_that_cannot_be_the_line_is_not_taken(self):
         self.says = [answered("Tell Orrin the bridge is closed, and that nobody can go across it any more.", "Nobody")]
