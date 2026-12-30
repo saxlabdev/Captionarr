@@ -323,6 +323,10 @@ class Correcting(Case):
         self.look()
         self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0, 0]))
+        with Store(self.state) as store:
+            self.assertIn("We orrin all day.", tool._lines(store, str(other)))
+            shutil.copyfile(self.made / "translated.mkv", other)  # now somebody speaks inside
+            self.assertNotIn("We orrin all day.", tool._lines(store, str(other)))
 
     def test_another_episode_that_cannot_be_read_changes_nothing(self):
         self.allow()

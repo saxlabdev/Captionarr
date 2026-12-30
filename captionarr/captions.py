@@ -38,9 +38,12 @@ TEXT_FILES, PICTURE_FILES = (".ass", ".srt", ".ssa", ".vtt"), (".idx", ".sup")
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 HIDDEN = re.compile(r"\{[^}]*\}|\[[^\]]*\]|\([^)]*\)|\\[Nnh]")
 DRAWING = re.compile(r"\{[^}]*\\p[1-9][^}]*\}")
-# Words that English talk is full of and that other languages do not write. They are 16% or more of it.
-USUAL = frozenset("the you and that what this with have not she they are your don't it's i'm".split())
+# Words that English talk is full of and that are rare in others. They are 10% or more of it.
+USUAL = frozenset("the and what this with she they your don't it's i'm".split())
 SOME = 0.05
+# A file with one of these words in its name is not the translation of the dialogue.
+ASIDE = frozenset("forced sign signs song songs lyrics karaoke dub dubbed dubtitle dubtitles dubtitlerr captionarr".split())
+MOST = 0.6  # of the words that the dub has. Full translations had 0.75 or more, signs and parts have half or less
 
 
 @dataclass(frozen=True)
@@ -172,7 +175,8 @@ def english(video) -> dict[int, str]:
 
 
 def _files(store: Store, video):
-    """The path, the languages in its name and whether a program made it, for each file that :func:`beside` gives."""
+    """The path, the languages in its name, whether a program made it and whether its name says that it is no
+    translation of the dialogue, for each file that :func:`beside` gives."""
     folder, name = os.path.split(os.path.abspath(video))
     stem = os.path.splitext(name)[0]
     ours = {d for row in store.db.execute("SELECT intended_digest, installed_digest FROM delivery") for d in row}
@@ -190,7 +194,8 @@ def _files(store: Store, video):
                 generated = hashlib.file_digest(file, "sha256").hexdigest() in ours
         except OSError:
             generated = False
-        yield path, spoken, generated or any(part in MARKS for part in parts)
+        aside = not ASIDE.isdisjoint(re.findall("[a-z]+", " ".join(parts)))
+        yield path, spoken, generated or any(part in MARKS for part in parts), aside
 
 
 def _text(path: str) -> str | None:
@@ -200,7 +205,7 @@ def _text(path: str) -> str | None:
 def beside(store: Store, video) -> tuple[Track, ...]:
     """The subtitle files that a player would offer with this video, unless their name gives another language."""
     found = []
-    for number, (path, _, generated) in enumerate(_files(store, video)):
+    for number, (path, _, generated, _) in enumerate(_files(store, video)):
         text = None if generated else _text(path)
         found.append(Track("beside", number, None if text is None else _shown(text), generated))
     return tuple(found)
@@ -218,7 +223,7 @@ def written(store: Store, video, verdicts: Iterable[Verdict] | None = None) -> l
         if not wanted:
             return []
     out, seen = [], 0
-    for number, (path, spoken, generated) in enumerate(_files(store, video)):
+    for number, (path, spoken, generated, aside) in enumerate(_files(store, video)):
         if generated or (wanted is not None and number not in wanted):
             continue
         text = _text(path)
@@ -227,7 +232,7 @@ def written(store: Store, video, verdicts: Iterable[Verdict] | None = None) -> l
             break
         seen += 1
         usual = sum(word in USUAL for _, word in words)
-        if words and ("eng" in spoken or usual >= SOME * len(words)):
+        if words and not aside and ("eng" in spoken or usual >= SOME * len(words)):
             out.append(text)
     if wanted is not None and seen < len(wanted):
         raise Unusable("unreadable", "the subtitle files beside the video cannot be read again")
@@ -286,6 +291,27 @@ def compare(heard: Iterable[Word] | None, track: Track, spans) -> Verdict:
     if of_heard > DIFFERENT:  # what was heard is there, but the recognizer missed much of what is shown
         return Verdict(track, "doubtful", "heard_less", share)
     return Verdict(track, "different", "words", share)
+
+
+def whole(heard: Iterable[Word], track: Track, spans) -> bool:
+    """Whether the text can be a translation of all the dialogue. This is for one that :func:`compare` calls different.
+
+    It does not look at the times. So captions of the dub that belong to another cut, or that end early, are not taken
+    for a translation, and neither is a text that says much less than was heard."""
+    said = [((w.start + w.end) / 2, x) for w in heard if None not in (w.start, w.end) for x in _words(w.text)]
+    shown = [word for _, word in track.words or ()]
+    runs = {tuple(shown[n : n + RUN]) for n in range(len(shown) - RUN + 1)}
+    alike, words, seconds = [], 0, 0.0
+    for a, b in spans:
+        mine = [word for at, word in said if a <= at < b]
+        words, seconds = words + len(mine), seconds + b - a
+        if len(mine) >= ENOUGH:
+            both = {m for n in range(len(mine)) if tuple(mine[n : n + RUN]) in runs for m in range(n, n + RUN)}
+            alike.append(len(both) / len(mine))
+    if words < IN_ALL or not alike:
+        return False
+    length = max(b for _, b in spans) + min(a for a, _ in spans)  # the windows lie evenly in the video
+    return sorted(alike)[len(alike) // 2] <= DIFFERENT and len(shown) >= MOST * words * length / seconds
 
 
 def judge(heard: Iterable[Word] | None, tracks: Iterable[Track], spans, choice: bool | None = None) -> Decision:

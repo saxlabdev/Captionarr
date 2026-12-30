@@ -59,6 +59,18 @@ class Judging(unittest.TestCase):
         got = self.judge(*tracks, **more)
         return got.action, got.reason
 
+    def test_which_text_beside_can_be_the_translation(self):
+        whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
+        for name, lines in (("closest", CLOSE), ("half the wording", alike(0.5)), ("far", alike(0))):
+            self.assertTrue(whole(lines), name)
+        # Captions of the dub that compare calls different, because they have other times or are not all there
+        for name, lines in (("late", [(t + 20, w) for t, w in DUB]), ("faster", [(t * 0.959, w) for t, w in DUB]),
+                            ("a part", DUB[: len(DUB) * 2 // 5]), ("every second", DUB[::2]), ("forced", DUB[::15])):  # fmt: skip
+            self.assertEqual(self.judge(track(lines, "beside")).verdicts[0].result, "different", name)
+            self.assertFalse(whole(lines), name)
+        self.assertFalse(whole(alike(0)[::4]))  # signs, or a part of a translation
+        self.assertFalse(captions.whole(HEARD[:150], track(CLOSE, "beside"), SPANS))
+
     def test_captions_inside_the_video_are_skipped(self):
         self.assertEqual(self.outcome(track(DUB)), ("skip", "official_captions"))
         self.assertEqual(self.outcome(track(alike(0.9))), ("skip", "official_captions"))
@@ -258,6 +270,8 @@ class Reading(unittest.TestCase):
                            (".ger.srt", said), (".signs.srt", "Was habt ihr mit der Laterne gemacht")):  # fmt: skip
             (self.folder / (stem + name)).write_text(srt(text))
         (self.folder / (stem + ".eng.sup")).write_bytes(b"PG")
+        for name in ("forced", "Signs & Songs", "dubtitlerr", "dubtitles-1", "dub"):
+            (self.folder / f"{stem}.eng.{name}.srt").write_text(srt(said))
         texts = captions.written(self.store, self.video)
         self.assertEqual(sorted(("lantern" in t, "they said" in t) for t in texts), [(False, True), (True, False)])
         seen = [captions.Verdict(t, "different", "words") for t in captions.beside(self.store, self.video)]
@@ -266,6 +280,9 @@ class Reading(unittest.TestCase):
             with self.subTest(other):
                 verdicts = [captions.Verdict(v.track, other, "words") for v in seen]
                 self.assertEqual(captions.written(self.store, self.video, verdicts), [])
+        # A track inside has a number of its own, which can be that of a file.
+        inside = [captions.Verdict(captions.Track("inside", v.track.number, v.track.words), "different", "") for v in seen]
+        self.assertEqual(captions.written(self.store, self.video, inside), [])
         # One that is no longer what was compared is never taken for a translation.
         (self.folder / (stem + ".eng.srt")).write_text(srt("What have you done with the anchor"))
         with self.assertRaises(Unusable):
@@ -273,6 +290,13 @@ class Reading(unittest.TestCase):
         (self.folder / (stem + ".eng.srt")).unlink()
         with self.assertRaises(Unusable):
             captions.written(self.store, self.video, seen)
+
+    def test_a_file_without_a_language_has_to_be_english(self):
+        file = self.folder / f"{self.video.stem}.srt"
+        for usual, count in ((0, 0), (3, 0), (8, 1)):  # of a hundred words
+            words = ["the"] * usual + ["lamp"] * (100 - usual)
+            file.write_text(f"1\n00:00:01,000 --> 00:00:03,000\n{' '.join(words)}\n")
+            self.assertEqual(len(captions.written(self.store, self.video)), count, usual)
 
     def test_a_file_that_captionarr_published_is_its_own(self):
         data = b"1\n00:00:01,000 --> 00:00:03,000\nHold the lantern\n"

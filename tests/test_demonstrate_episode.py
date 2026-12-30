@@ -127,6 +127,9 @@ class Demonstration(unittest.TestCase):
         cls.made = pathlib.Path(folder.name)
         episode(cls.made / "plain.mkv")
         episode(cls.made / "translated.mkv", text=script("meaning"))
+        plain = cls.made / "plain.mkv"
+        generate._run("ffmpeg", "-v", "error", "-nostdin", "-itsoffset", "1", "-i", plain, "-i", plain, "-map", "0:v",
+                      "-map", "1:a", "-c", "copy", cls.made / "late-picture.mkv")  # fmt: skip
         episode(cls.made / "captioned.mkv", text=DUB)
         cls.first = lines(DUB)[0]
         song = " ".join(w[2] for w in DUB[8:16])  # is sung in the dub too, so the dialogue has it
@@ -387,6 +390,25 @@ class Demonstration(unittest.TestCase):
                 if given:
                     self.assertEqual(self.subtitle.read_bytes(), text)
                     self.assertEqual(self.of("repair"), [f for step, f in inside if step == "repair"])
+
+    def test_the_times_of_a_file_beside_count_from_the_picture(self):
+        file = styled(("Default", 5, 6, "Orrin-san, wait!"))
+        sample = pathlib.Path(tool._copy(self.made / "late-picture.mkv", self.folder))
+        sample.with_suffix(".text.eng.ass").write_text(file, "utf-8")
+        with mock.patch.object(tool.repair, "settle", wraps=tool.repair.settle) as settle:
+            here = glossary.Scope(series="s")
+            terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+            self.go("late-picture", terms=terms, hearing=lambda chosen: self.listener)
+        lines = settle.call_args_list[0].kwargs["translation"]
+        self.assertEqual([round(x.start, 2) for x in lines if "Orrin" in x.text], [5.0])
+
+    def test_a_file_with_only_signs_is_no_translation(self):
+        here = glossary.Scope(series="s")
+        terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+        sample = pathlib.Path(tool._copy(self.made / "plain.mkv", self.folder))
+        sample.with_suffix(".text.eng.ass").write_text(styled(("Default", 5, 6, "Orrin Street"), dialogue=False), "utf-8")
+        self.assertEqual(self.go(terms=terms, hearing=mock.Mock(side_effect=AssertionError)), "done")
+        self.assertEqual([n["translations"] for n in self.of("names")], [0])
 
     def test_a_nearly_right_name_in_both_hearings_is_written_as_the_line_has_it(self):
         here = glossary.Scope(series="s")
