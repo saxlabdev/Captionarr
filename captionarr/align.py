@@ -2,7 +2,7 @@
 
 The words are cut into stretches of up to 20 seconds. For each one the model says how likely every letter is at every
 moment, and the best way to say all the letters of the stretch in order gives the times. Only the start of a word is
-taken: ends from here were clearly worse in one show (docs/benchmarks/2026-12-29-word-aligner.md).
+taken: ends from here were clearly worse in one show (docs/benchmarks/README.md).
 
 The method is the forced alignment that WhisperX uses, written again. The model is wav2vec2-base-960h (Apache 2.0) and
 runs on the processor.

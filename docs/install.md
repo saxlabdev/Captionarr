@@ -2,7 +2,7 @@
 
 How to get a working installation on a Linux machine, from source, from pre-release images, or from a local
 container, and how to tell that it works. The newest pre-release is **v0.1.0-pre.4**, and its images can be pulled from GHCR.
-The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the roadmap](ROADMAP.md)
+The NVIDIA image is built locally only. There is no service unit, no stable release and no automatic update yet; [the plan](PLAN.md)
 carries those under C41.
 
 Every source command and every number below was run on 24 and 25 December 2026, on a Linux host with Python 3.13.5
@@ -539,6 +539,16 @@ character names online.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every
   session and prints a new code.
 - **Another port:** `CAPTIONARR_WEB_PORT`.
+
+**Posters** come from your own Jellyfin, Sonarr or Radarr. Any one of them is enough; Jellyfin's pictures come first.
+
+1. Name the address, for example `CAPTIONARR_JELLYFIN=http://192.168.1.20:8096`, in `.env` beside `compose.yaml`. The
+   others are `CAPTIONARR_SONARR` and `CAPTIONARR_RADARR`. Plain `http` works for addresses of the home network only.
+2. Write its API key into `config/jellyfin.key`, `config/sonarr.key` or `config/radarr.key`, so that only you can read it.
+3. Restart the web interface, and allow the service on the page Access. The page Library says if something is missing.
+
+Captionarr only reads there. A show without a certain match, by its public number or by title and year, has no poster. If the folder of a
+show names no year, it needs the number.
 
 **From another device.** Do not take `127.0.0.1` out of `compose.yaml`: the password would then go through the network
 readable. Two ways are encrypted:

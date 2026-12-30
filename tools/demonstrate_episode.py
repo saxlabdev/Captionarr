@@ -92,7 +92,7 @@ class Episode:
         self.store, self.video, self.recognizer = store, os.path.abspath(video), recognizer
         self.ears = recognizer  # with the names of the episode, once they are chosen
         self.trace, self.signs_too, self.top = trace, signs_too, None
-        self.terms, self.hearing, self.others, self.lines = terms, hearing, others, ()
+        self.terms, self.hearing, self.others, self.lines, self.silent = terms, hearing, others, (), ()
         self.seen = observe(self.video)
         self.layout = layout or (render.Layout(fps=self.seen.fps) if self.seen.fps else render.Layout())
         found = store.record(self.video, self.seen)
@@ -141,6 +141,7 @@ class Episode:
         best = max(read, key=lambda one: one.dialogue, default=None)
         said = sorted((*best.lines, *best.others), key=lambda x: (x.start, x.end)) if best and best.dialogue else ()
         self.lines = tuple(repair.Line(x.start / 100, x.end / 100, x.text) for x in said)
+        self.silent = render.silences((x.start, x.end) for x in self.lines)
         sources = Counter(source for n in found.names for source in {t.source for t in n.terms})
         self.trace("names", translations=len(read), terms=len(self.terms), chosen=len(found.names),
                    sources=sources, common=len(found.common), other_lines=len(self.others))  # fmt: skip
@@ -166,7 +167,7 @@ class Episode:
         transcript = int(old.stages.transcript) if kept else speech.known(
             store, self.source, position, self.seen, self.ears)  # fmt: skip
         correction, ready = old.stages.correction if kept else "new", "words" if transcript and not kept else "nothing"
-        look = render.revision(self.layout, duration=self.duration) + signs.revision(self.above())
+        look = render.revision(self.layout, duration=self.duration, silent=self.silent) + signs.revision(self.above())
         for _ in range(STEPS):
             stages = planner.Stages(self.recognized(transcript), str(transcript or "new"), correction, look)
             plan = self.plan(track, stages, old, destination, ready, bool(kept))
@@ -242,7 +243,7 @@ class Episode:
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
         cues, gone = render.finished(words, repair.readings(self.store, transcript, decisions),
-                                     self.layout, self.duration)  # fmt: skip
+                                     self.layout, self.duration, silent=self.silent)  # fmt: skip
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))
@@ -251,6 +252,7 @@ class Episode:
         checked = validation.check(
             self.store, track=track, transcript=transcript, plan=plan, data=data, duration=self.duration,
             findings=(), attempts=0, decisions=decisions, layout=self.layout, top=self.top,
+            silent=self.silent,
         )  # fmt: skip
         self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review),
                    left_out=len(gone))  # fmt: skip

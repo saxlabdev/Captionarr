@@ -42,7 +42,7 @@ from tools.read_library import STOPS, NoFolder, Refused, _outside, slow, stopped
 PAUSE = 60.0  # seconds between two looks when there is nothing to do
 WORKER = "library"  # only this program claims work under this name, and only one of it runs
 BLINK = 5.0  # seconds between two looks for a new answer
-PATIENCE = 4000.0  # seconds that videos wait for the names of their show. A service that fails is tried again in an hour
+PATIENCE = 4000.0  # seconds that videos wait for the names of their show. A service that refuses is mostly asked again in an hour
 FAILURES = 3  # so many videos may fail before a sample is given up
 UNREAD = ("not_read", "too_slow")  # in this order
 NO_FOLDER = "Waiting for a library folder. Name one on the page Library, or with read_library.py --only-add"
@@ -68,7 +68,6 @@ class Worker:
         self.unnamed: dict[int, float] = {}  # since when the names of a show wait for a service
         self.passed: dict[int, int] = {}  # how often nothing was asked for a show, although it should have been possible
         self.announced: set[int] = set()  # the shows whose lookup was said
-        self.last: dict[int, tuple] = {}  # how often the lookup of a show failed, and when, as the order to ask in
 
     def tell(self, text: str, word: str) -> None:
         """Says what it waits for, but not again every minute."""
@@ -125,7 +124,7 @@ class Worker:
             return False
         if self.order is None or self.order.id != order.id:
             self.left, self.failed, self.tries, self.count = set(), 0, {}, 0
-            self.naming, self.passed, self.announced, self.last, self.unnamed = False, {}, set(), {}, {}
+            self.naming, self.passed, self.announced, self.unnamed = False, {}, set(), {}
             self.say("Making one sample" if order.answer == "sample" else "Going on with all")
         self.order = order
         if self.out is not None:
@@ -186,12 +185,10 @@ class Worker:
                 self.naming, self.told = True, None
                 self.say(f"Looking up the names of {len(ready)} shows first")
                 self.announced.update(ready)
-            # One that always fails has the most failures soon. Of two with as many, the first may have been the reason
-            # for the rest, and the last one was perhaps only refused.
-            show = min([*(s for s in first if s in ready), *ready], key=lambda s: self.last.get(s, (0, 0)))
+            # Those that never failed or were refused go first, and then the one that waits the longest. Else many shows that always fail
+            # would be ready again before others had their turn.
+            show = min([*(s for s in first if s in ready), *ready], key=lambda s: lookup.failed(self.store, s))
             answers = [answer for *_, answer in lookup.look_up(self.store, maker.allowed, only={show})]
-            if "failed" in answers:
-                self.last[show] = self.last.get(show, (0, 0))[0] + 1, -time.monotonic()
             # Once can be a rest that ended meanwhile, but more often it would be asked for again and again.
             self.passed[show] = 0 if answers else self.passed.get(show, 0) + 1
             return None

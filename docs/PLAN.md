@@ -1,31 +1,98 @@
-# Captionarr 1.0 plan
+# Captionarr plan
 
-The owner set this direction on 23 December 2026. The [product specification](../PRODUCT.md) describes behavior, the [roadmap](ROADMAP.md) orders delivery and [AGENTS.md](../AGENTS.md) sets authority. The milestones are engineering estimates. The product choices and approval boundaries stand until superseded.
+Reset by the owner on 29 December 2026. This page replaces the former plan, roadmap, quality and product pages. [Decisions](DECISIONS.md) gives the reasons, [results](benchmarks/README.md) the measurements and [Architecture](ARCHITECTURE.md) how it works today.
 
 ## Goal
 
-Build a dependable open-source companion for self-hosters who watch anime dubbed in English. Match professional subtitle timing and readability and aim for closer fidelity to the recorded dialogue. A viewer should rarely have to intervene beyond reviewing unusual glossary entries and occasional problem episodes.
+A self-hoster gets subtitles for the English dub that read and feel like professional ones and match what is said. At most they check an unusual name once per show and fix an occasional line.
 
-## How to start
+## Now: the subtitles
 
-The first two points are done, except that no result counts as a registered comparison yet. The [roadmap](ROADMAP.md#where-it-stands) says what comes next.
+Everything else waits until Captionarr is better than DubTitlerr, its predecessor, also on episodes that no test has used.
 
-- Establish synthetic test cases, a common result format and an isolated comparison with the frozen 0.9.x line. Compare identical inputs. Measure differences before porting behavior.
-- Build one complete path from import to verified local sidecar before expanding the interface or adding remote workers. Preserve known failure cases as tests. The prototype must explain what needs work, what is still playable and which evidence counts as a fresh build.
-- Once the source, job, revision and delivery contracts are stable, proceed in parallel on accuracy, presentation, editing and library automation. Integrate at each demonstration. Stop and resolve contract conflicts before parallel changes corrupt state.
-- Carry useful legacy work forward selectively. Each proposed port identifies its commit, license and attribution, maintenance cost, measured advantage and tests in the new system. Historical issue status confers no authority to implement or publish.
-- Use a clean installation. No dependency on legacy state, automatic migration or legacy deployments. Leave prior copies available for comparison. Archive the original repository only after the owner approves and publishes a stable successor.
+| 54 used episodes, against the captions | Word error | Names right | Starts within 0.25 s | Ends within 0.25 s |
+| --- | ---: | ---: | ---: | ---: |
+| Before the reset | 6.87% | 87.8% | 71.6% | 61.8% |
+| Now, with stored answers of the repair | 6.33% | **93.3%** | **79.3%** | **62.7%** |
+| DubTitlerr, finished | **6.07%** | 90.5% | 77.5% | 60.3% |
 
-## Stable scope
+"Before the reset" is without the AI repair and "Now" is with it.
 
-Delivery includes guided install, CPU and NVIDIA paths, optional remote speech, separate dubs, glossary downloads and local control, adaptive ASS output with optional SRT, scheduling, reliable publishing, distinctive responsive library views, advanced editing, comparison, diagnostics, recovery and integrations. See the [product](../PRODUCT.md) for exact behavior.
+1. **Check it on 26 unused episodes** beside DubTitlerr ([#292](https://github.com/saxlabdev/Captionarr/issues/292)). 22 of them are from shows that were used before, so this does not replace the test on unused shows that [decisions 0016 and 0017](DECISIONS.md) need before 1.0.
+2. **Decide whether one hearing is enough** instead of two ([#357](https://github.com/saxlabdev/Captionarr/issues/357)).
+3. **Remove words that nobody said.** They are what is left of the gap in words, mostly under songs.
+4. **Names:** which source helps most ([#337](https://github.com/saxlabdev/Captionarr/issues/337)).
 
-**After 1.0** consider training a specialized model on appropriately sourced material only after exhausting simpler gains and demonstrating substantial improvement on independent tests. Also defer a dedicated community site, SDH track, AMD and Intel acceleration, PostgreSQL, single sign-on, native desktop apps, broader media categories and distributed scheduling across machines. Keep a single administrator and optional remote speech endpoint in scope.
+**One default, no options.** A step is always on or it is not built. A switch comes only after the default is good, and only for what leaves the computer or writes into the library.
 
-## Release decisions
+## Later, in this order
 
-Use development, beta and stable channels with pinned versions. Progress requires the evidence in [Quality](QUALITY.md), completed features, new-install tests, recovery drills, unseen programs and owner approval. Prior benchmarks belong to DubTitlerr. No predecessor score certifies Captionarr. No milestone automatically triggers media processing, paid work, deployment, merging to main or a release.
+Nobody starts these without the owner. The numbers are the old task numbers, which the code still uses.
 
-## Revisit a decision
+- **Install and library:** a simple install and update ([#128](https://github.com/saxlabdev/Captionarr/issues/128), C41), settings, diagnostics and storage (C46). Login, sharing, discovery, the first sample, the poster pages and the page of one show (C40, C42 to C45, C47) are built; the open checks of the pages and the login belong to C73.
+- **On the screen:** signs and lyrics ([#195](https://github.com/saxlabdev/Captionarr/issues/195), C36, C37) and people who talk at once (C34).
+- **Editor:** video with waveform (C50), drafts with undo (C51), corrections that survive a new layout (C52), hearing a part again (C53), comparing and restoring (C54), corrections for many episodes (C55), names on a phone (C56).
+- **Automation:** order of jobs (C60), costs across retries (C61), Sonarr, Radarr and Scryer read-only (C62), what the player shows (C63), API and messages (C64), shared glossaries (C65, C66).
+- **Release:** installs and upgrades (C70), backup and faults (C71), blind and unseen tests (C72), accessibility and privacy (C73), a pilot on copies (C74), rollback (C75) and the owner's approval (C76).
 
-Use the [decision index](decisions/README.md) for accepted choices, alternatives and triggers. Record unresolved questions on the owning issue. The first experiments must establish numeric regression tolerances and playback thresholds before comparing candidates. Never loosen a target because an experiment missed it.
+**After 1.0:** a speech model of our own, a community site, subtitles for the hard of hearing, AMD and Intel cards, several users, desktop programs and other kinds of video.
+
+## What always holds
+
+- **The dub decides the words.** Slang, swearing and meant stutters stay. A translation may help to choose between things that were heard, and never fills a gap.
+- **The video is never changed.** Subtitles are ASS files beside it or in a folder of their own; SRT is an extra, and an embedded track goes into a new video only. Files of others are never overwritten.
+- **Dialogue comes first on the screen.** At most two lines of 42 characters, 20 frames to 7 seconds, two frames between subtitles. More than 20 characters a second is counted as fast.
+- **Order of spellings:** personal choice, approved community entry, the dub's own captions where several episodes agree, wiki or metadata, official translation, other translation, guess. A guess needs a person.
+- **Episodes that already have captions of the dub are left out,** and the reason is shown.
+- **An unknown folder or show is never started by itself.** Mixed folders are asked about once.
+- **Edits are saved as drafts and published on purpose.** A new version never replaces an edit without asking.
+- **Pages work on a phone and with a keyboard,** with visible focus, AA contrast and reduced motion.
+
+## When a subtitle is held back
+
+| What is found | What happens |
+| --- | --- |
+| Small doubts | It is published, and the doubtful places are listed |
+| Much missing, repeated, invented or shifted | One bounded try to repair it, then it waits for a person |
+| Broken file, wrong dub, unfinished work, conflicting edits | It is not published |
+| Our own file is gone | The same bytes are put back, if they still fit |
+| Somebody else changed the file | Nothing is touched, and both versions are kept |
+
+If it is unclear whether a file arrived, what is there and the notes about it are kept until that is settled. A person may dismiss only warnings that are not critical.
+
+Meanwhile the last good subtitle stays. If the cut of the video changed, it is kept apart and never counted as a delivery for the new one.
+
+## Targets
+
+| Measure | First target | Long term |
+| --- | ---: | ---: |
+| Word error by ear | ≤ 3% | ≤ 2% |
+| Exact names | ≥ 98% | ≥ 99% |
+| Sentence ends, F1 | ≥ 95% | ≥ 97% |
+| Commas, F1 | ≥ 90% | same or better |
+| Capitals on matched words | ≥ 98% | same or better |
+| Changes of speaker shown apart | ≥ 95% | ≥ 98% |
+| Layout rules kept | 100% | 100% |
+| Starts within 0.25 s of the caption | ≥ 80% | not set |
+| Ends within 0.25 s of the caption | ≥ 65% | not set |
+| Breaks between subtitles, F1 | ≥ 89 | not set |
+| Subtitles of one word | 5.5 to 7.5% | not set |
+| Subtitles under 1 s | ≤ 4% | not set |
+
+The owner approved the timing and break targets on 23 December 2026. They count on shows that were not used for tuning, by [caption agreement v1](benchmarks/caption-agreement-v1.md). **Never loosen a target because a test missed it.** They apply to the setup with the AI repair, by the owner's decision of 24 December 2026, and since [decision 0020](DECISIONS.md) that is the only one. Older results have no repair: say which setup a number has, and never pool the two. Word error by ear has not been measured yet. Word error against captions is another number, because captions have mistakes too, so always say which one is meant.
+
+## How a change is tested
+
+1. Write down the question, the limits and the episodes first, and get another agent to agree. Score once. **The owner approves the thresholds for a release, and how much worse something may get, before a candidate for it is tested.**
+2. Take the captions of the dub away before anything is made from an episode. Only layout may learn from captions, and only from shows used for development.
+3. Compare with today's version on the same episodes. Report every show, everything left out, and errors as missing, extra and wrong words.
+4. A result on used shows decides whether something is worth building. Only unused episodes say how good it is, and only unused shows say that it holds elsewhere.
+5. Use data before asking a person. A hands-on check takes a few minutes at most, and only if it changes a decision.
+
+### Metric definitions
+
+Word error is wrong, missing and extra words divided by the words of the reference, without case and punctuation. Punctuation and capitals are compared at matched words. A change of speaker counts where both sides were heard; false dashes are reported apart. Names need the exact spelling or a listed alias, and invented names are counted beside them.
+
+## Before a release
+
+The thresholds that the owner approved, reached on unseen shows, tests on real installs, faults and a restore, a blind comparison during playback, and the owner's approval. A pilot needs the owner's permission. It starts with fewer than 2% held back and no show worse on words or names, accounts for every episode, names those that cannot be scored, and stops if a file or record is damaged. A release gives no permission to touch a real library.

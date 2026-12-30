@@ -26,6 +26,25 @@ export interface Item {
 	state: 'working' | 'attention' | 'waiting' | 'idle';
 	subtitle: boolean;
 	open: number;
+	show: number | null;
+}
+
+/** The version of each picture of a show. */
+export interface Pictures {
+	show: number;
+	poster: string | null;
+	backdrop: string | null;
+}
+
+export interface Source {
+	name: string;
+	state: 'new' | 'good' | 'off' | 'address' | 'key' | 'away' | 'answer' | 'full';
+}
+
+export interface Artwork {
+	looking: boolean;
+	shows: Pictures[];
+	sources: Source[];
 }
 
 export interface Library {

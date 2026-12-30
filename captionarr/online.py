@@ -21,16 +21,19 @@ SCHEME = "https"
 TIMEOUT = 30.0  # seconds without a byte
 LARGEST = 8 << 20  # bytes of an answer
 LATER = 3600.0  # seconds to leave a service alone if it does not say how long
+SOON = 600.0  # after a failure that often passes, such as a network that is gone
 LONGEST = 86400.0
 
 
 class Unanswered(Exception):
-    """There was no answer that can be used. ``wait`` is how many seconds the service is left alone. ``status`` is the
-    number it answered with, if it did, and ``sent`` whether it may have got the question."""
+    """There was no answer that can be used. ``wait`` is how many seconds not to ask again. With ``whole`` that is for
+    everything at this service, and else only for the same question. ``status`` is the number it answered with, if it
+    did, and ``sent`` whether it may have got the question."""
 
-    def __init__(self, reason: str, wait: float = LATER, status: int | None = None, sent: bool = True):
+    def __init__(self, reason: str, wait: float = LATER, whole: bool = True, status: int | None = None,
+                 sent: bool = True):  # fmt: skip
         super().__init__(reason)
-        self.status, self.sent = status, sent
+        self.whole, self.status, self.sent = whole, status, sent
         self.wait = min(max(wait, 60.0), LONGEST)
 
 
@@ -68,11 +71,13 @@ def get(sharing: Sharing, share: Share, path: str, query: dict, accept: str, pos
                 data = answer.read(LARGEST + 1)
         except urllib.error.HTTPError as error:
             with error:
-                raise Unanswered(f"the service answered {error.code}", _wait(error.headers), error.code) from None
+                whole = error.code in (429, 503) or "Retry-After" in error.headers
+                wait = _wait(error.headers) if whole or error.code < 500 else SOON
+                raise Unanswered(f"the service answered {error.code}", wait, whole, error.code) from None
         except urllib.error.URLError as error:  # before the question was sent as a whole
-            raise Unanswered(f"no answer: {type(error).__name__}", sent=False) from None
+            raise Unanswered(f"no answer: {type(error).__name__}", SOON, whole=False, sent=False) from None
         except (OSError, http.client.HTTPException, ValueError) as error:
-            raise Unanswered(f"no answer: {type(error).__name__}") from None
+            raise Unanswered(f"no answer: {type(error).__name__}", SOON, whole=False) from None
         if len(data) > LARGEST:
-            raise Unanswered("the answer is too large")
+            raise Unanswered("the answer is too large", whole=False)
         return data

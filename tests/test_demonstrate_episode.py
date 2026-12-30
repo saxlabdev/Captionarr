@@ -142,6 +142,8 @@ class Demonstration(unittest.TestCase):
         episode(cls.made / "cut.mkv", OTHER, picture="maroon")
         signs = [("Signs", n, n + 0.9, f"Orrin Street {n}") for n in range(1, 55)]
         episode(cls.made / "only-signs.mkv", text=styled(*signs, dialogue=False))
+        half = [("Default", a, b, text) for a, b, _, text in lines(script("meaning"))[:8]]
+        episode(cls.made / "half.mkv", text=styled(*half, dialogue=False))
         episode(cls.made / "names.mkv", text=styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn")))
 
     def setUp(self):
@@ -190,6 +192,22 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(inside.decode().count(SECRET), len(DUB))
         self.assertEqual((self.made / "plain.mkv").read_bytes(), before)
         self.assertEqual(self.video.read_bytes(), before)
+
+    def test_unsure_words_go_where_the_translation_is_silent(self):
+        writer = mock.Mock()
+        writer.decide.return_value = []
+        self.assertEqual(self.go("half", writer=writer), "done")  # a translation with eight lines says nothing
+        self.assertEqual(self.subtitle.read_text("utf-8").count(SECRET), len(DUB))
+        rules = {"ENOUGH": 1, "UNSURE": 0.95}
+        with mock.patch.multiple(tool.render, **rules):
+            self.assertEqual(self.go("half", writer=writer), "done")
+            self.assertEqual(self.work(), ["render", "skip"])  # neither heard nor repaired again
+            gone = len(DUB) // 2 - 4  # the first subtitle after the last line begins less than a second after it
+            self.assertEqual(self.of("check")[0]["left_out"], gone)
+            self.assertEqual(self.subtitle.read_text("utf-8").count(SECRET), len(DUB) - gone)
+            self.assertEqual(self.go("half", writer=writer), "done")
+            self.assertEqual(self.work(), ["skip"])
+        self.assertEqual((self.listener.heard, writer.decide.call_count), (2, 1))  # once to compare the translation
 
     def test_a_translation_changes_nothing_and_captions_of_the_dub_are_respected(self):
         self.assertEqual(self.go("translated"), "done")

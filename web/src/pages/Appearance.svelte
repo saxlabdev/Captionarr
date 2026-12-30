@@ -94,7 +94,7 @@
 		gap: 0.1rem;
 		padding: 0.9rem 1rem;
 		border: 1px solid var(--edge);
-		border-radius: 12px;
+		border-radius: var(--corner);
 		background: var(--back);
 		color: var(--text);
 		cursor: pointer;
@@ -126,7 +126,7 @@
 	.dots i {
 		width: 1.6rem;
 		height: 0.5rem;
-		border-radius: 99px;
+		border-radius: var(--pill);
 	}
 	.fill {
 		background: var(--fill);
