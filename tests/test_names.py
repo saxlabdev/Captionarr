@@ -350,6 +350,8 @@ class Lines(unittest.TestCase):
         for name, line, wanted in (
             ("Renjirou", "Look, Renjiro's here!", "Look, Renjirou's here!"),  # a long vowel, which is written in two ways
             ("Yuuto", "Look, Yuto!", "Look, Yuuto!"),
+            ("Matthias", "Hey, Mathias!", "Hey, Matthias!"), ("Nicholas", "Hey, Nicolas!", "Hey, Nicholas!"),
+            ("Quillon", "Hey, Quilon and the Quilons!", "Hey, Quillon and the Quilons!"),  # a plural is as it was
         ):
             self.assertEqual(self.lines(line, cast=terms((name, ()))), [wanted])
         lines = ("Orin-san, wait!", "The orin sings.")
@@ -364,6 +366,7 @@ class Lines(unittest.TestCase):
         for given, pairs in (
             ("Wait, Orrin Hale is here.", [("Orrin Hale", "Orrin")]),
             ("Wait, Rin Vale is here.", [("Rin Vale", None), ("Lynn", "Rin")]),
+            ("At the Sable Harbor Watch.", [("Sable Harbor Watch", None), ("Night Guard", "Harbor Watch")]),
             ("Chase him!", [("Kaito", "Chase")]),  # every sentence begins with a capital
         ):
             with self.subTest(given=given):

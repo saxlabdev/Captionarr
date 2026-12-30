@@ -363,7 +363,7 @@ def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str]
             if len(key) >= SURE and _capital(p) and key not in SMALL and key not in seen}  # fmt: skip
     known: dict[str, str] = {}
     times: Counter[str] = Counter()
-    for key in inside - small - ORDINARY:
+    for key in inside - small:
         if len(key) < SURE or not key.isalpha() or base(key.capitalize()) & (parts.keys() | ORDINARY):
             continue
         same, alike = SequenceMatcher(b=key, autojunk=False), []
@@ -371,7 +371,8 @@ def respelled(terms: Iterable[Term], lines: Iterable[str], others: Iterable[str]
             same.set_seq1(name)
             if same.real_quick_ratio() > NEARLY and same.quick_ratio() > NEARLY and same.ratio() > NEARLY:
                 alike.append(name)
-        times.update(alike)
+        if key + "s" not in inside:  # else it is there with its ending too, and is one word
+            times.update(alike)
         if len(alike) != 1:
             continue
         name = alike[0]
