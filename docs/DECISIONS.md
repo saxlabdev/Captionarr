@@ -21,7 +21,7 @@ What was decided, in short. Each number links to the full record with its option
 | [0013](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0013-web-interface.md) | **FastAPI, Svelte 5 and TypeScript** | Node.js only to build. Changes arrive as server-sent events. FastAPI's telemetry is off in code. |
 | [0014](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0014-administrator-access.md) | **One administrator with a password** | Opened from this computer or over HTTPS, not directly from the home network. Signed out after 7 days without use, 30 at most. Sensitive changes ask for the password again. Permissions and sessions are not in a backup. |
 | [0015](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0015-name-lookup.md) | **Names from Wikidata and ANN** | Asked once, off until then. They get numbers and never a title, at most one request a second. The names stay on the installation, and ANN is credited. |
-| [0016](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0016-name-correction-on.md) | **The lookup also corrects names** | No second switch. **The test on unused shows stays necessary before 1.0.** If it fails there, it goes off for everybody until the owner decides again. |
+| [0016](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0016-name-correction-on.md) | **The lookup also corrects names** | No second switch. **The test on unused shows stays necessary before 1.0.** If it fails there, it goes off for everybody until the owner decides again. A name a person corrected or left out on the page of its show works without this permission (owner, 29 December 2026). |
 | [0017](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0017-translation-decides.md) | **The translation chooses between two hearings** | Where both differ, the one closer to the translated line is taken. **The test on unused shows stays necessary before 1.0,** and if the rule fails there, it goes off for everybody until the owner decides again. |
 | [0018](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0018-names-before-hearing.md) | **Names are looked up before hearing, and AniList is a source** | The list comes from the web alone. AniList has its own permission, and gets a title and year only where no number is known. More than one match is no answer. Its one test formally failed: four of five limits held, and one show missed the fifth by one name ([#177](https://github.com/saxlabdev/Captionarr/issues/177)). The owner keeps AniList, knowing this. |
 | [0019](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/decisions/0019-review-subagents.md) | **A review subagent counts, with an exception** | Started only to review, without the author's conversation. **It does not count for publication, stored data or scoring.** |
@@ -56,3 +56,15 @@ Asked for by the owner, as an exception to the reset above. The rules are an eng
 **Not chosen.** TMDB directly: another service, another key, and it would learn what is in the library. Image files beside the videos: the web process has no media, by decision 0014. Links from the browser to the services: the key would be in the page.
 
 **Going back.** Remove `captionarr/artwork.py` and its two addresses. The pages show a tile where a poster is missing.
+
+## 29 December 2026 · 0016 · A corrected name works without the lookup permission
+
+By the owner, while the names on the page of a show waited on it (#332).
+
+**Decision.** A name that a person corrected or left out on the page of a show is used so, or left out, without the lookup permission. The permission still decides whether names come from Wikidata, ANN or AniList, and taking it back still ends the use of looked-up names for subtitles made from then on.
+
+**Why.** Such a name sends nothing: it is typed into the installation and never looked up. 0016 decided what the lookup permission turns on; a person's own spelling is not a lookup.
+
+**Risks and limits.** A spelling typed from memory can be wrong. The page marks a personal choice, and taking it back shows what the lookup found. An installation without personal choices behaves as before.
+
+**Going back.** Take the answer back on the page of the show; the lookup permission alone governs looked-up names.
