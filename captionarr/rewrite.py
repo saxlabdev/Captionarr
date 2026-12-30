@@ -5,8 +5,9 @@
     spent        what was paid since a moment
 
 The instructions and the form of the question are from DubTitlerr (GPL-3.0, SaxxyToo/DubTitlerr at 68154488:
-pipeline/repair_batch.py). So are the hints about single words, see :mod:`captionarr.alike`. The model never sees captions of the dub. An answer is taken if it is not much longer or
-shorter than the line. Everything else stays as heard.
+pipeline/repair_batch.py). So are the hints about single words, see :mod:`captionarr.alike`.
+The model never sees captions of the dub. An answer is taken if it is not much longer or shorter than the line.
+Everything else stays as heard.
 
 Every request is in ``paid_request`` before it is sent, with the most that it can cost. An answer replaces that by its
 price. Without an answer the amount counts as spent, because nobody knows. See docs/PROVIDERS.md.

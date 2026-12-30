@@ -22,6 +22,12 @@ class Pairs(unittest.TestCase):
             ("Orrin\u2019s brige.", "Orrin's bridge!", [("brige", "bridge")]),
             ("This is then.", "These are than.", []),  # small words say nothing
             ("The bridge fell.", "The bridge had a brige.", []),  # the translation has it as well
+            ("It is the same.", "Some town down there.", []),  # "some" is a small word
+            ("Take the path.", "Take the bath.", []),  # one letter of a short word is not alike
+            ("A cell.", "They sell.", [("cell", "sell")]),
+            ("The factory.", "The faculty.", [("factory", "faculty")]),  # they begin alike, which counts more
+            ("It was thrown.", "The train.", []),
+            ("A tower for Orrun.", "The power of Orrin.", [("Orrun", "Orrin"), ("tower", "power")]),
             ("Bo ran.", "Bow ran.", []),  # too short to tell
             ("We crossed.", "", []),
             ("", "Bridge", []),
@@ -44,6 +50,10 @@ class Absent(unittest.TestCase):
         self.assertEqual(alike.marks(lines, ["Lantern Guard"])[0].absent, ("Guard",))
         lines = [line("Come.", "The Guard of Vale"), line("On guard!", "")]
         self.assertEqual(alike.marks(lines, ["The Guard of Vale"])[0].absent, ("Vale",))
+
+    def test_a_title_is_no_name(self):
+        lines = [line("Stop!", "Captain, King, Commander, Orrin!")]
+        self.assertEqual(alike.marks(lines, ["Captain Orrin", "King Aldor", "Commander Vale"])[0].absent, ("Orrin",))
 
     def test_at_most_three(self):
         names = ["Orrin", "Vale", "Tamsin", "Mira"]

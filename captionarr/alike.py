@@ -8,7 +8,7 @@ has not, and the dub leaves many names out. So both are only questions for the m
 
 The rules are from DubTitlerr (GPL-3.0, SaxxyToo/DubTitlerr at 68154488: pipeline/sound_alikes.py). It compares the
 sound by Metaphone, and :func:`_sound` is a short form of that. It knows ordinary words from a dictionary, and here a word
-is ordinary if the episode has it written small.
+is ordinary if the episode has it written small, or if it is a title.
 """
 
 from __future__ import annotations
@@ -24,6 +24,14 @@ SAME = 0.12  # more if both have the same sound
 SOUNDS = 3  # signs of a sound at least that is proof by itself
 MOST = 3  # for a line. More are another wording and no mishearing
 LEAST = 3  # letters
+# As DubTitlerr has them, and titles, which are written with a capital before a name.
+SMALL = second.COMMON | frozenset("after any before being down some".split())
+TITLES = frozenset(
+    """captain king queen prince princess lord lady sir master mister miss missus madam doctor professor teacher commander
+    general colonel major lieutenant sergeant corporal officer detective inspector chief president minister emperor
+    empress duke duchess count countess baron baroness saint father mother brother sister uncle aunt grandpa grandma
+    mr mrs ms dr""".split()
+)
 _WORD = re.compile(r"[^\W\d_][\w'’-]*")
 _SOUNDS = [(re.compile(a), b) for a, b in (
     (r"^(?:[gkp]n|wr)", lambda m: m[0][1]), (r"mb$", "m"), (r"sch", "sk"), (r"t?ch|sh|[st]i(?=[ao])", "X"), (r"th", "0"),
@@ -64,7 +72,7 @@ def marks(lines: Sequence, names: Iterable[str]) -> list[Marks]:
     """For every ``rewrite.Line`` of an episode. ``names`` are those that the second hearing was given."""
     said = [{_key(w) for w in _WORD.findall(one.text)} for one in lines]
     small = {_key(w) for one in lines for text in (one.text, one.meant) for w in _WORD.findall(text) if not w[0].isupper()}
-    known = {_key(w) for name in names for w in _WORD.findall(name) if w[0].isupper()} - small - second.COMMON
+    known = {_key(w) for name in names for w in _WORD.findall(name) if w[0].isupper()} - small - SMALL - TITLES
     out = []
     for n, one in enumerate(lines):
         # The translation often has a name one line earlier or later.
@@ -75,7 +83,7 @@ def marks(lines: Sequence, names: Iterable[str]) -> list[Marks]:
 
 
 def _telling(key: str) -> bool:
-    return len(key) >= LEAST and key not in second.COMMON
+    return len(key) >= LEAST and key not in SMALL
 
 
 def _likeness(a: str, b: str) -> float:

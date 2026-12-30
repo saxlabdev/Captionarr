@@ -96,7 +96,7 @@ The same rule is stated in the admission section above and in the architecture, 
 | Not billed | No connection, or an answer 4xx except 408: it costs nothing and is tried 3 times. At 401, 402 and 403 the run stops at once |
 | Uncertain | A timeout, 408 or a 5xx: the most it can cost goes on counting, and the run stops. The same lines are asked for once more in a later run. After two lost answers they stay as heard |
 | No text | An error in place of an answer, or an empty one, is a lost answer too and counts at the most it can cost. As nothing is on its way any more, the run goes on, and the same lines are asked for once more after all others. It stops if two in a row have no text, or if it was the second question for these lines |
-| Answered | Kept, and never asked again for the same lines, names and translation |
+| Answered | Kept, and never asked again for the same question: the lines, names, translation and hints. A name in another line of the episode can change a hint |
 
 ## Offline and removal
 

@@ -80,6 +80,13 @@ class Asking(Case):
         self.assertIn('the bridge!\n1N| Orrin\n1?| "brige" / "bridge"\n2 | Nobody', asked)
         self.assertIn(rewrite.PAIRS + rewrite.ABSENT, asked)
 
+    def test_a_name_in_the_line_after_counts_also_in_the_next_request(self):
+        lines = [Line(n, n, f"word{n}", "") for n in range(rewrite.GROUP - 1)]
+        lines += [Line(20, 20, "He went.", "Orrin went."), Line(21, 21, "Orrin did.", "")]
+        self.says = [answered(*(x.text for x in lines[: rewrite.GROUP])), answered("Orrin did.")]
+        self.assertEqual((self.decide(lines), len(self.sent)), ([], 2))
+        self.assertNotIn("10N|", self.sent[0]["messages"][0]["content"])
+
     def test_an_answer_that_cannot_be_the_line_is_not_taken(self):
         self.says = [answered("Tell Orrin the bridge is closed, and that nobody can go across it any more.", "Nobody")]
         self.assertEqual(self.decide(), [])
