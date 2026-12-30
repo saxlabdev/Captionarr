@@ -75,6 +75,7 @@ class Finding(Case):
         self.allowed = {sharing.ANILIST}
         self.video()
         self.assertEqual((self.run_it(), self.at()), ([(ANILIST, "found")], []))
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM service_rest WHERE service LIKE 'fandom%'").fetchone()[0], 0)
 
     def test_a_wiki_of_another_subject_is_not_taken(self):
         self.wikis = {"sableharbor": wiki({"Characters": ["Somebody", "Mira Voss"]}, articles=9000)}
@@ -138,6 +139,17 @@ class Finding(Case):
         self.works = {}  # it knows the show no more, and its names stay
         self.assertEqual((self.run_it(), self.run_it()), ([(ANILIST, "unknown")], []))
         self.assertIn("Mira Voss", self.texts())
+
+    def test_the_other_titles_stay_when_anilist_knows_the_show_no_more(self):
+        self.works[5]["synonyms"], self.wikis = ["Umikaze"], {"umikaze": wiki()}
+        self.video()
+        self.run_it()
+        self.works = {}
+        self.video("Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E02.mkv")
+        self.now += 2 * WEEK
+        self.assertEqual(self.run_it(), [(ANILIST, "unknown"), (FANDOM, "found")])
+        by = self.store.db.execute("SELECT by FROM asked WHERE service = 'fandom'").fetchone()[0]
+        self.assertIn("Umikaze", by)
 
 
 class Reading(Case):
@@ -233,6 +245,13 @@ class Failing(Case):
         self.broken = {sharing.ANILIST: online.Unanswered("the service answered 503")}
         self.video()
         self.assertEqual((self.run_it(), self.at()), ([(ANILIST, "failed")], []))
+
+    def test_it_waits_for_the_titles_of_anilist_even_with_a_cast_from_elsewhere(self):
+        self.allowed.add(sharing.WIKIDATA)
+        self.people = test_lookup.table(*({"l": n} for n in CAST))
+        self.broken = {sharing.ANILIST: online.Unanswered("the service answered 503")}
+        self.video()
+        self.assertEqual((self.run_it()[-1], self.at()), ((ANILIST, "failed"), []))
 
 
 class Addresses(test_lookup.unittest.TestCase):
