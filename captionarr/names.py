@@ -254,8 +254,9 @@ def _capitals(line: str) -> list[str]:
     out, starts = [], True
     for text in re.sub(r"(^|\s)[-\u2010-\u2015]+(?=\s|\w)", r"\1. ", _one(line)).split():
         for n, part in enumerate(_apart(text).split()):
-            word = _bare(_forms(_bare(part))[-1][0]) if _bare(part) else ""
-            if word and not (starts and n == 0) and _capital(word) and not (len(word) > 1 and word.isupper()):
+            word = re.sub(r"['’][sS]$", "", _bare(part))
+            own = _capital(word) and not re.match("I['’]", word)  # "I'm" is no name
+            if own and not (starts and n == 0) and not (len(word) > 1 and word.isupper()):
                 out.append(word)
         starts = text.rstrip("\"'”’)]").endswith((".", "!", "?", "…", ":")) or not _bare(text) and starts
     return out

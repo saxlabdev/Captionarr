@@ -236,11 +236,16 @@ class Hints(unittest.TestCase):
         self.assertEqual(self.own("Nobody.", others=lines), [])  # it is not in this episode
         self.assertEqual(self.sent(*lines), [("Orrin", 1)])  # nobody told what is spoken
 
+    def test_a_name_keeps_its_last_letter(self):
+        lines = ["To the Wessels!", "The Wessels' house", "By Corvus.", "It is Corvus's."]
+        self.assertEqual(self.own(*lines), [("Corvus", 2), ("Wessels", 2)])
+
     def test_what_is_no_name_of_its_own_is_not_sent(self):
         for text, lines in {
             "the start of a sentence": ["Later. Wessel!", "- Wessel is here.", "Wait... Wessel?"],
             "written small too": ["My Captain!", "The Captain!", "a captain"],
             "loud": ["Oh NO!", "I said NO!"],
+            "the writer of the line": ["Yes, I'm here.", "No, I’m not."],
             "short": ["Ask Bo.", "Tell Bo."],
             "another spelling of a known name": ["Ask Quilloon.", "Tell Quilloon."],
             "a part of a place": ["The Sable one.", "That Sable one."],
