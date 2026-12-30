@@ -700,6 +700,35 @@ class Fetching(unittest.TestCase):
         self.ears()
         provision_model.check("small", self.models)
 
+    def test_a_model_that_a_person_puts_there_meanwhile_is_kept(self):
+        real = provision_model.fetch
+
+        def meanwhile(url, path, *more):
+            real(url, path, *more)
+            (self.models / "small").mkdir(exist_ok=True)
+            (self.models / "small" / "own").write_text("mine")
+
+        with mock.patch.object(provision_model, "fetch", meanwhile), self.assertRaisesRegex(tool.Missing, "already there"):
+            self.ears()
+        self.assertEqual((self.models / "small" / "own").read_text(), "mine")
+        self.assertFalse((self.models / ".small").exists())
+
+    def test_a_leftover_that_cannot_be_removed_keeps_no_model_from_being_used(self):
+        self.ears()
+        (self.models / ".small.old").mkdir()
+        with mock.patch.object(provision_model, "recover", side_effect=OSError(30, "Read-only file system")):
+            self.start("small")()
+
+    def test_a_leftover_is_left_alone_while_another_run_works(self):
+        self.ears()
+        (self.models / ".small.old").mkdir()
+        other = os.open(self.models, os.O_RDONLY)
+        self.addCleanup(os.close, other)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with self.assertRaisesRegex(tool.Missing, "another run"):
+            self.start("small")()
+        self.assertTrue((self.models / ".small.old").exists())
+
     def test_after_a_forced_fetch_that_was_killed_the_old_model_is_used(self):
         for new in (False, True):  # whether the new one was in place, without its record
             with self.subTest(new=new):

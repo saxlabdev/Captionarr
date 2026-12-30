@@ -213,7 +213,7 @@ def missing(folder: pathlib.Path) -> list[str]:
     names = dict.fromkeys((folder.name, LETTERS))
     for name in names:
         if folder.with_name(f".{name}.old").exists():
-            with alone(folder.parent):
+            with alone(folder.parent), contextlib.suppress(OSError):  # a read-only place: what is there may still do
                 recover(folder.with_name(name), folder.with_name(f".{name}.json"))
     return [name for name in names if not _there(folder.with_name(name))]
 
@@ -247,14 +247,19 @@ def provision(name: str, into: pathlib.Path, source: str | None = None, force: b
         raise Refused(f"{name} could not be put in place: {why(error)}") from error
 
 
+def _free(folder: pathlib.Path, force: bool) -> None:
+    if folder.is_symlink():
+        raise Refused(f"{folder.name} is a link in that place, and only a real folder is written")
+    if not force and _there(folder):
+        raise Refused(f"{folder.name} is already there; say --force to fetch it again over itself")
+
+
 def _provision(name: str, into: pathlib.Path, source: str, force: bool) -> str:
     spec, folder = MODELS[name], into / name
     fresh = into / f".{name}.json"  # the new record, until the new model is in place
-    if folder.is_symlink():
-        raise Refused(f"{name} is a link in that place, and only a real folder is written")
+    _free(folder, force=True)
     recover(folder, fresh)
-    if folder.exists() and any(folder.iterdir()) and not force:
-        raise Refused(f"{name} is already there; say --force to fetch it again over itself")
+    _free(folder, force)
     staging = into / f".{name}"  # a folder of our own beside the target, so nothing half-built is ever the model
     if staging.exists():
         shutil.rmtree(staging)  # left by a run that did not finish
@@ -274,6 +279,7 @@ def _provision(name: str, into: pathlib.Path, source: str, force: bool) -> str:
             "files": each,
         }
         fresh.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        _free(folder, force)  # a person may have put one there meanwhile
         swap(staging, folder, fresh, into / f"{name}.json")
     finally:
         shutil.rmtree(staging, ignore_errors=True)
