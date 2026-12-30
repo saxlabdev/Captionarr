@@ -58,6 +58,9 @@ STATUS = {"code": 403, "password": 403, "short": 422, "long": 422, "wait": 429, 
           "done": 409, "proof": 403, "share": 404, "permission": 403, "version": 503, "changed": 409, "same_title": 409, "title": 422,
           "episode": 422, "name": 422}  # fmt: skip
 EVERY = 1.0  # seconds between two looks at the store while a page listens
+# Seconds that an unused connection stays open. Pages ask again every 5 s, and a proxy often keeps its connections for
+# 60 s. If this end closes first, a request can meet the closing and is lost.
+IDLE = 75
 SAFE = (
     (b"cache-control", b"no-store"),
     (b"content-security-policy", b"default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -523,7 +526,7 @@ def server(app, port: int, host: str = HOST) -> uvicorn.Server:
     # A header can claim another sender, so none is believed, also with a proxy. An open page is told that this ends.
     made = uvicorn.Server(uvicorn.Config(
         app, host=host, port=port, proxy_headers=False, server_header=False, access_log=False, ws="none",
-        log_level="warning", timeout_graceful_shutdown=5,
+        log_level="warning", timeout_graceful_shutdown=5, timeout_keep_alive=IDLE,
     ))  # fmt: skip
     app.state.ending = lambda: made.should_exit
     return made
