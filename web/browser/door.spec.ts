@@ -76,17 +76,41 @@ test.describe('the first setup', () => {
 		await expect(page.getByText('Allowed', { exact: true })).toHaveCount(2);
 	});
 
-	test('a yes that cannot be kept is said, and one can go on', async ({ page, library }) => {
-		await setUp(page, library.secret);
-		await page.route('**/api/v1/sharing', (route) =>
-			route.request().method() === 'POST' ? route.fulfill({ status: 503, json: { reason: 'files', wait: 0 } }) : route.continue()
+	const refuse = (page: Page, from: number, answer: { status: number; json: object }) => {
+		let sent = 0;
+		return page.route('**/api/v1/sharing', (route) =>
+			route.request().method() === 'POST' && ++sent >= from ? route.fulfill(answer) : route.continue()
 		);
-		await yes(page).click();
-		await expect(page.getByRole('alert')).toContainText('Nothing was allowed.');
-		await page.unroute('**/api/v1/sharing');
-		await page.getByRole('button', { name: 'No', exact: true }).click();
+	};
+
+	test('an answer that cannot be kept is said, and one can go on until the next time', async ({ page, library }) => {
+		await setUp(page, library.secret);
+		await expect(page.getByRole('button', { name: 'Go on' })).toHaveCount(0);
+		await refuse(page, 1, { status: 503, json: { reason: 'files', wait: 0 } });
+		for (const name of ['Yes, allow them', 'No']) {
+			await page.getByRole('button', { name, exact: true }).click();
+			await expect(page.getByRole('alert')).toContainText('Nothing was allowed.');
+		}
+		await page.getByRole('button', { name: 'Go on' }).click();
 		await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
+		const told = page.waitForResponse('**/api/v1/access');
+		await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+		await told;
+		await expect(heading(page, 'Access')).toBeVisible();
+		await page.reload();
+		await expect(heading(page, QUESTION)).toBeVisible();
 	});
+
+	for (const [reason, status] of [['files', 503], ['proof', 403]] as const)
+		test(`a no takes back what half a yes allowed, after ${reason}`, async ({ page, library }) => {
+			await setUp(page, library.secret);
+			await refuse(page, 2, { status, json: { reason, wait: 0 } });
+			await yes(page).click();
+			await expect(page.getByText('Not everything was allowed.')).toBeVisible();
+			await page.unroute('**/api/v1/sharing');
+			await page.getByRole('button', { name: 'No', exact: true }).click();
+			await expect(page.getByText('Off', { exact: true })).toHaveCount(3);
+		});
 
 	test('the question fits on a phone and can be read in every theme', async ({ page, library }) => {
 		await page.setViewportSize({ width: 360, height: 740 });

@@ -16,6 +16,7 @@ class Way {
 	madeUp = $state(false);
 	/** The question which services may be used is open. It stays until somebody answers it. */
 	asks = $state(false);
+	#later = false; // it could not be answered or read. It comes back when the page is loaded again
 	#key: string | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,12 +44,18 @@ class Way {
 	#show(door: Door) {
 		this.#key = door.key;
 		this.madeUp = door.made_up;
-		this.asks = door.asks;
+		if (door.state !== 'in') this.#later = false;
+		this.asks = door.asks && !this.#later;
 		if (door.state === this.state) return;
 		this.state = door.state;
 		if (door.state === 'in') live.start();
 		else live.stop();
 	}
+
+	goOn = () => {
+		this.#later = true;
+		this.asks = false;
+	};
 
 	#move = (method: string, what: string, body?: object) =>
 		this.#send<Door>(method, `${DOOR}/${what}`, (said) => this.#show(said), body);

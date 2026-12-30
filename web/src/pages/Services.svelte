@@ -15,11 +15,11 @@
 	const repair = $derived(services.find((one) => one.purpose === 'repair of misheard lines'));
 	const names = $derived(services.some((one) => one.purpose === 'character names'));
 
+	const some = $derived(services.some((one) => one.allowed));
 	const said = $derived.by(() => {
 		if (!no) return '';
 		if (no.reason === 'password') return 'This is not the password. Nothing was changed.';
 		if (no.reason === 'wait') return `Too many tries. Try again in ${no.wait} ${no.wait === 1 ? 'second' : 'seconds'}.`;
-		const some = services.some((one) => one.allowed);
 		return `${no.reason === 'files' ? FILES : 'That did not work.'} ${some ? 'Not everything was allowed.' : 'Nothing was allowed.'}`;
 	});
 
@@ -33,13 +33,14 @@
 			// It is asked again when the page is loaded. Until then the page Access has the same question.
 		}
 		if (services.length) queueMicrotask(() => heading?.focus());
-		else door.asks = false;
+		else door.goOn();
 	});
 
 	async function answer(allow: boolean) {
 		busy = true;
 		no = null;
-		for (const one of services) if (one.asks) no ??= await door.share(one.id, allow, show);
+		// A no also takes back what was allowed before something failed.
+		for (const one of services) if (one.asks || (!allow && one.allowed)) no ??= await door.share(one.id, allow, show);
 		busy = false;
 		if (no?.reason === 'proof') {
 			no = null;
@@ -69,17 +70,18 @@
 		{#if repair}
 			<p class="lead">
 				<strong>{repair.recipient}</strong> gets the lines of each episode and repairs misheard ones. Without it no
-				subtitles are made. It needs your key, and costs about 0.003 dollars for an episode of 25 minutes, 2 dollars a day at most.
+				subtitles are made. It needs your key, and costs about 0.003 dollars for an episode of 25 minutes, 2 dollars a day and 10 in 30 days at most.
 			</p>
 		{/if}
 		{#if names}
 			<p class="lead">
 				<strong>Character names</strong> are often misheard. With a list of them, Captionarr hears each episode a second time
-				and corrects them. This is free, and takes about twice as long.
+				and corrects them, and some other words too. This is free, and takes about twice as long.
 			</p>
 		{/if}
 		<p class="soft">Your answer also holds for what you add later. You can change it for each one on the page Access. What each one gets is below.</p>
 		<p id="services-said" class="said" role="alert">{said}</p>
+		{#if proof && some && !no}<p class="soft">Not everything was allowed.</p>{/if}
 		{#if proof}
 			<form method="post" onsubmit={prove}>
 				<input class="unseen" type="text" name="username" value="administrator" autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
@@ -88,12 +90,14 @@
 					<input id="again" type="password" bind:this={field} bind:value={password} required autocomplete="current-password" aria-describedby="services-said" />
 					<button disabled={busy}>Allow</button>
 					<button type="button" class="quiet" disabled={busy} onclick={() => answer(false)}>No</button>
+					{#if no}<button type="button" class="quiet" disabled={busy} onclick={door.goOn}>Go on</button>{/if}
 				</div>
 			</form>
 		{:else}
 			<div class="line">
 				<button disabled={busy} onclick={() => answer(true)}>Yes, allow them</button>
 				<button class="quiet" disabled={busy} onclick={() => answer(false)}>No</button>
+				{#if no}<button class="quiet" disabled={busy} onclick={door.goOn}>Go on</button>{/if}
 			</div>
 		{/if}
 		<ul class="rows panel">
