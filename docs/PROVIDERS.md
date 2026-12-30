@@ -93,7 +93,8 @@ The same rule is stated in the admission section above and in the architecture, 
 | Ledger | The table `paid_request` in the library. It is made together with the library and not as a step of its own, because the repair is not a choice. It also holds the question and the answer |
 | Probe | None. The answer is checked instead: whole, one line for each line, and of similar length |
 | Not billed | No connection, or an answer 4xx except 408: it costs nothing and is tried 3 times. At 401, 402 and 403 the run stops at once |
-| Uncertain | A timeout, 408, a 5xx or an answer without text: the most it can cost goes on counting, and the run stops. The same lines are asked for once more in a later run. After two lost answers they stay as heard |
+| Uncertain | A timeout, 408 or a 5xx: the most it can cost goes on counting, and the run stops. The same lines are asked for once more in a later run. After two lost answers they stay as heard |
+| No text | An answer without text counts as a lost one, at the most it can cost. As nothing is on its way any more, the same lines are asked for once more after 5 seconds. If that has no text either, the run stops, and the lines stay as heard in a later run |
 | Answered | Kept, and never asked again for the same lines, names and translation |
 
 ## Offline and removal

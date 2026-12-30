@@ -37,7 +37,7 @@ MEANT = 300  # characters of the translation beside one line
 SHORT, LONG = 0.6, 1.5  # times the length of the line
 DAY = 86400.0
 LIMITS = (("an episode", None, 0.05), ("a day", DAY, 2.0), ("30 days", 30 * DAY, 10.0))  # dollars
-TRIES, REST = 3, 5.0  # for a request that surely was not billed, and seconds between
+TRIES, REST = 3, 5.0  # for a request that surely was not billed, and seconds before the next
 LOST = 2  # so often a request may stay without an answer before its lines are left as heard
 TIMEOUT = 120.0
 USUAL = 0.003  # dollars for one episode of 25 minutes, as measured
@@ -160,6 +160,7 @@ class Writer:
 
     def _answer(self, store: Store, transcript: int, asked: str) -> str:
         """An answer that is kept, or a new one, or nothing if it was lost too often."""
+        empty = False
         for left in reversed(range(TRIES)):
             number, kept = _reserve(store, transcript, asked)
             if number is None:
@@ -179,8 +180,13 @@ class Writer:
                     raise Stopped("repair_away") from None
                 self.pause(REST)
                 continue
-            if text is None:  # an error in place of an answer
-                raise Stopped("repair_away")
+            if text is None:  # an error in place of an answer, or an empty one
+                if empty or not left:
+                    raise Stopped("repair_away")
+                empty = True
+                _settle(store, number, most(asked))  # it came, so it is not waited for before the next one
+                self.pause(REST)
+                continue
             _settle(store, number, cost, text)
             return text
         raise AssertionError("not reached")
@@ -216,8 +222,8 @@ def _reserve(store: Store, transcript: int, asked: str) -> tuple[int | None, str
         )
         if kept := [r["answer"] for r in rows if r["answer"] is not None]:
             return None, kept[0]
-        lost = [r["created"] for r in rows if r["cost"] is None]
-        if any(abs(now - at) < TIMEOUT for at in lost):  # it may still be answered
+        lost = [r for r in rows if r["cost"] != 0]  # what was surely not billed is no lost answer
+        if any(r["cost"] is None and abs(now - r["created"]) < TIMEOUT for r in lost):  # it may still be answered
             raise Stopped("repair_away")
         if len(lost) >= LOST:
             return None, ""

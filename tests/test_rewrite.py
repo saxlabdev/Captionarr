@@ -116,7 +116,7 @@ class Asking(Case):
 
     def test_a_lost_answer_counts_as_paid_and_is_asked_for_once_more_at_most(self):
         fails = (online.Unanswered("made up", status=s) for s in (None, 408, 502))
-        for lost in (*fails, json.dumps({"error": {"code": 502}}).encode()):
+        for lost in fails:
             with self.subTest(lost=str(lost)[:20]):
                 self.transcript = self.heard(request=recognition.Request("m", str(lost), "r", "en", "", {}, {}), words=HEARD)
                 self.sent.clear()
@@ -132,6 +132,37 @@ class Asking(Case):
                 asked = self.sent[0]["messages"][0]["content"]
                 self.assertAlmostEqual(rewrite.spent(self.store, transcript=self.transcript), rewrite.LOST * rewrite.most(asked))
         self.assertEqual(self.pauses, [])
+
+    def test_an_answer_without_text_is_asked_for_again_at_once(self):
+        whole = answered("Tell Orrin the bridge is closed.", "Nobody went across it.")
+        for n, empty in enumerate((b"", {"error": {"code": 502}}, {"choices": [{"message": {"content": None}}], "usage": {"cost": 0}})):
+            with self.subTest(n):
+                empty = empty and json.dumps(empty).encode()
+                self.store.db.execute("DELETE FROM paid_request")
+                self.sent.clear(), self.pauses.clear()
+                self.transcript = self.heard(request=recognition.Request("m", str(n), "r", "en", "", {}, {}), words=HEARD)
+                self.says = [empty, whole]
+                self.assertEqual((len(self.decide()), len(self.sent), self.pauses), (2, 2, [rewrite.REST]))
+                most = rewrite.most(self.sent[0]["messages"][0]["content"])
+                self.assertAlmostEqual(rewrite.spent(self.store), most + 0.0001)  # the empty one counts in full
+
+    def test_a_service_that_gives_no_text_stops_the_run_and_is_not_paid_for_ever(self):
+        self.says = [b"{}", b"{}"]
+        with self.assertRaises(Stopped) as no:
+            self.decide()
+        self.assertEqual((no.exception.reason, len(self.sent), self.pauses), ("repair_away", 2, [rewrite.REST]))
+        with self.assertRaises(Stopped):  # an outage does not use up the lines of an episode in a moment
+            self.decide()
+        self.store.db.execute("UPDATE paid_request SET created = created - ?", (rewrite.TIMEOUT,))
+        self.assertEqual((self.decide(), len(self.sent)), ([], 2))  # then these lines stay as heard
+
+    def test_an_answer_that_was_lost_before_counts_with_an_empty_one(self):
+        self.says = [online.Unanswered("made up", status=502)]
+        with self.assertRaises(Stopped):
+            self.decide()
+        self.store.db.execute("UPDATE paid_request SET created = created - ?", (rewrite.TIMEOUT,))
+        self.says = [b"{}"]
+        self.assertEqual((self.decide(), len(self.sent)), ([], rewrite.LOST))
 
     def test_what_was_surely_not_billed_is_tried_again_and_costs_nothing(self):
         fails = [online.Unanswered("made up", status=429), online.Unanswered("made up", sent=False)]
