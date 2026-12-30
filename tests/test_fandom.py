@@ -51,13 +51,13 @@ class Case(test_lookup.Case):
             return {"query": {"statistics": {"articles": one["articles"]}, "pages": pages, "redirects": leads}}
         if query["prop"] == "categoryinfo":
             asked = [t.removeprefix("Category:") for t in query["titles"].split("|")]
-            return {"query": {"pages": [{"title": f"Category:{t}"} | ({"categoryinfo": {}} if t in one["categories"] else {}) | ({} if t in one["categories"] and t not in one["bare"] else {"missing": True}) for t in asked]}}
+            return {"batchcomplete": True, "query": {"pages": [{"title": f"Category:{t}"} | ({"categoryinfo": {}} if t in one["categories"] else {}) | ({} if t in one["categories"] and t not in one["bare"] else {"missing": True}) for t in asked]}}
         of, begin = one["categories"][query["gcmtitle"].removeprefix("Category:")], int(query.get("gcmcontinue", 0))
         pages = [{"ns": 14 if t.startswith("Category:") else 0, "title": t, "redirects": [{"title": r} for r in more]}
                  for t, more in of[begin : begin + self.page_size]]  # fmt: skip
         end = begin + self.page_size
         more = {"continue": {"gcmcontinue": str(end), "continue": "-"}} if end < len(of) else {}
-        return more | ({"query": {"pages": pages}} if pages else {})
+        return (more or {"batchcomplete": True}) | ({"query": {"pages": pages}} if pages else {})
 
     def at(self):
         return [a[1] for a in self.asked if a[0] == "Fandom"]
@@ -272,7 +272,8 @@ class Failing(Case):
         self.video("Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E02.mkv")
         page = {"ns": 0, "title": "Wrong"}
         for odd in ({"error": {"code": "ratelimited"}}, {"continue": True, "query": {"pages": [page]}}, {"continue": "x"}, {"query": {"pages": [page | {"title": 5}]}},
-                    {"query": {"pages": [page | {"title": None}]}}, {"query": {"pages": [page | {"redirects": [{"title": 5}]}]}}, {"query": []}, []):  # fmt: skip
+                    {"query": {"pages": [page | {"title": None}]}}, {"query": {"pages": [page | {"redirects": [{"title": 5}]}]}}, {"query": []}, [], {}, {"message": "x"},
+                    {"continue": {}, "query": {"pages": [page]}}):  # fmt: skip
             with self.subTest(odd):
                 self.now += 2 * WEEK
                 real = self.answer
@@ -292,6 +293,15 @@ class Failing(Case):
         self.assertEqual((self.run_it()[-1], self.run_it()), ((FANDOM, "unknown"), []))
         self.assertEqual((self.texts(FANDOM), self.state()), (list(CAST), ["found"]))
         self.store.db.execute("UPDATE show SET title = 'Tin Meadow'")  # but not those of another show
+        self.assertEqual(self.run_it()[-1], (FANDOM, "unknown"))
+        self.assertEqual(self.texts(FANDOM), [])
+
+    def test_a_wiki_that_has_another_cast_loses_its_names(self):
+        self.video()
+        self.run_it()
+        self.video("Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E02.mkv")
+        self.now += 2 * WEEK
+        self.works = {5: entry(5, names=("Ada Bell", "Bram Holt", "Cleo Finch"))}  # another work of the same title
         self.assertEqual(self.run_it()[-1], (FANDOM, "unknown"))
         self.assertEqual(self.texts(FANDOM), [])
 

@@ -129,9 +129,11 @@ def names(ask: Ask, wiki: str) -> list[tuple[str, str]]:
         return {page["title"] for page in answer["query"]["pages"] if "categoryinfo" in page}
 
     def members(answer: dict):
-        pages, more = answer.get("query", {}).get("pages", []), answer.get("continue")  # an empty list has no "query"
+        pages, more = answer.get("query", {}).get("pages", []), answer.get("continue")
+        if "query" not in answer and not answer.get("batchcomplete"):  # which is what an empty list has
+            raise ValueError
         found = [(p["ns"], p["title"], [r["title"] for r in p.get("redirects", [])]) for p in pages]
-        if not isinstance(more, dict | None) or not all(isinstance(t, str) for _, title, others in found for t in (title, *others)):
+        if not (more is None or isinstance(more, dict) and more) or not all(isinstance(t, str) for _, title, others in found for t in (title, *others)):
             raise ValueError
         return found, more
 

@@ -475,12 +475,21 @@ def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str,
     return "found" if names else "none" if there else "unknown", leads, list(dict.fromkeys(names))[:MOST]
 
 
-def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
-    """The names in the lists of the wiki that has the show's characters."""
+def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]] | None]:
+    """The names in the lists of the wiki that has the show's characters, or None if the old ones stay."""
     old = next((name.entry for name in names(asking.store, asking.show) if name.service == FANDOM), None)
     old, cast = old and old.partition(KIND)[0], _cast(asking.store, asking.show)
-    if (wiki := fandom.find(asking.wiki, by, cast, old)) is None:
-        return "unknown", cast, []  # with another cast it is asked again
+    answered = set()
+
+    def ask(wiki: str, query: dict, read):
+        if answer := asking.wiki(wiki, query, read):
+            answered.add(wiki)
+        return answer
+
+    if (wiki := fandom.find(ask, by, cast, old)) is None:
+        # A wiki that is gone does not make its names wrong. One that has another cast does, and so has another title.
+        gone = old and old not in answered and json.loads(_last(asking.store, asking.show, FANDOM)["by"])[0] == by[0]
+        return "unknown", cast, None if gone else []  # with another cast it is asked again
     try:
         found: dict[str, str] = {}
         for kind, name in fandom.names(asking.wiki, wiki):
@@ -526,9 +535,8 @@ def look_up(
                 continue
             now, last = clock(), _last(store, show.id, service)
             # A number that AniList lacks does not make names wrong that it gave for another number or the title.
-            kept = answer == "unknown" and last is not None and last["answer"] == "found"
-            # Nor does a wiki that is gone. But those of another title would be of another show.
-            kept = kept and (service == ANILIST or service == FANDOM and json.loads(last["by"])[0] == by[0])
+            kept = service == ANILIST and answer == "unknown" and last is not None and last["answer"] == "found"
+            kept = kept or names is None
             leads = json.loads(last["leads"]) or leads if kept else leads
             with _writing(store.db):
                 store.db.execute(
@@ -541,7 +549,7 @@ def look_up(
                     store.db.execute("DELETE FROM show_name WHERE show = ? AND service = ?", (show.id, service))
                 store.db.executemany(
                     "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, ?, ?, ?, ?)",
-                    [(show.id, service, entry, text, now) for entry, text in names],
+                    [(show.id, service, entry, text, now) for entry, text in names or ()],
                 )
             yield show.id, service, answer
 
