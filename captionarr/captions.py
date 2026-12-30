@@ -38,6 +38,9 @@ TEXT_FILES, PICTURE_FILES = (".ass", ".srt", ".ssa", ".vtt"), (".idx", ".sup")
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 HIDDEN = re.compile(r"\{[^}]*\}|\[[^\]]*\]|\([^)]*\)|\\[Nnh]")
 DRAWING = re.compile(r"\{[^}]*\\p[1-9][^}]*\}")
+# Words that English talk is full of and that other languages do not write. They are 16% or more of it.
+USUAL = frozenset("the you and that what this with have not she they are your don't it's i'm".split())
+SOME = 0.05
 
 
 @dataclass(frozen=True)
@@ -168,12 +171,11 @@ def english(video) -> dict[int, str]:
     return _texts(video, wanted)
 
 
-def beside(store: Store, video) -> tuple[Track, ...]:
-    """The subtitle files that a player would offer with this video, unless their name gives another language."""
+def _files(store: Store, video):
+    """The path, the languages in its name and whether a program made it, for each file that :func:`beside` gives."""
     folder, name = os.path.split(os.path.abspath(video))
     stem = os.path.splitext(name)[0]
     ours = {d for row in store.db.execute("SELECT intended_digest, installed_digest FROM delivery") for d in row}
-    found = []
     for other in sorted(os.listdir(folder)):
         base, kind = os.path.splitext(other)
         path = os.path.join(folder, other)
@@ -183,17 +185,53 @@ def beside(store: Store, video) -> tuple[Track, ...]:
         spoken = {language(part) for part in parts} - {None}
         if (spoken and "eng" not in spoken) or not os.path.isfile(path):
             continue
-        number, text = len(found), None
         try:
             with open(path, "rb") as file:
                 generated = hashlib.file_digest(file, "sha256").hexdigest() in ours
         except OSError:
             generated = False
-        generated = generated or any(part in MARKS for part in parts)
-        if not generated and kind.lower() in TEXT_FILES:
-            text = _texts(path, [0]).get(0)
+        yield path, spoken, generated or any(part in MARKS for part in parts)
+
+
+def _text(path: str) -> str | None:
+    return _texts(path, [0]).get(0) if path.lower().endswith(TEXT_FILES) else None
+
+
+def beside(store: Store, video) -> tuple[Track, ...]:
+    """The subtitle files that a player would offer with this video, unless their name gives another language."""
+    found = []
+    for number, (path, _, generated) in enumerate(_files(store, video)):
+        text = None if generated else _text(path)
         found.append(Track("beside", number, None if text is None else _shown(text), generated))
     return tuple(found)
+
+
+def written(store: Store, video, verdicts: Iterable[Verdict] | None = None) -> list[str]:
+    """The English text files beside the video that are not its dub, as FFmpeg writes them. No program made them.
+
+    If the name of a file gives no language, its words have to be English. Without ``verdicts`` nothing was compared,
+    as in :func:`english`. With them, a file that is no longer what was compared raises :class:`Unusable`."""
+    wanted = None
+    if verdicts is not None:
+        tracks = [v.track for v in verdicts if v.result == "different" and v.track.place == "beside"]
+        wanted = {track.number: track.words for track in tracks if track.words}
+        if not wanted:
+            return []
+    out, seen = [], 0
+    for number, (path, spoken, generated) in enumerate(_files(store, video)):
+        if generated or (wanted is not None and number not in wanted):
+            continue
+        text = _text(path)
+        words = () if text is None else _shown(text)
+        if wanted is not None and words != wanted[number]:
+            break
+        seen += 1
+        usual = sum(word in USUAL for _, word in words)
+        if words and ("eng" in spoken or usual >= SOME * len(words)):
+            out.append(text)
+    if wanted is not None and seen < len(wanted):
+        raise Unusable("unreadable", "the subtitle files beside the video cannot be read again")
+    return out
 
 
 def _share(heard, shown, spans, timed: bool) -> tuple[float, float] | None:

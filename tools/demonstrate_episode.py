@@ -125,11 +125,13 @@ class Episode:
             if self.signs_too:
                 self.signs(tracks)
             if self.terms or self.writer:
-                self.names(tracks)
+                self.names(tracks, found.verdicts)
 
-    def names(self, tracks):
+    def names(self, tracks, verdicts):
         """Chooses the names for the second hearing by the translations. Without any there is no second hearing."""
         read = [signs.read(t, self.seen.picture.start) for t in tracks.values()]
+        if not any(one.dialogue for one in read):  # a file beside the video begins with its picture
+            read += [signs.read(t) for t in captions.written(self.store, self.video, verdicts)]
         found = names.hint(self.terms, [x.text for one in read for x in (*one.lines, *one.others)], self.others)
         self.sent = [n.text for n in found.names]
         self.named = self.hearing(self.sent) if self.sent else None

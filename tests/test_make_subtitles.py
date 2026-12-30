@@ -314,6 +314,16 @@ class Correcting(Case):
         self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0, 0]))
         self.assertEqual(read.call_count, 2)  # each file once, and those of shows without names never
 
+    def test_a_file_beside_another_episode_tells_its_words_too(self):
+        self.allow()
+        made.episode(self.made / "without.mkv", picture="pink")
+        self.put(self.show, 2, "without")
+        other = next(p for p in self.anime.rglob("*.mkv") if self.show in str(p) and "02" in p.stem)
+        other.with_suffix(".eng.ass").write_text(made.styled(("Default", 5, 6, "We orrin all day.")), "utf-8")
+        self.look()
+        self.assertEqual(self.run_tool()[0], 0)
+        self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0, 0]))
+
     def test_another_episode_that_cannot_be_read_changes_nothing(self):
         self.allow()
         self.put(self.show, 2, "ordinary")

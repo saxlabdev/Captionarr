@@ -110,6 +110,7 @@ What always holds:
 
 - **A translation gives no words to the steps 1 and 2.** It only chooses between things that were heard, and tells which names are in the episode.
 - **A person's choice about a name comes first.** On the page of a show one corrects a name that was found, or leaves it out (`shownames`); it is a choice of `glossary` for that show, and a correction holds without any permission because it sends nothing. Spellings that differ only in capitals, in the apostrophe or in the form of an accent are one name and share a choice. A name that is left out can still be sent as a part of a longer one that is not.
+- **The translation is a text track inside the video.** Only if nobody speaks in any of those is an English file beside it used, and only one that was compared with the dub and is different, and that no subtitle program wrote. Signs and lyrics are taken from inside only.
 - **Dub captions of an episode under test** never reach any of these steps.
 - **The model sees the translation only to confirm** a name or a garbled word, and is told never to copy it.
 - **A failed second hearing or repair stops the output.** Nothing is published as if it had been tried. Only lines whose answer was lost twice stay as heard. What was heard is kept, and a subtitle that is there stays.

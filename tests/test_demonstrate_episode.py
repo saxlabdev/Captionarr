@@ -364,6 +364,30 @@ class Demonstration(unittest.TestCase):
                 self.assertEqual(self.of("repair"), [{"decisions": 0, "replaced": 0}])
                 self.assertNotIn("Orrin", self.subtitle.read_text("utf-8"))
 
+    def test_a_translation_beside_the_video_does_what_one_inside_does(self):
+        here = glossary.Scope(series="s")
+        terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
+        self.assertEqual(self.go("names", terms=terms, hearing=lambda chosen: Named()), "done")
+        inside, text = self.steps, self.subtitle.read_bytes()
+        file = styled(("Default", 5, 6, "Orrin-san, wait!"), ("Signs", 1, 2, "Vess Inn"))
+        # only-signs has a track inside, but nobody speaks in it
+        for name, video, given in (("eng.ass", "plain", 1), ("eng.ass", "only-signs", 1), ("eng.dubtitles.ass", "plain", 0),
+                                   ("ger.ass", "plain", 0), ("eng.ass", "translated", 0)):  # fmt: skip
+            with self.subTest(name, video=video):
+                self.folder, asked = self.root / f"{name} {video}", []
+                sample = pathlib.Path(tool._copy(self.made / f"{video}.mkv", self.folder))
+                sample.with_suffix(f".text.{name}").write_text(file, "utf-8")
+
+                def hearing(chosen, asked=asked):
+                    asked.append(chosen)
+                    return Named()
+
+                self.assertEqual(self.go(video, terms=terms, hearing=hearing), "done")
+                self.assertEqual(asked, [["Orrin"]] * given)
+                if given:
+                    self.assertEqual(self.subtitle.read_bytes(), text)
+                    self.assertEqual(self.of("repair"), [f for step, f in inside if step == "repair"])
+
     def test_a_nearly_right_name_in_both_hearings_is_written_as_the_line_has_it(self):
         here = glossary.Scope(series="s")
         terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)

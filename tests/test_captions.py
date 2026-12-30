@@ -250,6 +250,30 @@ class Reading(unittest.TestCase):
         self.assertEqual(sum(t.generated for t in got), 1)
         self.assertEqual(sum(t.words is not None and len(t.words) == 3 for t in got), 3)
 
+    def test_the_translations_beside_the_video(self):
+        said = "What have you done with the lantern"
+        srt = "1\n00:00:01,000 --> 00:00:03,000\n{}\n".format
+        stem = self.video.stem
+        for name, text in ((".eng.srt", said), (".srt", "This is not what they said"), (".eng.dubtitles.srt", said),
+                           (".ger.srt", said), (".signs.srt", "Was habt ihr mit der Laterne gemacht")):  # fmt: skip
+            (self.folder / (stem + name)).write_text(srt(text))
+        (self.folder / (stem + ".eng.sup")).write_bytes(b"PG")
+        texts = captions.written(self.store, self.video)
+        self.assertEqual(sorted(("lantern" in t, "they said" in t) for t in texts), [(False, True), (True, False)])
+        seen = [captions.Verdict(t, "different", "words") for t in captions.beside(self.store, self.video)]
+        self.assertEqual(captions.written(self.store, self.video, seen), texts)
+        for other in ("same", "doubtful", "generated"):
+            with self.subTest(other):
+                verdicts = [captions.Verdict(v.track, other, "words") for v in seen]
+                self.assertEqual(captions.written(self.store, self.video, verdicts), [])
+        # One that is no longer what was compared is never taken for a translation.
+        (self.folder / (stem + ".eng.srt")).write_text(srt("What have you done with the anchor"))
+        with self.assertRaises(Unusable):
+            captions.written(self.store, self.video, seen)
+        (self.folder / (stem + ".eng.srt")).unlink()
+        with self.assertRaises(Unusable):
+            captions.written(self.store, self.video, seen)
+
     def test_a_file_that_captionarr_published_is_its_own(self):
         data = b"1\n00:00:01,000 --> 00:00:03,000\nHold the lantern\n"
         ours = self.folder / f"{self.video.stem}.eng.srt"
