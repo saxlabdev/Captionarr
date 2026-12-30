@@ -47,6 +47,11 @@ CLOSE = [
 ]
 
 
+def meant(lines, share=4):
+    """Another wording, in which one word of ``share`` is the same, as names and rare words are."""
+    return [(t, [x if n % share == 1 else rnd.choice(OTHERS) for n, x in enumerate(w)]) for t, w in lines]
+
+
 def track(lines, place="inside", **more):
     return Track(place, 0, tuple(spoken(lines)), **more)
 
@@ -58,6 +63,62 @@ class Judging(unittest.TestCase):
     def outcome(self, *tracks, **more):
         got = self.judge(*tracks, **more)
         return got.action, got.reason
+
+    def test_which_text_beside_can_be_the_translation(self):
+        whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
+        for name, lines in (("closest", CLOSE), ("half the wording", alike(0.5)), ("far", meant(DUB)),
+                            ("one word a line", meant(DUB, 8)), ("3 s late", [(t + 3, w) for t, w in meant(DUB)]),
+                            ("terse", [line for n, line in enumerate(meant(DUB)) if n % 4])):  # fmt: skip
+            self.assertTrue(whole(lines), name)
+        # Captions of the dub that compare calls different, because they have other times or are not all there
+        for name, lines in (("late", [(t + 20, w) for t, w in DUB]), ("faster", [(t * 0.959, w) for t, w in DUB]),
+                            ("a part", DUB[: len(DUB) * 2 // 5]), ("every second", DUB[::2]), ("forced", DUB[::15])):  # fmt: skip
+            self.assertEqual(self.judge(track(lines, "beside")).verdicts[0].result, "different", name)
+            self.assertFalse(whole(lines), name)
+        self.assertFalse(whole(meant(DUB)[::4]))  # signs, or a part of a translation
+        # A sign that moves is one event for each picture, and a text with an outline is there twice
+        moving = [(t + n / 24, w) for t, w in meant(DUB)[::12] for n in range(40)]
+        self.assertGreater(len(moving), len(DUB))
+        self.assertFalse(whole(moving), "moving")
+        twice = tuple(sorted(spoken([(t + 20, w) for t, w in DUB]) * 2))
+        self.assertFalse(captions.whole(HEARD, Track("beside", 0, twice), SPANS))
+        self.assertFalse(captions.whole(HEARD[:150], track(CLOSE, "beside"), SPANS))
+
+    def test_a_translation_has_to_belong_to_this_episode(self):
+        whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
+        # The names of a show are in all its episodes, but not at the same moments
+        names = ["orrin", "vess", "quillon"]
+        name = lambda n, k, x, seed: names[(n * n + seed) % 3] if n % 5 == 0 and k == 3 else x
+        cast = lambda lines, seed: [(t, [name(n, k, x, seed) for k, x in enumerate(w)])
+                                    for n, (t, w) in enumerate(lines)]  # fmt: skip
+        heard = [Word(w, t - 0.1, t + 0.1) for t, w in spoken(cast(DUB, 0))]
+        another = [(t, [rnd.choice(VOCABULARY + OTHERS) for _ in w]) for t, w in DUB]
+        self.assertTrue(captions.whole(heard, track(cast(meant(DUB), 0)), SPANS))
+        self.assertFalse(captions.whole(heard, track(cast(another, 1)), SPANS))
+        # Usual words are everywhere, so they say little about the place
+        usual = lambda lines: [(t, [rnd.choice(names) if k % 2 else x for k, x in enumerate(w)]) for t, w in lines]
+        heard = [Word(w, t - 0.1, t + 0.1) for t, w in spoken(usual(DUB))]
+        few = [(t, [w[2] if k == 2 and n % 3 == 0 else rnd.choice(OTHERS) for k in range(LINE)])
+               for n, (t, w) in enumerate(DUB)]  # fmt: skip
+        self.assertTrue(captions.whole(heard, track(usual(few)), SPANS))
+        for late in (-59, -20, -7, 7, 12, 59):
+            self.assertFalse(whole([(t + late, w) for t, w in meant(DUB)]), late)
+        self.assertFalse(whole([(t * 0.959, w) for t, w in meant(DUB)]))
+        # A sign that moves is an event for each picture, but it is there only once
+        moving = lambda at, words: tuple((at + n / 24, w) for n in range(96) for w in words)
+        shown = lambda lines, *signs: Track("beside", 0, tuple(sorted((*spoken(lines), *sum(signs, ())))))
+        start, said = DUB[15]
+        self.assertFalse(captions.whole(HEARD, shown(another, moving(start, said[:2])), SPANS))
+        signs = [moving(t + 100, w[:3]) for t, w in DUB[10:300:30]]
+        self.assertTrue(captions.whole(HEARD, shown(meant(DUB, 8), *signs), SPANS))
+        self.assertFalse(whole(alike(0)))  # nothing tells which episode it is
+
+    def test_the_right_place_has_to_fit_clearly_better(self):
+        # Every line has a word of its own, and in the text some of them stand a minute later
+        said = [(4.0 * n, f"word{n}") for n in range(360)]
+        fits = lambda here: captions._in_place(
+            said, [(t + 60 * (n % 20 >= here), w) for n, (t, w) in enumerate(said)], [(0, LENGTH)])  # fmt: skip
+        self.assertEqual([fits(here) for here in (11, 13)], [False, True])
 
     def test_captions_inside_the_video_are_skipped(self):
         self.assertEqual(self.outcome(track(DUB)), ("skip", "official_captions"))
@@ -249,6 +310,42 @@ class Reading(unittest.TestCase):
         self.assertEqual({t.place for t in got}, {"beside"})
         self.assertEqual(sum(t.generated for t in got), 1)
         self.assertEqual(sum(t.words is not None and len(t.words) == 3 for t in got), 3)
+
+    def test_the_translations_beside_the_video(self):
+        said = "What have you done with the lantern"
+        srt = "1\n00:00:01,000 --> 00:00:03,000\n{}\n".format
+        stem = self.video.stem
+        for name, text in ((".eng.srt", said), (".srt", "This is not what they said"), (".eng.dubtitles.srt", said),
+                           (".ger.srt", said), (".signs.srt", "Was habt ihr mit der Laterne gemacht")):  # fmt: skip
+            (self.folder / (stem + name)).write_text(srt(text))
+        (self.folder / (stem + ".eng.sup")).write_bytes(b"PG")
+        for name in ("forced", "Signs & Songs", "dubtitlerr", "dubtitles-1", "dub"):
+            (self.folder / f"{stem}.eng.{name}.srt").write_text(srt(said))
+        texts = captions.written(self.store, self.video)
+        self.assertEqual(sorted(("lantern" in t, "they said" in t) for t in texts), [(False, True), (True, False)])
+        seen = [captions.Verdict(t, "different", "words") for t in captions.beside(self.store, self.video)]
+        self.assertEqual(captions.written(self.store, self.video, seen), texts)
+        for other in ("same", "doubtful", "generated"):
+            with self.subTest(other):
+                verdicts = [captions.Verdict(v.track, other, "words") for v in seen]
+                self.assertEqual(captions.written(self.store, self.video, verdicts), [])
+        # A track inside has a number of its own, which can be that of a file.
+        inside = [captions.Verdict(captions.Track("inside", v.track.number, v.track.words), "different", "") for v in seen]
+        self.assertEqual(captions.written(self.store, self.video, inside), [])
+        # One that is no longer what was compared is never taken for a translation.
+        (self.folder / (stem + ".eng.srt")).write_text(srt("What have you done with the anchor"))
+        with self.assertRaises(Unusable):
+            captions.written(self.store, self.video, seen)
+        (self.folder / (stem + ".eng.srt")).unlink()
+        with self.assertRaises(Unusable):
+            captions.written(self.store, self.video, seen)
+
+    def test_a_file_without_a_language_has_to_be_english(self):
+        file = self.folder / f"{self.video.stem}.srt"
+        for usual, count in ((0, 0), (3, 0), (8, 1)):  # of a hundred words
+            words = ["the"] * usual + ["lamp"] * (100 - usual)
+            file.write_text(f"1\n00:00:01,000 --> 00:00:03,000\n{' '.join(words)}\n")
+            self.assertEqual(len(captions.written(self.store, self.video)), count, usual)
 
     def test_a_file_that_captionarr_published_is_its_own(self):
         data = b"1\n00:00:01,000 --> 00:00:03,000\nHold the lantern\n"
