@@ -149,17 +149,25 @@ class Writer:
 
     def decide(self, store: Store, transcript: int, asked: Sequence[Line], names: Sequence[str]) -> list[int]:
         """The decisions for the lines that are to be read differently. What was answered before is not asked again."""
-        out = []
-        for k in range(0, len(asked), GROUP):
-            group = asked[k : k + GROUP]
-            said = answers(self._answer(store, transcript, question(group, names)), len(group))
+        out, groups = [], [asked[k : k + GROUP] for k in range(0, len(asked), GROUP)]
+        texts: list[str | None] = []
+        for group in groups:  # one without text is left for the end, but two in a row are an outage
+            outage = bool(texts) and texts[-1] is None
+            texts.append(self._answer(store, transcript, question(group, names), outage))
+        if None in texts:
+            self.pause(REST)
+        for group, text in zip(groups, texts, strict=True):
+            if text is None:
+                text = self._answer(store, transcript, question(group, names))
+            said = answers(text, len(group))
             for one, text in zip(group, said or (), strict=False):
                 if taken(one.text, text):
                     out.append(_keep(store, transcript, one, text))
         return out
 
-    def _answer(self, store: Store, transcript: int, asked: str) -> str:
-        """An answer that is kept, or a new one, or nothing if it was lost too often."""
+    def _answer(self, store: Store, transcript: int, asked: str, outage: bool = False) -> str | None:
+        """An answer that is kept, or a new one, or "" if it was lost too often. ``None`` is one that came without text.
+        In an ``outage``, or if it is the second question for these lines, the run stops instead."""
         for left in reversed(range(TRIES)):
             number, kept = _reserve(store, transcript, asked)
             if number is None:
@@ -179,8 +187,11 @@ class Writer:
                     raise Stopped("repair_away") from None
                 self.pause(REST)
                 continue
-            if text is None:  # an error in place of an answer
-                raise Stopped("repair_away")
+            if text is None:  # an error in place of an answer, or an empty one
+                if outage or _unanswered(store, transcript, asked) >= LOST:
+                    raise Stopped("repair_away")
+                _settle(store, number, most(asked))  # it came, so nobody has to wait for it
+                return None
             _settle(store, number, cost, text)
             return text
         raise AssertionError("not reached")
@@ -198,7 +209,7 @@ class Writer:
             text, cost = said["choices"][0]["message"]["content"], said.get("usage", {}).get("cost")
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
             return None, None
-        if said.get("error") or not isinstance(text, str) or not repair._storable(text):
+        if said.get("error") or not isinstance(text, str) or not text.strip() or not repair._storable(text):
             return None, None
         known = type(cost) in (int, float) and 0 <= cost < float("inf")
         return text, float(cost) if known else None
@@ -216,10 +227,9 @@ def _reserve(store: Store, transcript: int, asked: str) -> tuple[int | None, str
         )
         if kept := [r["answer"] for r in rows if r["answer"] is not None]:
             return None, kept[0]
-        lost = [r["created"] for r in rows if r["cost"] is None]
-        if any(abs(now - at) < TIMEOUT for at in lost):  # it may still be answered
+        if any(r["cost"] is None and abs(now - r["created"]) < TIMEOUT for r in rows):  # it may still be answered
             raise Stopped("repair_away")
-        if len(lost) >= LOST:
+        if _unanswered(store, transcript, asked) >= LOST:
             return None, ""
         for _, since, limit in LIMITS:
             used = spent(store, transcript=transcript) if since is None else spent(store, now - since)
@@ -230,6 +240,14 @@ def _reserve(store: Store, transcript: int, asked: str) -> tuple[int | None, str
             transcript, MODEL, asked, held, now,
         )  # fmt: skip
         return number, ""
+
+
+def _unanswered(store: Store, transcript: int, asked: str) -> int:
+    """How often these lines were asked for without an answer. What was surely not billed does not count."""
+    return store._one(
+        "SELECT count(*) FROM paid_request WHERE transcript = ? AND model = ? AND question = ?"
+        " AND answer IS NULL AND cost IS NOT 0", transcript, MODEL, asked,
+    )[0]  # fmt: skip
 
 
 def _settle(store: Store, number: int, cost: float | None, answer: str | None = None) -> None:
