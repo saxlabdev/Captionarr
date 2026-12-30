@@ -71,6 +71,7 @@ class Choice:
     name: str | None = field(default=None, repr=False)
     term: str | None = field(default=None, repr=False)
     order: int = 0  # of two that are equally narrow, the higher one is newer and holds
+    left_out: bool = False  # the name is not used at all. ``text`` is then what was left out
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,8 @@ def resolve(
     for key in {**{(name, None): None for name in known}, **dict.fromkeys(own)}:
         here = sorted((s for s in known.get(key[0], ()) if s.scope.covers(episode)), key=_strength)
         mine = sorted(own.get(key, ()), key=lambda c: (*(not n for n in c.scope.narrowness), -c.order, c.text))
+        if mine and mine[0].left_out:
+            continue
         if mine or here:
             out.append(_term(key[0], mine, here, gone=key[0] is not None and key[0] not in known))
     return tuple(sorted(out, key=lambda t: (t.name is None, t.name or "", t.text)))
@@ -200,7 +203,9 @@ def _term(name: str | None, mine: list[Choice], here: list[Spelling], *, gone: b
     for c in mine:
         newest.setdefault(c.scope.narrowness, c.order)
     personal = [
-        Spelling(name or "", c.text, "personal", c.scope) for c in mine if c.order == newest[c.scope.narrowness]
+        Spelling(name or "", c.text, "personal", c.scope)
+        for c in mine
+        if c.order == newest[c.scope.narrowness] and not c.left_out
     ]
     ranked = [*personal, *here]
     first, *others = ranked
@@ -229,18 +234,20 @@ def _key(c: Choice) -> tuple:
 def choices(store: Store) -> list[Choice]:
     """All personal choices that count now, the oldest first."""
     rows = store._all(
-        "SELECT * FROM spelling_choice WHERE text IS NOT NULL"
+        "SELECT *, id IN (SELECT choice FROM left_out) out FROM spelling_choice WHERE text IS NOT NULL"
         f" AND id IN (SELECT max(id) FROM spelling_choice GROUP BY {KEY}) ORDER BY id"
     )
     scopes = [Scope(r["franchise"], r["series"], r["season"], r["community_slug"]) for r in rows]
-    return [Choice(r["text"], s, r["name"], r["term"], r["id"]) for r, s in zip(rows, scopes, strict=True)]
+    return [Choice(r["text"], s, r["name"], r["term"], r["id"], bool(r["out"])) for r, s in zip(rows, scopes, strict=True)]
 
 
 def _record(store: Store, choice: Choice, text: str | None) -> None:
-    store._add(
+    row = store._add(
         f"INSERT INTO spelling_choice ({KEY}, text, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         *(*_key(choice), text, time.time()),
     )
+    if choice.left_out and text is not None:
+        store._add("INSERT INTO left_out (choice) VALUES (?)", row)
 
 
 def choose(store: Store, choice: Choice) -> None:

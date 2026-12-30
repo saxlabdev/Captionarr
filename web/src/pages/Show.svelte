@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { live } from '../lib/live.svelte';
+	import Glossary from './Glossary.svelte';
 	import Mark from '../lib/Mark.svelte';
 	import Poster from '../lib/Poster.svelte';
 	import { groups, sum } from '../lib/shows';
@@ -40,6 +41,7 @@
 			</ul>
 		</section>
 	{/each}
+	{#if group.show !== null}{#key group.show}<Glossary show={group.show} />{/key}{/if}
 {:else}
 	<h1 tabindex="-1">Library</h1>
 	<p class="lead">{live.loaded ? 'This show is not in the library.' : 'Reading the library'}</p>

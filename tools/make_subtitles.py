@@ -41,7 +41,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from captionarr import captions, exports, glossary, library, lookup, publish, remote, rewrite, signs  # noqa: E402
+from captionarr import captions, exports, glossary, library, lookup, publish, remote, rewrite, shownames, signs  # noqa: E402
 from captionarr.access import Access  # noqa: E402
 from captionarr.observe import Unusable  # noqa: E402
 from captionarr.sharing import ANILIST, WIKIDATA, Sharing  # noqa: E402
@@ -134,12 +134,9 @@ def _allowed(state) -> Sharing | None:
     return given if any(one.allowed for one in given.choices()) else None
 
 
-def _terms(store: Store, show: int | None) -> tuple[glossary.Term, ...]:
-    """The names of this show that a lookup found, with the personal spellings above them."""
-    if show is None:
-        return ()
-    scope = glossary.Scope(series=str(show))
-    return glossary.resolve(lookup.spellings(store, show, scope), glossary.choices(store), scope)
+def _terms(store: Store, show: int | None, allowed: bool) -> tuple[glossary.Term, ...]:
+    """The personal names of this show, and below them what a lookup found, if that is ``allowed``."""
+    return () if show is None else shownames.terms(store, show, allowed)
 
 
 def _lines(path: str) -> list[str]:
@@ -158,7 +155,7 @@ def _look_up(store: Store, allowed: Sharing, shows: set[int], say) -> None:
 
 def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
     """Says how many shows have names, and why others have none. Asks nothing."""
-    named = {show for show in shows if lookup.names(store, show)}
+    named = {show for show in shows if _terms(store, show, True)}
     why = collections.Counter(s.answer for s in lookup.states(store, allowed.allows(ANILIST)) if s.show in shows - named)
     line = f"{len(named)} of {len(shows)} shows have names to correct with"
     say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
@@ -170,7 +167,7 @@ def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
 
 class Maker:
     """Makes the subtitles of single videos of a library. ``out`` is None for beside the video. With ``allowed``, names
-    are looked up and corrected, and ``hearing`` makes a recogniser that is given names."""
+    are looked up. Those and the ones that a person corrected are given to the recogniser that ``hearing`` makes."""
 
     def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
                  hearing=None, worker=WORKER, writer=None):  # fmt: skip
@@ -239,7 +236,7 @@ class Maker:
         if _closed(folder):
             self.say(CLOSED)
             return None
-        terms = _terms(self.store, one.show) if self.allowed else ()
+        terms = _terms(self.store, one.show, bool(self.allowed))
         result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
                      into=place, signs_too=self.top, anyway=one.reason == "chosen",
                      terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker,

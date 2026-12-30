@@ -413,7 +413,12 @@ PAID = (
     ("DROP TABLE paid_request",),
 )
 
+# A personal choice that a name is not used for its show. An older version knows only spellings, so there it is one: the
+# name as it was found.
+LEFT_OUT = (("CREATE TABLE left_out (choice INTEGER PRIMARY KEY REFERENCES spelling_choice (id)) STRICT",),
+            ("DROP TABLE left_out",))  # fmt: skip
+
 MIGRATIONS = (
     IDENTITIES, WORDS, JOBS, DELIVERY, EXPORTS, PIECES, DECISIONS, VIDEOS, SIGNALS, LIMITS, SPELLINGS, SILENCE,
-    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE, OFFERED, PAID,
+    SIGN_SETS, LIBRARY, SHOW_NAMES, NAMES, ORDERS, SOUNDS, UNDONE, OFFERED, PAID, LEFT_OUT,
 )  # fmt: skip

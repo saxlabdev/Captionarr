@@ -152,6 +152,7 @@ const NOT_KEPT: Record<string, string> = {
 	title: 'This is no title. Nothing was kept.',
 	episode: 'Write the episode like S01E05, S01E05-E06, E12, OVA 1 or film. Nothing was kept.',
 	same_title: 'Two shows have this title. Choose one of them in the list.',
+	name: 'This is no name. It needs a letter and at most 120 signs. Nothing was kept.',
 	version: 'Another version of Captionarr wrote this library, so nothing was kept. Use the same version for both.',
 	silent: 'Captionarr does not answer, so it is not known whether this was kept.',
 	files: FILES

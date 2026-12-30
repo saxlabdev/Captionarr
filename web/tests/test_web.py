@@ -23,12 +23,12 @@ import time
 import unittest
 from unittest import mock
 
-from captionarr import access, answers, artwork, demo, folders, jobs, presence, reasons, record, sharing, themes, views, web, work
+from captionarr import access, answers, artwork, demo, folders, jobs, presence, reasons, record, sharing, shownames, themes, views, web, work
 from captionarr.store import Store
 
 GOOD = "a made-up password"
 PAGES = ("/api/v1/jobs", "/api/v1/library", "/api/v1/review", "/api/v1/record", "/api/v1/questions",
-         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos", "/api/v1/artwork", "/api/v1/artwork/1/poster",
+         "/api/v1/questions/1", "/api/v1/work", "/api/v1/folders", "/api/v1/videos", "/api/v1/names/1", "/api/v1/artwork", "/api/v1/artwork/1/poster",
          "/api/v1/videos/asks/which_episode", "/api/v1/openapi.json")  # fmt: skip
 
 
@@ -140,7 +140,7 @@ class Addresses(Served):
 
     def test_nothing_can_be_changed(self):
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work", "/api/v1/folders"} if method == "POST" else set()):  # see Answers
+            for page in {*PAGES, "/api/v1/events"} - ({"/api/v1/work", "/api/v1/folders", "/api/v1/names/1"} if method == "POST" else set()):  # see Answers
                 self.assertEqual(self.change(page, method).status, 405, (method, page))
 
     def test_there_is_no_page_that_loads_something_from_elsewhere(self):
@@ -526,6 +526,28 @@ class Answers(Served):
         self.assertEqual((lines[1]["about"], lines[1]["result"]), (f"folder {one['number']}: anime", "done"))
         self.assertNotIn(one["name"], json.dumps(lines))
 
+    def test_a_person_says_what_holds_for_a_name_of_a_show(self):
+        (show,) = self.store.db.execute("SELECT DISTINCT show FROM show_name").fetchone()
+        path = f"/api/v1/names/{show}"
+        one = self.json(path)["names"][0]["name"]
+        before, right = self.dump(), {"name": one, "answer": "is", "text": "Private Name", "seen": 0}
+        for given, expected in (
+            ({**right, "text": ""}, (422, "name")), ({**right, "seen": 7}, (409, "changed")), ({}, (422, "request")),
+            ({**right, "answer": "maybe"}, (422, "request")), ({**right, "name": "Nobody"}, (409, "changed")),
+        ):  # fmt: skip
+            status, said = self.said(path, "POST", given)
+            self.assertEqual((status, said["reason"]), expected, given)
+        self.assertEqual((self.said("/api/v1/names/99", "POST", right)[0], self.get("/api/v1/names/99").status), (409, 409))
+        for wrong, status in (({"Cookie": None}, 401), ({"X_Captionarr_Key": None}, 403), ({"Origin": None}, 403)):
+            self.assertEqual(self.said(path, "POST", right, **wrong)[0], status)
+        self.assertEqual(self.dump(), before)
+        status, now = self.said(path, "POST", right)
+        self.assertEqual((status, now), (200, self.json(path)))
+        self.assertEqual([n["text"] for n in now["names"] if n["name"] == one], ["Private Name"])
+        lines = self.json("/api/v1/record?what=answer")["lines"]
+        self.assertEqual((lines[0]["about"], lines[0]["result"]), (f"a name of show {show}: is", "done"))
+        self.assertFalse([w for w in ("Private", one) if w in json.dumps(lines)])
+
 
 class Real(Served):
     def make(self, folder):
@@ -643,7 +665,8 @@ class Pages(Served):
                  web.Look, web.Door, answers.Known, answers.Show, answers.Video, answers.Questions,
                  answers.Sound, answers.Sounds, answers.Episode, answers.Episodes, work.Sample, work.Work, sharing.Choice,
                  reasons.Reason, reasons.Reasons, reasons.Seen, reasons.Listed, folders.Named, folders.Offered, folders.Folders,
-                 artwork.Pictures, artwork.Source, artwork.Artwork, web.Shares, record.Line, record.Lines)  # fmt: skip
+                 artwork.Pictures, artwork.Source, artwork.Artwork, shownames.NameSource, shownames.Name, shownames.Names,
+                 web.Shares, record.Line, record.Lines)  # fmt: skip
         self.assertEqual(written, {k.__name__: [f.name for f in dataclasses.fields(k)] for k in kinds})
 
 

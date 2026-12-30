@@ -185,8 +185,8 @@ class Worker:
                 self.naming, self.told = True, None
                 self.say(f"Looking up the names of {len(ready)} shows first")
                 self.announced.update(ready)
-            # Those that never failed or were refused go first, and then the one that waits the longest. Else many shows that always fail
-            # would be ready again before others had their turn.
+            # Those that were never refused and never failed go first, and then the one that waits the longest. Else many shows
+            # that always fail would be ready again before others had their turn.
             show = min([*(s for s in first if s in ready), *ready], key=lambda s: lookup.failed(self.store, s))
             answers = [answer for *_, answer in lookup.look_up(self.store, maker.allowed, only={show})]
             # Once can be a rest that ended meanwhile, but more often it would be asked for again and again.

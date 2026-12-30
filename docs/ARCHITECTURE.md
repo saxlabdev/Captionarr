@@ -29,7 +29,7 @@ flowchart TD
 | Choose the dub, and look for captions of it | `selection`, `sound`, `captions` |
 | Decide what to do | `planner`, `exports`, `jobs` |
 | Hear | `speech`, `whisper`, `align`, `remote`, `ear`, `recognition` |
-| Names | `lookup`, `glossary`, `names`, `second` |
+| Names | `lookup`, `glossary`, `names`, `shownames`, `second` |
 | Settle doubts and repair lines | `repair`, `rewrite` |
 | Lay out and check | `render`, `breaks`, `signs`, `formats`, `validation` |
 | Publish | `publish`, `embed` |
@@ -109,6 +109,7 @@ They run in this order, and each one works on the result of the one before. The 
 What always holds:
 
 - **A translation gives no words to the steps 1 and 2.** It only chooses between things that were heard, and tells which names are in the episode.
+- **A person's choice about a name comes first.** On the page of a show one corrects a name that was found, or leaves it out (`shownames`); it is a choice of `glossary` for that show, and a correction holds without any permission because it sends nothing. Spellings that differ only in capitals, in the apostrophe or in the form of an accent are one name and share a choice. A name that is left out can still be sent as a part of a longer one that is not.
 - **Dub captions of an episode under test** never reach any of these steps.
 - **The model sees the translation only to confirm** a name or a garbled word, and is told never to copy it.
 - **A failed second hearing or repair stops the output.** Nothing is published as if it had been tried. Only lines whose answer was lost twice stay as heard. What was heard is kept, and a subtitle that is there stays.
