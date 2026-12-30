@@ -114,7 +114,8 @@ class Addresses(Served):
         pages = "".join(p.read_text("utf-8") for p in (web.PAGES.parent / "src").rglob("*.svelte"))
         waits = [int(ms) / 1000 for ms in re.findall(r"const EVERY = ([0-9]+);", pages)]
         self.assertEqual(len(waits), 3)
-        self.assertGreater(self.server.config.timeout_keep_alive, max(waits) + 60)  # a proxy in front keeps it for 60
+        proxy = 120  # seconds, Caddy. Traefik has 90 and nginx 60
+        self.assertGreater(self.server.config.timeout_keep_alive, max(proxy, *waits))
 
     def test_the_answers_are_those_of_the_views(self):
         self.assertEqual([i["state"] for i in self.json("/api/v1/library")["items"]][:4],
