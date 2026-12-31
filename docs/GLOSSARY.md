@@ -146,6 +146,32 @@ The saved first request does not prove which names reached a second hearing. Sec
 | [Local vocabulary #412](https://github.com/saxlabdev/Captionarr/issues/412) after #409 and #411 | Replay episode versus scene and utterance selection on the same eligible vocabulary, prior history and token budget. Test one contextual feature at a time. | Count relevant hits, unrelated hints, displaced terms and unknowns. Proceed to audio only if retrieval helps without future information or hidden answers. |
 | Audio verification within #412 | On disputed spans only, compare the unchanged hearing with the best scoped candidate. Include ordinary words, silence, overlap and conflicting names. Allow no change. | [Thresholding phones](https://github.com/saxlabdev/Captionarr/issues/379#issuecomment-8242495145) gave no gain in the reported split. [Choosing by sound](https://github.com/saxlabdev/Captionarr/issues/380#issuecomment-8229036995) fixed 13 and broke 43 at the reported threshold. Require a distinct hypothesis, controls and review before running. |
 
+### Compare vocabulary order on synthetic windows (#412)
+
+Run `python3 -B -m unittest tests.test_study_local_hints`. The [replay](../tools/study_local_hints.py)
+uses one show, dub and episode per call. All three orders start with the same approved, permitted
+whole spellings. Use the same time unit for the window, translation and unchanged first hearing.
+Only fully contained spans count as local. With no translation all three lists stay empty.
+
+1. **Episode** uses `names.hint` on the episode translation. The fixture supplies no other episodes'
+   translations, partial names or aliases. This is a controlled comparison of ordering.
+2. **Local** moves unambiguous names in the window to the front, preserving episode order within
+   each group. The episode list still determines eligibility, including common-word suppression.
+3. **History** starts with local order and prioritizes unique matches to verified corrections from
+   earlier episodes. Check transcript revision and original word positions. Abstain when the
+   hearing already matches a preferred spelling or more than one identity fits. Never add a name
+   from outside the episode list or change the hearing.
+
+Each arm stops at the first complete prompt prefix over budget. Tests use deterministic stand-ins
+for token counts. A model comparison would require its exact tokenizer. Freeze all orders before
+using separate relevance labels. Compare episode to local and local to history. With one slot,
+two mentions of Alden elsewhere outrank one nearby Mira. Local order gains one hit when Mira is
+relevant and loses one when Alden is relevant. Report both gains and displacements alongside
+unrelated hints. These are spelling counts per window. They cannot establish subtitle accuracy.
+
+Keep the experiment synthetic until the #409 baseline, approved cohort and independent review
+of the limits are in place. No recognition pass, provider calls or production changes.
+
 ### Replay approved capitalization offline (#410)
 
 Use synthetic fixtures until the #409 baseline and independent review of the study limits are complete.
