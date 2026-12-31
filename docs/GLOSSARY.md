@@ -199,6 +199,23 @@ Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured 
 
 For example, “Nightguard” may be a group and “night god” two ordinary words. Prior approved mentions and the current scene may help retrieve the group. The sound and context still have to support that particular occurrence. If both readings remain plausible, preserve the hearing for review.
 
+### Test when a spelling becomes available
+
+Run `python3 -B -m unittest tests.test_study_vocabulary` for the
+[synthetic retrieval experiment](../tools/study_vocabulary.py) in #411.
+A character appears in episode 1. An independently approved alias becomes available
+in episode 8. A correction verified during episode 8 can first suggest a candidate
+in episode 9. A later verification delays that suggestion further. Word positions
+are zero-based with an exclusive end. Check the exact original words and transcript
+revision before reusing the correction.
+
+The fixture supplies pre-confirmed links, approval dates in episode order and a set
+of permitted source revisions. It assumes these inputs are trustworthy. It returns
+every matching identity for review, including ties. It cannot establish provider
+trust, infer links, reconstruct past approvals, write subtitles or measure accuracy.
+Revoking the preferred spelling's source suppresses the whole candidate until review.
+Revoking an alias source alone removes that evidence.
+
 ### Wiki boundaries
 
 Keep decisions 0012 and 0021 in force. Fandom remains opt-in, single-user, page names only and never redistributed. Existing show matching and request limits stay intact. Test relationships such as affiliations, places and appearance ranges first with synthetic facts or separately authorized local material. Measure each feature against page names alone. This proposal adds no provider, scraping, shipped data or permission. No private show names, text, audio, prompts, paths or persistent identifiers in public reports.
