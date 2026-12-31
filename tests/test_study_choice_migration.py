@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from captionarr import glossary, shownames, store
 from captionarr.migrations import MIGRATIONS
@@ -116,3 +117,84 @@ class ChoiceMigration(unittest.TestCase):
         self.assertEqual([i for i, reset, _ in self.projection() if not reset],
                          [c.order for c in glossary.choices(self.library)])
         self.assertEqual(len(self.projection()), 8)
+
+
+# A second experimental step. No installation schema or production migration is changed.
+JOURNAL = """CREATE TABLE study_revision (
+    revision INTEGER PRIMARY KEY, action TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL
+) STRICT"""
+# store.migrate holds the write transaction across the check, drop and version change.
+RETIRE = (
+    "CREATE TEMP TABLE study_guard (busy INTEGER CONSTRAINT preserve_revision_history CHECK (busy = 0))",
+    "INSERT INTO study_guard SELECT EXISTS (SELECT 1 FROM study_revision)",
+    "DROP TABLE temp.study_guard",
+    "DROP TABLE study_revision",
+)
+TRIAL = MIGRATIONS + (((UP,), (DOWN,)), ((JOURNAL,), RETIRE))
+
+
+class RevisionDowngrade(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.library = self.enterContext(store.Store(self.folder))
+        self.db = self.library.db
+        self.move(BASE + 2)
+
+    def move(self, target):
+        store.migrate(self.db, self.folder, target, TRIAL)
+
+    def record(self, history):
+        self.db.executemany("INSERT INTO study_revision VALUES (?, ?, ?, ?)",
+                            [(i, row.action, row.actor, row.reason)
+                             for i, row in enumerate(history.revisions) if i])
+
+    def assert_refused(self, before):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "preserve_revision_history"):
+            self.move(BASE)
+        self.assertFalse(self.db.in_transaction)
+        self.assertEqual(store.version(self.db), BASE + 2)
+        self.assertEqual(list(self.db.iterdump()), before)
+        self.assertEqual(self.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        with self.assertRaises(store.StoreError):
+            with store.Store.existing(self.folder):
+                self.fail("old reader accepted a refused downgrade")
+
+    def test_empty_journal_can_go_down_and_back_up(self):
+        before = list(self.db.iterdump())
+        self.move(BASE)
+        with store.Store.existing(self.folder) as reader:
+            self.assertEqual(store.version(reader.db), BASE)
+        self.move(BASE + 2)
+        self.assertEqual(list(self.db.iterdump()), before)
+
+    def test_restored_display_still_has_revision_history(self):
+        from tools.study_history import History, Identity, Selection
+
+        term = Identity("show", "dub", 1, 5, 1, "Mira Vale")
+        history = History((term,), "show", "dub", 3, "take1", ("mirror",) * 5)
+        original = history.render({term}, 20)
+        history.change(0, "viewer", "verified", "approve", term)
+        history.change(1, "viewer", "selected mentions", "correct", term,
+                       selection=Selection("take1", (0, 2, 4), "mirror"))
+        self.assertNotEqual(history.render({term}, 20), original)
+        history.restore(2, 0, "viewer", "undo batch")
+        self.assertEqual(history.render({term}, 20), original)
+        self.record(history)
+        self.assert_refused(list(self.db.iterdump()))
+
+    def test_late_commit_from_another_connection_stops_downgrade(self):
+        self.assertEqual(self.db.execute("SELECT count(*) FROM study_revision").fetchone()[0], 0)
+        backup = store._back_up
+        expected = []
+
+        def commit_after_backup(db, folder):
+            copy = backup(db, folder)
+            with closing(sqlite3.connect(folder / "state.db")) as writer:
+                with writer:
+                    writer.execute("INSERT INTO study_revision VALUES (1, 'merge', 'viewer', 'confirmed')")
+            expected.extend(db.iterdump())
+            return copy
+
+        with patch.object(store, "_back_up", commit_after_backup):
+            self.assert_refused(expected)
+        self.assert_refused(expected)
