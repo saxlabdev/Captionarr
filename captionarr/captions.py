@@ -303,7 +303,7 @@ def spread(words, seconds: float) -> float:
     """The share of the video's two-minute parts that carry at least one word of the text."""
     if seconds <= 0:
         return 0.0
-    return len({int(t // PART) for t, _ in words}) / (int(seconds // PART) + 1)
+    return len({int(t // PART) for t, _ in words if 0 <= t < seconds}) / math.ceil(seconds / PART)
 
 
 def whole(heard: Iterable[Word], track: Track, spans) -> bool:
