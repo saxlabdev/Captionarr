@@ -435,5 +435,28 @@ class Files(unittest.TestCase):
                 self.assertTrue(8 < left < right < 632 and 180 < top < bottom < 352, (left, top, right, bottom))
 
 
+class OmissionReasons(unittest.TestCase):
+    def check_reasons(self, words, expected, **options):
+        baseline, gone = render.finished(words, **options)
+        reasons = {}
+        made, missing = render.finished(words, omissions=reasons, **options)
+        self.assertEqual((ass(made), made, missing), (ass(baseline), baseline, gone))
+        self.assertEqual(set(reasons), gone)
+        self.assertEqual(reasons, expected)
+
+    def test_late_first_words_after_voice_filtering(self):
+        words = [*spoken("Here.", 1), *spoken("Thank you.", 45), *spoken("Wait!", 48)]
+        self.check_reasons(words, {0: "voice", 1: "opening", 2: "opening"}, unvoiced=frozenset({0}))
+        self.check_reasons(words, {0: "voice"}, unvoiced=frozenset({0}), readings=[Reading(1, 3, "Wait!")])
+        self.check_reasons(words, dict.fromkeys(range(4), "voice"), unvoiced=frozenset(range(4)))
+        self.check_reasons([], {})
+
+    def test_each_filter_counts_only_words_it_removed(self):
+        self.check_reasons(spoken("Please subscribe."), {0: "stock", 1: "stock"})
+        self.check_reasons(spoken("Go back. " * 10), dict.fromkeys(range(2, 20), "repeat"))
+        soft = [replace(w, confidence=0.3) for w in spoken("The river is deep.", 5)]
+        self.check_reasons(soft, dict.fromkeys(range(4), "song"), silent=((0, 20),))
+
+
 if __name__ == "__main__":
     unittest.main()
