@@ -191,7 +191,7 @@ protected choice or a failed check. No subtitle is written and no score enables 
 
 ## What a series should remember
 
-Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured need remains. Keep three things separate.
+Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured need remains. Keep three things separate. The sketch for [#411](https://github.com/saxlabdev/Captionarr/issues/411) is in [VOCABULARY.md](VOCABULARY.md).
 
 - **Identity.** A local term belongs to a show, performance and applicable episode range. Distinguish characters, places, groups, titles, abilities, objects, events and phrases. Record source identity, provider, revision and permission. A shared surname, edit distance or [sound key](https://github.com/saxlabdev/Captionarr/issues/384#issuecomment-8242002900) cannot establish identity.
 - **Evidence.** Keep verified spellings, aliases, pronunciation, mishearings, first known appearance and co-occurrences with their origins. An earlier verified correction can suggest a candidate. It cannot replace every similar sound. Never use a later episode to explain an earlier one in a chronological test.
