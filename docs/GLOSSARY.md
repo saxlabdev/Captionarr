@@ -91,6 +91,39 @@ Per-show counts omit zero buckets. Rates are fractions or null for no scorable m
 
 **Evidence inventory.** [recognition.py](../captionarr/recognition.py) exposes stored words and requests. [repair.py](../captionarr/repair.py) exposes readings for known decisions. [render.py](../captionarr/render.py) can return an omission map during rendering. The printed filter totals do not reconstruct that map. A current glossary or an intended hint list cannot establish historical selection, permission or prompt truncation.
 
+### Extract outcomes from finished ASS dialogue
+
+[study_ass_terms.py](../tools/study_ass_terms.py) is a separate, read-only diagnostic for a single frozen episode. It derives the final wording and identifies output mentions without a hand-written row for each occurrence. The [synthetic tests](../tests/test_study_ass_terms.py) include repeated names, simultaneous speakers, split and joined cards, aliases and timing gaps.
+
+```sh
+python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json --style Dialogue --reference-style Default
+```
+
+Freeze the output, cut, time origin, dialogue styles and independent judging list before opening the reference. The list is a JSON object such as `{"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}`. Use the same list on both sides. Spellings use the same Unicode NFKC normalization and straight apostrophes as visible dialogue. A normalized spelling may belong to only one identity, ignoring case. List possessive forms explicitly when they should count. The program never builds a vocabulary from the answer file. Keep inputs private. The CLI prints counts and rates only. Invalid input returns 2 with a generic error.
+
+Optionally add `--first first.ass --first-style Default` for an earlier subtitle with the same timing origin. Use a frozen, unedited first hearing for recognition comparisons. Otherwise changes describe only the difference from that earlier subtitle. Without either earlier evidence source, the first stage and change counts are unknown. Repeat style flags for multiple dialogue styles. Without a style, mixed-style files are rejected. Use the actual style names in each file.
+
+1. Extract visible dialogue independently using the caption scorer's ASS filters. Report excluded events and words. Find the longest listed spelling per turn, including wrapped lines. Internal punctuation matters. Outer sentence marks are outside the spelling. A name split across separate events is outside this first extractor's vocabulary match. Ordinary uses of listed words can still count.
+2. Group cues that overlap in time. Align words in playback order with unit edit costs. An accepted alias is one term. Match or substitute only across overlapping cue times. A unique deletion inside a paired window counts as absent. This says nothing about whether anyone spoke the word.
+3. Leave a whole window unresolved if it has no counterpart, overlapping cues on either side, tied best alignments or more than 250,000 word pairs. Count listed outputs there as ambiguous. In resolved windows count a name replacing an ordinary word or inserted separately as unmatched. A name replacing another name is one substitution.
+4. Join independently aligned first and final results by reference word position. The exact rate excludes unresolved mentions. Always inspect the denominator, unresolved reasons, ambiguous outputs and exclusions. A shifted cut can make even a unique match misleading.
+
+This measures agreement on a supplied list. Keep the diagnostic separate from official scores and the broader proxy.
+
+### Replay the saved first hearing and corrections
+
+Instead of an earlier ASS, use `--state` with a **closed, standalone copy** of the state folder containing `state.db`. Never point this at a running installation. The database must be a consistent snapshot from the same schema version. SQLite immutable mode cannot see pending changes. The tool refuses WAL, shared memory and journal sidecars. If they exist, obtain a complete offline backup. Do not remove them.
+
+```sh
+python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json --state frozen-state --style Dialogue --reference-style Default
+```
+
+The adapter checks the exact ASS bytes against the installed and intended digests of verified subtitle deliveries. A renamed copy can match. No match or multiple distinct matching revisions stops the comparison. It checks the recorded stream against the transcript, verifies the original recognition request fingerprint and reads only decisions named by the delivery. An edited file or invalid decision is an input error. It does not read the original video, call a speech service, migrate the database or write subtitles.
+
+Before opening the answer file, the adapter builds two temporary dialogue streams in memory. The first uses stored words. The second applies the recorded corrections to those words. Both use current default cue layout for alignment. The JSON marks these stages as reconstructed. They are estimates of earlier wording and timing. Neither reproduces the historical layout, voice mask or suppression filters. Compare the actual delivered file for final outcomes. A changed alignment can affect the apparent stage of a loss.
+
+The saved first request does not prove which names reached a second hearing. Second hearing, selection and omission causes stay unknown in this mode. Only separately verified evidence can fill them in the snapshot contract. Keep database copies private.
+
 ## Experiments in dependency order
 
 | Work | Comparison | Stop or proceed |

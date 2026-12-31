@@ -1,0 +1,240 @@
+"""Synthetic dialogue only. The term list is fixed before either file is read."""
+
+import json
+import sqlite3
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from tools.study_ass_terms import compare
+
+
+def ass(*events):
+    rows = ["[Events]"]
+    for start, end, text, *style in events:
+        rows.append(f"Dialogue: 0,0:00:{start:02}.00,0:00:{end:02}.00,{style[0] if style else 'Dialogue'},,0,0,0,,{text}")
+    return ("\n".join(rows) + "\n").encode()
+
+
+TERMS = {"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}
+
+
+class Extraction(unittest.TestCase):
+    def test_case_alias_repair_and_extra(self):
+        ref = ass((1, 3, "Meet Mira."), (4, 6, "Visit North Vale."), (7, 9, "We wait."))
+        out = ass((1, 3, "Meet Lady Mira."), (4, 6, r"Visit north\Nvale."), (7, 9, "We wait, Tavi."))
+        first = ass((1, 3, "Meet Mirror."), (4, 6, "Visit North Vale."))
+        r = compare(out, ref, TERMS, first=first)
+        self.assertEqual(r["outcomes"], {"exact": 1, "case_only": 1})
+        self.assertEqual(r["changes"], {"fixed": 1, "damaged": 1})
+        self.assertEqual(r["unmatched_output"], 1)
+
+    def test_changes_and_omission(self):
+        ref = ass((1, 3, "Come Mira now."), (4, 6, "Try North Vale."))
+        out = ass((1, 3, "Come now."), (4, 6, "Try North-Vale."))
+        r = compare(out, ref, TERMS)
+        self.assertEqual(r["outcomes"], {"absent": 1, "different": 1})
+        self.assertEqual(r["changes"], {"unknown": 2})
+
+    def test_repeats_tie_and_unpaired_time(self):
+        r = compare(ass((1, 3, "Mira"), (8, 9, "Mira")),
+                    ass((1, 3, "Mira Mira"), (4, 5, "Mira")), TERMS)
+        self.assertEqual(r["outcomes"], {"unresolved": 3})
+        self.assertIsNone(r["exact_rate"])
+        self.assertEqual(r["ambiguous_output"], 2)
+
+    def test_split_and_joined_cues(self):
+        split = ass((1, 3, "Wait Mira"), (3, 5, "then Tavi"))
+        joined = ass((1, 5, "Wait Mira then Tavi"))
+        for a, b in [(split, joined), (joined, split)]:
+            self.assertEqual(compare(a, b, TERMS)["outcomes"], {"exact": 2})
+
+    def test_overlapping_speakers(self):
+        ref = ass((1, 4, "Mira"), (2, 3, "Tavi"))
+        self.assertEqual(compare(ref, ref, TERMS)["outcomes"], {"unresolved": 2})
+
+    def test_non_dialogue_and_empty_denominator(self):
+        data = ass((1, 2, "Hello"), (2, 3, "Mira", "Sign"))
+        with self.assertRaises(ValueError):
+            compare(data, data, TERMS)
+        r = compare(data, data, TERMS, styles=["Dialogue"], reference_styles=["Dialogue"])
+        self.assertEqual(r["references"], 0)
+        self.assertEqual(r["excluded"]["final"]["events"], 1)
+        self.assertIsNone(r["exact_rate"])
+
+    def test_conflicting_alias_and_bad_times(self):
+        data = ass((1, 2, "Mira"))
+        with self.assertRaises(ValueError):
+            compare(data, data, {"Mira": [], "MIRA": []})
+        with self.assertRaises(ValueError):
+            compare(ass((3, 2, "Mira")), data, TERMS)
+
+    def test_glossary_and_dialogue_normalize_the_same_way(self):
+        ref = ass((1, 2, "Hello O’Brien."), (3, 4, "At Café."))
+        out = ass((1, 2, "Hello O'Brien."), (3, 4, "At Cafe\u0301."))
+        for names in ({"O’Brien": [], "Ｃａｆé": []}, {"Brian": ["O‘Brien"], "Place": ["Cafe\u0301"]}):
+            with self.subTest(names=names):
+                self.assertEqual(compare(out, ref, names)["outcomes"], {"exact": 2})
+
+    def test_collision_after_normalization_is_ambiguous(self):
+        data = ass((1, 2, "O'Brien"))
+        for names in ({"O’Brien": [], "O'Brien": []}, {"Café": [], "Other": ["Cafe\u0301"]}):
+            with self.assertRaises(ValueError):
+                compare(data, data, names)
+
+    def test_cli_keeps_words_and_file_names_private(self):
+        script = Path(__file__).resolve().parents[1] / "tools/study_ass_terms.py"
+        with tempfile.TemporaryDirectory() as folder:
+            files = [Path(folder) / f"Private{i}" for i in range(3)]
+            data = ass((1, 2, "PrivateName"))
+            for path in files[:2]:
+                path.write_bytes(data)
+            for names, code in [('{"PrivateName":[]}', 0), ("PrivateBad", 2)]:
+                files[2].write_text(names)
+                run = subprocess.run([sys.executable, str(script), *files], capture_output=True)
+                self.assertEqual(run.returncode, code)
+                self.assertNotIn(b"Private", run.stdout + run.stderr)
+                self.assertTrue(json.loads(run.stderr if code else run.stdout))
+                self.assertEqual(files[0].read_bytes(), data)
+
+    def test_ambiguous_first_hearing_cannot_invent_a_fix(self):
+        ref = ass((1, 2, "Mira Mira"))
+        report = compare(ref, ref, TERMS, first=ass((1, 2, "Mira")))
+        self.assertEqual(report["outcomes"], {"exact": 2})
+        self.assertEqual(report["changes"], {"unknown": 2})
+
+    def test_no_alias_crosses_a_speaker_change(self):
+        data = ass((1, 2, r"-North\N-Vale"))
+        self.assertEqual(compare(data, data, TERMS)["references"], 0)
+
+    def test_one_substituted_name_is_not_an_extra(self):
+        report = compare(ass((1, 3, "Hi Tavi!")), ass((1, 3, "Hi Mira!")), TERMS)
+        self.assertEqual(report["outcomes"], {"different": 1})
+        self.assertEqual(report["unmatched_output"], 0)
+
+    def test_longest_name_wins_and_ambiguous_aliases_fail(self):
+        data = ass((1, 2, "North Vale"))
+        self.assertEqual(compare(data, data, {"North": [], "North Vale": []})["references"], 1)
+        with self.assertRaises(ValueError):
+            compare(data, data, {"North": ["North Vale"], "Vale": ["north vale"]})
+
+    def test_large_window_stays_unresolved(self):
+        data = ass((1, 2, "Mira " * 501))
+        report = compare(data, data, TERMS)
+        self.assertEqual(report["unresolved_by_reason"], {"tie_or_limit": 501})
+        self.assertEqual(report["ambiguous_output"], 501)
+
+
+class StoredStages(unittest.TestCase):
+    """Produce a verified subtitle with the real publisher, tones and synthetic recognition."""
+
+    @classmethod
+    def setUpClass(cls):
+        from captionarr.store import Store
+        from tests import test_demonstrate_episode as demo
+        from tools import demonstrate_episode
+
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        root = Path(folder.name)
+        video = root / "Private.mkv"
+        demo.episode(video)
+        cls.state = root / "state"
+        cls.final = video.with_suffix(".eng.ass")
+        with Store(cls.state) as store:
+            result = demonstrate_episode.run(store, video, demo.Listener(), lambda *a, **kw: None, named=demo.Named())
+            if result != "done":
+                raise AssertionError(result)
+        cls.ref = root / "withheld.ass"
+        want = list(demo.DUB)
+        want[3] = (*want[3][:2], "Orrin")
+        cls.ref.write_text(demo.generate.ass(demo.lines(want)))
+        cls.names = root / "Private.json"
+        cls.names.write_text(json.dumps({"Orrin": []}))
+
+    def run_study(self, final, state, *extra):
+        script = Path(__file__).resolve().parents[1] / "tools/study_ass_terms.py"
+        result = subprocess.run([sys.executable, str(script), final, self.ref, self.names, "--state", state, *extra],
+                                capture_output=True)
+        for value in (b"Private", b"Orrin", b"zyphquorl", str(self.state).encode()):
+            self.assertNotIn(value, result.stdout + result.stderr)
+        return result
+
+    def test_verified_repair_from_copy_without_modifying_snapshot(self):
+        copy = self.state.parent / "renamed.ass"
+        copy.write_bytes(self.final.read_bytes())
+        files = set(self.state.iterdir())
+        before = (self.state / "state.db").read_bytes()
+        result = self.run_study(copy, self.state)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["changes"], {"fixed": 1})
+        self.assertEqual(report["stages"]["first"], {"different": 1})
+        self.assertEqual(report["stages"]["repair"], {"exact": 1})
+        self.assertEqual(report["stages"]["second"], {"unknown": 1})
+        self.assertEqual(report["outcomes"], {"exact": 1})
+        self.assertEqual(set(self.state.iterdir()), files)
+        self.assertEqual((self.state / "state.db").read_bytes(), before)
+        self.assertEqual(copy.read_bytes(), self.final.read_bytes())
+
+    def test_missing_state_and_edited_bytes_fail_closed(self):
+        missing = self.state.parent / "PrivateAbsent"
+        changed = self.state.parent / "PrivateEdit.ass"
+        changed.write_bytes(self.final.read_bytes() + b"\n")
+        for final, state in [(self.final, missing), (changed, self.state)]:
+            result = self.run_study(final, state)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stderr), {"error": "invalid_or_unreadable_input"})
+        self.assertFalse(missing.exists())
+
+    def altered(self, change):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "state.db"
+        path.write_bytes((self.state / "state.db").read_bytes())
+        db = sqlite3.connect(path)
+        try:
+            with db:
+                change(db)
+        finally:
+            db.close()
+        return path.parent
+
+    def test_refuse_sidecars_instead_of_ignoring_pending_changes(self):
+        folder = self.altered(lambda db: None)
+        for ending in ("-wal", "-shm", "-journal"):
+            marker = folder / ("state.db" + ending)
+            marker.touch()
+            self.assertEqual(self.run_study(self.final, folder).returncode, 2)
+            marker.unlink()
+
+    def test_reject_mismatched_recognition_or_missing_decision(self):
+        def replace_field(db):
+            key, = db.execute("SELECT desired_revision FROM job WHERE action='subtitle'").fetchone()
+            prefix, data = key.split(":", 1)
+            values = json.loads(data)
+            values[index] = value
+            db.execute("UPDATE job SET desired_revision=? WHERE action='subtitle'", (prefix + ":" + json.dumps(values),))
+
+        for index, value in [(2, "different"), (3, "99999"), (4, "99999"), (4, "1,1")]:
+            with self.subTest(index=index, value=value):
+                result = self.run_study(self.final, self.altered(replace_field))
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
+
+    def test_same_bytes_with_different_histories_are_ambiguous(self):
+        def duplicate(db):
+            db.executescript("""
+                INSERT INTO job(request_key,item,recording,action,desired_revision,fence,state,created,updated)
+                SELECT request_key,item,recording,action,desired_revision || ' ',fence+1,state,created,updated
+                FROM job WHERE action='subtitle';
+                INSERT INTO publication(job,item,recording,destination,attempt,generation,worker,requested)
+                SELECT last_insert_rowid(),item,recording,destination,attempt,generation+1,worker,requested
+                FROM publication;
+                INSERT INTO delivery(publication,destination,state,intended_digest,installed_digest,created,updated)
+                SELECT last_insert_rowid(),destination,state,intended_digest,installed_digest,created,updated
+                FROM delivery;
+            """)
+        self.assertEqual(self.run_study(self.final, self.altered(duplicate)).returncode, 2)
