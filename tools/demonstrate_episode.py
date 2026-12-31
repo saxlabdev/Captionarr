@@ -220,13 +220,9 @@ class Episode:
             again = self.hear(position, named=True)
             asked = recognition.request_of(self.store, again)
             sent = asked.prompt.split(", ") if asked.settings.get("prompt_as") in ("names", "hotwords") else []
-            heard = second.doubts(words, recognition.words_of(self.store, again), sent, others=bool(self.lines))
-            if self.lines:
-                chooser = second.Translated(sent)
+            # Decision 0017 after #292. Only a one-for-one name can win a second hearing.
+            heard = second.doubts(words, recognition.words_of(self.store, again), sent)
         decisions = repair.settle(self.store, transcript, heard, chooser, translation=self.lines)
-        if self.named is not None and self.lines:
-            close = second.near(words, sent, repair.readings(self.store, transcript, decisions))
-            decisions += repair.settle(self.store, transcript, close, second.Spelled(), translation=self.lines)
         if self.terms:
             found = names.select(self.terms, words)
             # Where both doubt a word, the one that listened again goes first. A known mishearing says only that a word

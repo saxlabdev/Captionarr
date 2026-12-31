@@ -18,9 +18,8 @@ A video that has its subtitle there already is not done again. ``--each 1`` make
 already counts. What was heard is kept in the state folder, so a run that was stopped goes on. The episode it was at is
 held for up to 15 minutes, in case the other run is still alive.
 
-If you allowed Wikidata and Anime News Network on the page Access, it looks up the names of characters for the shows of
-this run and corrects misheard ones: it hears each episode once more with the names that its translation has. Where the
-two hearings have other words too, the translation decides which one fits. That is the only switch. A show without names, or an episode without a translation, is made as before.
+If you allow name lookup on the Access page, the results appear on each show's page for review. Only personal
+spellings can prompt a second hearing. A translation helps select those names but cannot choose between hearings.
 
 ``--signs`` adds what a translated track in the video has. To compare, give it another output folder: a subtitle that is
 there already stays as it is, and in a new folder nothing is heard again. The same goes for the names, but for them the
@@ -127,7 +126,7 @@ def _closed(folder: str) -> bool:
 
 
 def _allowed(state) -> Sharing | None:
-    """The permissions for the names of characters, if there is one. They are the switch of the correction too."""
+    """The permissions to look up names for review."""
     if not os.path.isfile(os.path.join(state, "access.db")):  # do not make one only to find nothing in it
         return None
     given = Sharing(Access(state), tuple(lookup.SHARES.values()))
@@ -159,7 +158,7 @@ def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
     """Says how many shows have names, and why others have none. Asks nothing."""
     named = {show for show in shows if _terms(store, show, True)}
     why = collections.Counter(s.answer for s in lookup.states(store, allowed.allows(ANILIST)) if s.show in shows - named)
-    line = f"{len(named)} of {len(shows)} shows have names to correct with"
+    line = f"{len(named)} of {len(shows)} shows have names to review"
     say(line + "".join(f", {why[answer]} {words}" for answer, words in NAMELESS.items() if why[answer]))
     if not any(allowed.allows(one) for one in (WIKIDATA, ANILIST)):
         say("Neither Wikidata nor AniList is allowed, and Anime News Network alone finds no names")
@@ -169,7 +168,7 @@ def _named(store: Store, allowed: Sharing, shows: set[int], say) -> None:
 
 class Maker:
     """Makes the subtitles of single videos of a library. ``out`` is None for beside the video. With ``allowed``, names
-    are looked up. Those and the ones that a person corrected are given to the recogniser that ``hearing`` makes."""
+    are looked up for review. Only personal spellings go to the recogniser that ``hearing`` makes."""
 
     def __init__(self, store: Store, recognizer, out: str | None, say, top=False, allowed: Sharing | None = None,
                  hearing=None, worker=WORKER, writer=None):  # fmt: skip
@@ -238,7 +237,8 @@ class Maker:
         if _closed(folder):
             self.say(CLOSED)
             return None
-        terms = _terms(self.store, one.show, bool(self.allowed))
+        # Decision 0016 after #292. Cached lookup results are for review even when lookup is allowed.
+        terms = _terms(self.store, one.show, allowed=False)
         result = run(self.store, one.path, self.recognizer, lambda step, **more: found.setdefault(step, more),
                      into=place, signs_too=self.top, anyway=one.reason == "chosen",
                      terms=terms, hearing=self.hearing, others=self._others(one) if terms else (), worker=self.worker,

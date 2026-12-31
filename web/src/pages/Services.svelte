@@ -75,8 +75,8 @@
 		{/if}
 		{#if names}
 			<p class="lead">
-				<strong>Character names</strong> are often misheard. With a list of them, Captionarr hears each episode a second time
-				and corrects them, and some other words too. This is free, and takes about twice as long.
+				<strong>Character names</strong> from these services appear on each show's page for review.
+				Only spellings you choose can prompt a second hearing. This takes extra time.
 			</p>
 		{/if}
 		<p class="soft">Your answer also holds for what you add later. You can change it for each one on the page Access. What each one gets is below.</p>
