@@ -457,6 +457,23 @@ class OmissionReasons(unittest.TestCase):
         soft = [replace(w, confidence=0.3) for w in spoken("The river is deep.", 5)]
         self.check_reasons(soft, dict.fromkeys(range(4), "song"), silent=((0, 20),))
 
+    def test_every_filter_in_one_episode_sums_to_left_out(self):
+        words = [*spoken("Thank you.", 0), *spoken("The bridge is closed.", 5),
+                 *spoken("Go back. " * 10, 20), *spoken("Please subscribe.", 60),
+                 *(replace(w, confidence=0.3) for w in spoken("The river is deep.", 80))]
+        expected = {0: "opening", 1: "opening", 2: "voice", 26: "stock", 27: "stock",
+                    **{n: "repeat" for n in range(8, 26)}, **{n: "song" for n in range(28, 32)}}
+        reasons = {}
+        baseline, gone = render.finished(words, unvoiced=frozenset({2}), silent=((70, 100),))
+        made, missing = render.finished(words, unvoiced=frozenset({2}), silent=((70, 100),), omissions=reasons)
+        self.assertEqual((ass(made), made, missing), (ass(baseline), baseline, gone))
+        self.assertEqual(reasons, expected)
+        counts = {}
+        for why in reasons.values():
+            counts[why] = counts.get(why, 0) + 1
+        self.assertEqual(sum(counts.values()), len(gone))
+        self.assertEqual(counts, {"opening": 2, "voice": 1, "repeat": 18, "stock": 2, "song": 4})
+
 
 if __name__ == "__main__":
     unittest.main()
