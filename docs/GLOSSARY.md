@@ -146,6 +146,49 @@ The saved first request does not prove which names reached a second hearing. Sec
 | [Local vocabulary #412](https://github.com/saxlabdev/Captionarr/issues/412) after #409 and #411 | Replay episode versus scene and utterance selection on the same eligible vocabulary, prior history and token budget. Test one contextual feature at a time. | Count relevant hits, unrelated hints, displaced terms and unknowns. Proceed to audio only if retrieval helps without future information or hidden answers. |
 | Audio verification within #412 | On disputed spans only, compare the unchanged hearing with the best scoped candidate. Include ordinary words, silence, overlap and conflicting names. Allow no change. | [Thresholding phones](https://github.com/saxlabdev/Captionarr/issues/379#issuecomment-8242495145) gave no gain in the reported split. [Choosing by sound](https://github.com/saxlabdev/Captionarr/issues/380#issuecomment-8229036995) fixed 13 and broke 43 at the reported threshold. Require a distinct hypothesis, controls and review before running. |
 
+### Replay approved capitalization offline (#410)
+
+Use synthetic fixtures until the #409 baseline and independent review of the study limits are complete.
+Run `python3 -B tools/study_case.py plan.json withheld.json` once per show and dub.
+Freeze the candidate files and approvals before consulting any answers. A reviewer must verify scope,
+source, dialogue styles and exclusions. A digest binds the candidate bytes but cannot establish their provenance.
+
+Example `plan.json` (replace the placeholder with the candidate file's lowercase SHA-256 digest):
+
+```json
+{
+  "approved": ["Mira", "North Vale"],
+  "excluded": ["Mira Bay"],
+  "ambiguous": ["May"],
+  "episodes": [{"file": "candidate.ass", "sha256": "<candidate digest>", "styles": ["Dialogue"]}]
+}
+```
+
+Example `withheld.json` for scoring only. Each reference points to exactly one **candidate** digest.
+Paths are relative to the containing manifest. Keep both manifests and all captions private.
+
+```json
+{
+  "names": {"Mira": [], "North Vale": []},
+  "references": [{"file": "reference.ass", "sha256": "<candidate digest>", "styles": ["Default"]}]
+}
+```
+
+The replay only raises lowercase letters with reversible one-character mappings inside plain dialogue.
+It skips line and sentence starts, markup, speaker labels and conflicting or acronym approvals.
+Every component of an excluded or ambiguous phrase is protected everywhere, so even standalone Mira
+is blocked in this example. Rose, Hope, King and Light are always blocked. Supply other ordinary uses
+and conflicting identities explicitly. The tool cannot infer meaning from context.
+
+Read the aggregate JSON alongside the abstention counts. Capitalization compares aligned words to
+the reference. Exact terms use the separate canonical spellings and aliases from the ASS comparison
+above, so the two measures can disagree. Include possessive forms in the judging list when needed.
+Report words fixed and damaged separately, plus changes still wrong or unaligned. In the synthetic
+test, correcting “mira” while capitalizing ordinary “atlas” leaves the overall score flat and damages
+one correct word. Review such false positives per show. Both WER fields share one alignment after
+verifying identical normalized word sequences. Stop on any structural or word change, damage to a
+protected choice or a failed check. No subtitle is written and no score enables a production rule.
+
 ## What a series should remember
 
 Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured need remains. Keep three things separate.
