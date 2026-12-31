@@ -34,6 +34,16 @@ test('a found name is corrected, left out and taken back, with the keyboard alon
 	await expect(button(page, 'Leave out: Orin Vale')).toBeVisible();
 });
 
+test('a suggestion can be chosen unchanged and taken back', async ({ page }) => {
+	await names(page);
+	await button(page, 'Use spelling: Quillon').press('Enter');
+	await expect(row(page, 'Quillon')).toContainText('Chosen by you');
+	await expect(button(page, 'Take back: Quillon')).toBeFocused();
+	await button(page, 'Take back: Quillon').press('Enter');
+	await expect(button(page, 'Use spelling: Quillon')).toBeVisible();
+	await expect(row(page, 'Quillon')).not.toContainText('Chosen by you');
+});
+
 test('an old page changes nothing and shows what holds now', async ({ page, context }) => {
 	await names(page);
 	const other = await context.newPage();

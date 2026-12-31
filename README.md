@@ -12,7 +12,7 @@ reprocessing the whole show.
 
 **What it does now:** the container works through your library once you said so on the dashboard, after one sample.
 
-**What it cannot do yet:** names of characters are often wrong unless you turn on name lookup, and songs can get words
+**What it cannot do yet:** names of characters are often wrong, and songs can get words
 that nobody said, so watch the sample before you go on. There is no editor, and it has not passed the quality checks needed for a release.
 Subtitles go into a folder of their own or, if you ask for it, beside the videos. This repository also defines the 1.0 scope, development rules and acceptance tests.
 

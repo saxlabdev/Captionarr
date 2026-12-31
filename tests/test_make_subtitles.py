@@ -293,19 +293,36 @@ class Correcting(Case):
     def texts(self):
         return [p.read_text("utf-8") for p in sorted(self.out.rglob("*.ass")) if self.show in str(p)]
 
-    def test_an_allowed_lookup_corrects_a_name(self):
+    def test_lookup_names_are_for_review_only(self):
         self.allow()
         code, said, _ = self.run_tool()
-        self.assertEqual((code, len(said), said[1]), (0, 6, "1 of 3 shows have names to correct with, 2 have no public number"))
-        ends = [line.endswith(", 1 names given, 2 words corrected") for line in said]
-        self.assertEqual((sum(ends), sum("names given" in line for line in said)), (1, 1))
-        self.assertEqual((self.given, self.named.heard, self.listener.heard), ([["Orrin"]], 1, 5))
-        # The first one listens once more than there are videos, to compare the translation with the dub.
+        self.assertEqual((code, len(said)), (0, 6))
+        self.assertEqual((self.given, self.named.heard), ([], 0))
+        self.assertEqual(said[1], "1 of 3 shows have names to review, 2 have no public number")
+        self.assertFalse(any("names given" in line for line in said))
         (text,) = self.texts()
-        self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (2, len(made.DUB) - 2))
+        self.assertEqual((text.count("Orrin"), text.count(made.SECRET)), (0, len(made.DUB)))
         self.assertNotIn("Orrin", "".join(said))
+        with Store(self.state) as store:
+            show = next(f.show for f in library.files(store) if self.show in f.path)
+            self.assertIn("Orrin Vale", [n.text for n in lookup.names(store, show)])
+
+    def test_lookup_names_are_not_passed_to_line_repair(self):
+        self.allow()
+        self.writer = mock.Mock()
+        self.writer.decide.return_value = []
+        self.assertEqual(self.run_tool()[0], 0)
+        self.assertTrue(self.writer.decide.called)
+        for call in self.writer.decide.call_args_list:
+            self.assertEqual(call.args[3], [])
+        self.assertEqual(self.given, [])
+
+    def personal(self):
+        store, show = self.found("Orrin")
+        shownames.say(store, show, "Orrin", "is", "Orrin", 0)
 
     def test_a_name_that_another_episode_has_as_a_word_is_not_sent(self):
+        self.personal()
         self.allow()
         self.put(self.show, 2, "ordinary")
         self.look()
@@ -315,6 +332,7 @@ class Correcting(Case):
         self.assertEqual(read.call_count, 2)  # each file once, and those of shows without names never
 
     def test_a_file_beside_another_episode_tells_its_words_too(self):
+        self.personal()
         self.allow()
         made.episode(self.made / "without.mkv", picture="pink")
         self.put(self.show, 2, "without")
@@ -329,6 +347,7 @@ class Correcting(Case):
             self.assertNotIn("We orrin all day.", tool._lines(store, str(other)))
 
     def test_another_episode_that_cannot_be_read_changes_nothing(self):
+        self.personal()
         self.allow()
         self.put(self.show, 2, "ordinary")
         self.look()
@@ -353,7 +372,7 @@ class Correcting(Case):
         self.assertEqual((code, self.asked, self.given), (0, [], []))
         self.assertIn("Neither Wikidata nor AniList is allowed", said[2])
 
-    def test_a_permission_that_is_taken_back_ends_the_correction_too(self):
+    def test_a_permission_that_is_taken_back_stops_lookup_even_with_cached_names(self):
         self.allow()
         self.run_tool()
         self.allow(yes=False)
@@ -361,8 +380,8 @@ class Correcting(Case):
         self.look()
         asked = len(self.asked)
         self.assertEqual(self.run_tool()[1][0], "5 videos are ready, 4 have their subtitle, 1 are made now")
-        self.assertEqual((len(self.asked), len(self.given)), (asked, 1))
-        self.assertEqual([t.count("Orrin") for t in self.texts()], [2, 0])
+        self.assertEqual((len(self.asked), len(self.given)), (asked, 0))
+        self.assertEqual([t.count("Orrin") for t in self.texts()], [0, 0])
 
     def test_only_the_shows_of_this_run_are_asked_for(self):
         self.allow()
@@ -384,23 +403,24 @@ class Correcting(Case):
                 mock.patch.object(tool, "_terms", side_effect=lambda _, show, __: ("Orrin",) if show == 2 else ()),
             ):
                 tool._look_up(None, mock.MagicMock(), {1, 2}, said.append)
-            self.assertEqual(said, [f"1 of 2 shows have names to correct with, 1 {words}"])
+            self.assertEqual(said, [f"1 of 2 shows have names to review, 1 {words}"])
 
     def test_a_service_that_does_not_answer_stops_no_subtitle(self):
         self.allow()
         self.away = True
         code, said, _ = self.run_tool()
-        self.assertEqual((code, said[1]), (0, f"0 of 3 shows have names to correct with, 1 {tool.NAMELESS['open']}, 2 have no public number"))
+        self.assertEqual((code, said[1]), (0, f"0 of 3 shows have names to review, 1 {tool.NAMELESS['open']}, 2 have no public number"))
         self.assertIn("does not answer now", said[2])
         self.assertEqual((self.given, [t.count("Orrin") for t in self.texts()]), ([], [0]))
 
     def test_a_second_hearing_that_fails_leaves_no_subtitle_and_is_repeated(self):
+        self.personal()
         self.allow()
         self.named = made.Named(broken=True)
         self.assertEqual((self.run_tool()[0], self.texts()), (0, []))
         self.named, heard = made.Named(), self.listener.heard
         self.assertEqual(self.run_tool()[0], 0)
-        self.assertEqual((self.listener.heard, [t.count("Orrin") for t in self.texts()]), (heard, [2]))
+        self.assertEqual((self.listener.heard, [t.count("Orrin") for t in self.texts()]), (heard, [1]))
 
     def test_a_personal_spelling_stands_above_the_lookup(self):
         with Store(self.state) as store:
