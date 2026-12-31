@@ -15,6 +15,11 @@ class Source:
     revision: str
 
 
+def available(known, episode, source, live):
+    """Only a dated observation from a currently permitted record revision."""
+    return type(known) is int and 1 <= known <= episode and isinstance(source, Source) and source in live
+
+
 @dataclass(frozen=True)
 class Term:
     identity: int
@@ -63,7 +68,7 @@ def candidates(text, show, dub, episode, terms, forms, corrections, live, transc
         seen.add(term.identity)
         if (term.show == show and term.dub == dub and term.state == "approved"
                 and 1 <= term.first <= episode <= term.last
-                and 1 <= term.known <= episode and term.source in live):
+                and available(term.known, episode, term.source, live)):
             eligible[term.identity] = term
 
     query = text.strip().casefold()
@@ -71,7 +76,7 @@ def candidates(text, show, dub, episode, terms, forms, corrections, live, transc
         return set()
     hits = {i for i, term in eligible.items() if term.preferred.casefold() == query}
     for form in forms:
-        if (form.identity in eligible and form.source in live and 1 <= form.known <= episode
+        if (form.identity in eligible and available(form.known, episode, form.source, live)
                 and form.spelling.casefold() == query):
             hits.add(form.identity)
     for fix in corrections:

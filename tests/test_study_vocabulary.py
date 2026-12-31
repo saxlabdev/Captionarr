@@ -5,52 +5,56 @@ import sys
 import unittest
 from pathlib import Path
 
-from tools.study_vocabulary import PERSON, SOURCE, Refused, Vocabulary, cases
+from tools.study_vocabulary import PERSON, SOURCE, Refused, Source, Vocabulary, cases
 
 
 class Prototype(unittest.TestCase):
+    def setUp(self):
+        self.sources = {i: Source("catalog", str(i), "v1") for i in range(1, 8)}
+        self.live = set(self.sources.values())
+
     def test_homonyms_do_not_join(self):
         v = Vocabulary()
-        a = v.add("S", "en", "person", "Mira", source="Q1")
-        b = v.add("S", "en", "person", "Mira", source="Q2")
+        a = v.add("S", "en", "person", "Mira", source=self.sources[1])
+        b = v.add("S", "en", "person", "Mira", source=self.sources[2])
         self.assertEqual((a, b), (1, 2))
-        self.assertEqual(len(v.candidates("S", "en", 1, "Mira")), 2)
+        self.assertEqual(len(v.candidates("S", "en", 1, "Mira", live=self.live)), 2)
         with self.assertRaises(Refused):
-            v.add_form(a, "Mira", basis="spelling")
+            v.add_form(a, "Mira", basis="spelling", known=1)
         self.assertEqual(v.refused, 1)
 
     def test_a_form_joins_only_from_the_same_source_or_a_person(self):
         v = Vocabulary()
-        t = v.add("S", "en", "person", "Orrin Vess", source="Q3")
+        t = v.add("S", "en", "person", "Orrin Vess", source=self.sources[3])
         for basis in ("sound", "spelling", "edit_distance", "translation", "generated_subtitle"):
             with self.assertRaises(Refused):
-                v.add_form(t, "Vess", basis=basis)
-        v.add_form(t, "Orin Vess", basis=SOURCE, source="Q3")
-        v.add_form(t, "Vess", basis=PERSON, person=True)
-        self.assertEqual(v.terms()[0].aliases, ("Orin Vess", "Vess"))
+                v.add_form(t, "Vess", basis=basis, known=1)
+        v.add_form(t, "Orin Vess", basis=SOURCE, source=self.sources[3], known=1)
+        v.add_form(t, "Vess", basis=PERSON, person=True, known=1)
+        self.assertEqual(tuple(a.spelling for a in v.terms()[0].aliases), ("Orin Vess", "Vess"))
         with self.assertRaises(Refused):
-            v.add_form(t, "Vess", basis=SOURCE)  # no source record given
+            v.add_form(t, "Vess", basis=SOURCE, known=1)  # no source record given
         self.assertEqual(v.refused, 6)
 
     def test_scope_show_dub_and_episode(self):
         v = Vocabulary()
         t = v.add("S", "en", "title", "Nightguard", first=7, last=9)
-        self.assertEqual(v.candidates("S", "en", 8, "Nightguard"), (t,))
-        self.assertEqual(v.candidates("S", "en", 6, "Nightguard"), ())
-        self.assertEqual(v.candidates("S", "en", 10, "Nightguard"), ())
-        self.assertEqual(v.candidates("OtherShow", "en", 8, "Nightguard"), ())
-        self.assertEqual(v.candidates("S", "de", 8, "Nightguard"), ())
+        self.assertEqual(v.candidates("S", "en", 8, "Nightguard", live=self.live), (t,))
+        self.assertEqual(v.candidates("S", "en", 6, "Nightguard", live=self.live), ())
+        self.assertEqual(v.candidates("S", "en", 10, "Nightguard", live=self.live), ())
+        self.assertEqual(v.candidates("OtherShow", "en", 8, "Nightguard", live=self.live), ())
+        self.assertEqual(v.candidates("S", "de", 8, "Nightguard", live=self.live), ())
 
     def test_merge_and_split_round_trip_with_revisions(self):
         v = Vocabulary()
-        x = v.add("S", "en", "group", "Nightguard", source="Q6")
-        y = v.add("S", "en", "group", "Night Guard", source="Q7")
+        x = v.add("S", "en", "group", "Nightguard", source=self.sources[6])
+        y = v.add("S", "en", "group", "Night Guard", source=self.sources[7])
         v.merge(x, y, person=True)
         self.assertEqual(len(v.terms()), 1)
         self.assertEqual(v.terms()[0].linked.preferred, "Night Guard")
         new = v.split(x, "Night Guard", person=True)
         self.assertEqual(len(v.terms()), 2)
-        self.assertEqual(v.candidates("S", "en", 1, "Night Guard"), (new,))
+        self.assertEqual(v.candidates("S", "en", 1, "Night Guard", live=self.live), (new,))
         self.assertTrue(all(c.before or c.what == "add" for c in v.changes()))
         self.assertEqual([c.what for c in v.changes()], ["add", "add", "merge", "split"])
 
@@ -66,12 +70,12 @@ class Prototype(unittest.TestCase):
     def test_exclude_and_take_back(self):
         v = Vocabulary()
         t = v.add("S", "en", "place", "North Vale")
-        self.assertEqual(v.candidates("S", "en", 1, "North Vale"), (t,))
+        self.assertEqual(v.candidates("S", "en", 1, "North Vale", live=self.live), (t,))
         v.exclude(t)
-        self.assertEqual(v.candidates("S", "en", 1, "North Vale"), ())
+        self.assertEqual(v.candidates("S", "en", 1, "North Vale", live=self.live), ())
         rev = v.changes()[-1].revision
         v.take_back(rev)
-        self.assertEqual(v.candidates("S", "en", 1, "North Vale"), (t,))
+        self.assertEqual(v.candidates("S", "en", 1, "North Vale", live=self.live), (t,))
         self.assertEqual(v.changes()[-1].what, "take_back")
 
     def test_take_back_an_add_removes_the_term(self):
@@ -79,7 +83,7 @@ class Prototype(unittest.TestCase):
         t = v.add("S", "en", "person", "Mira")
         v.take_back(v.changes()[-1].revision)
         self.assertEqual(v.terms(), ())
-        self.assertEqual(v.candidates("S", "en", 1, "Mira"), ())
+        self.assertEqual(v.candidates("S", "en", 1, "Mira", live=self.live), ())
 
     def test_evidence_is_about_one_occurrence_and_changes_nothing(self):
         v = Vocabulary()
@@ -113,18 +117,18 @@ class Prototype(unittest.TestCase):
                 else:
                     v.merge(a, b)
             self.assertEqual((v.terms(), v.changes()), before)
-            self.assertNotIn(a, v.candidates("S", "en", 1, "B"))
+            self.assertNotIn(a, v.candidates("S", "en", 1, "B", live=self.live))
 
     def test_merge_and_split_preserve_both_sources_and_unrelated_edits(self):
         v = Vocabulary()
-        a = v.add("S", "en", "person", "A", source="Q1")
-        b = v.add("S", "en", "person", "B", source="Q2")
-        v.add_form(b, "Bee", basis=SOURCE, source="Q2")
+        a = v.add("S", "en", "person", "A", source=self.sources[1])
+        b = v.add("S", "en", "person", "B", source=self.sources[2])
+        v.add_form(b, "Bee", basis=SOURCE, source=self.sources[2], known=1)
         pair = v.terms()
         v.merge(a, b, person=True)
         merge = v.changes()[-1].revision
         merged = v.terms()
-        self.assertEqual(v.candidates("S", "en", 1, "Bee"), (a,))
+        self.assertEqual(v.candidates("S", "en", 1, "Bee", live=self.live), (a,))
         self.assertEqual(v.split(a, "B", person=True), b)
         self.assertEqual(v.terms(), pair)
         v.take_back(v.changes()[-1].revision)
@@ -133,7 +137,7 @@ class Prototype(unittest.TestCase):
         unrelated = v.terms()[-1]
         v.take_back(merge)
         self.assertEqual(v.terms(), (*pair, unrelated))
-        self.assertEqual(v.candidates("S", "en", 1, "Bee"), (b,))
+        self.assertEqual(v.candidates("S", "en", 1, "Bee", live=self.live), (b,))
 
     def test_merge_undo_refuses_a_later_exclusion(self):
         v = Vocabulary()
@@ -151,7 +155,7 @@ class Prototype(unittest.TestCase):
         with self.assertRaises(Refused):
             v.split(a, "B", person=True)
         self.assertEqual((v.terms(), v.changes()), current)
-        self.assertEqual(v.candidates("S", "en", 1, "B"), ())
+        self.assertEqual(v.candidates("S", "en", 1, "B", live=self.live), ())
         v.take_back(v.changes()[-1].revision)
         v.take_back(merge)
         self.assertEqual(v.terms(), pair)
@@ -160,7 +164,7 @@ class Prototype(unittest.TestCase):
         for child in (True, False):
             v = Vocabulary()
             a = v.add("S", "en", "person", "A")
-            v.add_form(a, "B", basis=PERSON, person=True)
+            v.add_form(a, "B", basis=PERSON, person=True, known=1)
             with self.assertRaises(Refused):
                 v.split(a, "B")
             before = v.terms()
