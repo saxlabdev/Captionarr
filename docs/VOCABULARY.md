@@ -1,6 +1,6 @@
 # Series vocabulary — sketch (#411)
 
-Design sketch for [#411](https://github.com/saxlabdev/Captionarr/issues/411), part of [#408](https://github.com/saxlabdev/Captionarr/issues/408). Nothing here is stored or built yet: a synthetic prototype and independent review come before any storage change.
+Design sketch for [#411](https://github.com/saxlabdev/Captionarr/issues/411), part of [#408](https://github.com/saxlabdev/Captionarr/issues/408). The [retrieval](GLOSSARY.md#test-when-a-spelling-becomes-available) and [history](GLOSSARY.md#exercise-reversible-choices-on-a-disposable-transcript) experiments use synthetic data. Production storage remains unchanged.
 
 It extends the three things that [GLOSSARY.md](GLOSSARY.md#what-a-series-should-remember) keeps apart — identity, evidence, choice — over `glossary`, `shownames`, `lookup` and `names.hint`.
 
@@ -52,6 +52,29 @@ The editor checks stay as [GLOSSARY.md](GLOSSARY.md#review-and-release) states: 
 - stale lookup: the provider record changed or the permission went — its forms no longer apply;
 - spoiler boundary: a term first appears at episode N — nothing from N+1 decides episode N;
 - merge and split round trip; exclude and take back; every revision keeps the state before it.
+
+## Rehearsing a reversible import
+
+The [migration proposal](https://github.com/saxlabdev/Captionarr/issues/411#issuecomment-8264470239)
+starts with a read-only view of existing personal choices. Run
+`python3 -B -m unittest tests.test_study_choice_migration` to exercise this step on temporary databases.
+Only the [fixture](../tests/test_study_choice_migration.py) adds the view to the migration sequence.
+
+Select the latest row per name or term and full scope **before** interpreting its text.
+For example, a viewer changes Orin to Orrin, then Oren, then resets the choice. Filtering out
+SQL NULL values first would restore Oren. The latest row has SQL NULL text, which means
+the inherited spelling applies again. An exclusion applies only to its own choice row.
+Keep distinct scopes separate even when their visible spellings match.
+
+The fixture checks current choices and lookup behavior with permission on and off, interrupted
+steps in both directions, backup integrity and repeated rebuilds. Downgrade removes only the
+view. Later choices recorded in the original tables survive. The old reader refuses the trial
+version, so a mixed-version deployment would require coordination.
+
+This rehearsal creates no new identity or dub assignments. Before allowing new writes, test how
+to preserve edits that the old schema cannot express and refuse a downgrade that would lose them.
+Keep backups, mappings, private spellings and revision history local. Recheck source permissions
+on restore. The trial does not authorize an installation upgrade.
 
 ## Not decided here
 
