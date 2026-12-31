@@ -13,11 +13,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+if __package__:
+    from .study_term_retrieval import Source, available
+else:
+    from study_term_retrieval import Source, available
+
 CATEGORIES = ("person", "place", "group", "organisation", "title", "ability", "object", "event", "phrase")
 
 # The only two bases that may join a form to a term. Everything else is refused and counted.
 SOURCE = "source_identity"
 PERSON = "person"
+
+
+@dataclass(frozen=True)
+class Alias:
+    spelling: str
+    known: int
+    source: Source | None
+
+    def eligible(self, episode: int, live: set[Source]) -> bool:
+        if self.source is None:
+            return self.known <= episode
+        return available(self.known, episode, self.source, live)
 
 
 @dataclass(frozen=True)
@@ -27,17 +44,19 @@ class Term:
     dub: str
     category: str
     preferred: str = ""
-    aliases: tuple[str, ...] = ()
+    aliases: tuple[Alias, ...] = ()
     misheard: tuple[str, ...] = ()
-    source: str | None = None  # the provider record that identifies it, if any
+    source: Source | None = None  # the provider record that identifies it, if any
     first: int = 1  # first applicable episode
     last: int | None = None
     state: str = "proposed"  # proposed | approved | excluded
     linked: Term | None = None
 
-    def spellings(self) -> tuple[str, ...]:
-        own = (self.preferred, *self.aliases)
-        return own + self.linked.spellings() if self.linked else own
+    def spellings(self, episode: int, live: set[Source]) -> tuple[str, ...]:
+        if episode < self.first or (self.source is not None and not available(self.first, episode, self.source, live)):
+            return ()
+        forms = tuple(a.spelling for a in self.aliases if a.eligible(episode, live))
+        return (self.preferred, *forms) + (self.linked.spellings(episode, live) if self.linked else ())
 
 
 @dataclass(frozen=True)
@@ -77,26 +96,33 @@ class Vocabulary:
         self._next += 1
 
     def add(self, show: str, dub: str, category: str, preferred: str, *, first: int = 1,
-            last: int | None = None, source: str | None = None, state: str = "proposed") -> int:
+            last: int | None = None, source: Source | None = None, state: str = "proposed") -> int:
         if category not in CATEGORIES or not preferred.strip():
             raise Refused("unknown category or empty spelling")
         if state not in ("proposed", "approved", "excluded"):
             raise Refused("unknown state")
+        if source is not None and not isinstance(source, Source):
+            raise Refused("expected a versioned source")
         term = Term(self._next, show, dub, category, preferred, (), (), source, first, last, state)
         self._apply((), (term,), "add")
         return term.id
 
-    def add_form(self, term: int, form: str, *, basis: str, source: str | None = None, person: bool = False) -> None:
+    def add_form(self, term: int, form: str, *, basis: str, source: Source | None = None,
+                 person: bool = False, known: int | None = None) -> None:
         """A form joins a term only from the same source record, or when a person says so."""
         before = self._terms[term]
         if not form.strip():
             raise Refused("empty form")
         trusted = basis == SOURCE and source is not None and source == before.source
-        confirmed = basis == PERSON and person
+        confirmed = basis == PERSON and person is True
         if not (trusted or confirmed):
             self.refused += 1
             raise Refused(f"not a trusted source identity and no person: {basis}")
-        after = replace(before, aliases=(*before.aliases, form))
+        if type(known) is not int or known < 1:
+            raise Refused("alias needs an availability episode")
+        if source is not None and not isinstance(source, Source):
+            raise Refused("expected a versioned source")
+        after = replace(before, aliases=(*before.aliases, Alias(form, known, source)))
         self._apply((before,), (after,), "add_form")
 
     def evidence(self, term: int, episode: int, words: tuple[int, int], text: str) -> dict:
@@ -140,11 +166,13 @@ class Vocabulary:
                 raise Refused("split the linked identity before separating individual aliases")
             after = replace(before, linked=None)
         else:
-            if form not in before.aliases:
-                raise Refused("not an alias of this term")
-            after = replace(before, aliases=tuple(a for a in before.aliases if a != form))
+            matches = [a for a in before.aliases if a.spelling == form]
+            if len(matches) != 1:
+                raise Refused("split needs one unambiguous alias")
+            alias = matches[0]
+            after = replace(before, aliases=tuple(a for a in before.aliases if a != alias))
             child = Term(self._next, before.show, before.dub, before.category, form,
-                         first=before.first, last=before.last)
+                         source=alias.source, first=max(alias.known, before.first), last=before.last)
         self._apply((before,), (after, child), "split")
         return child.id
 
@@ -153,22 +181,26 @@ class Vocabulary:
         return (t.show == show and t.dub == dub and t.first <= episode
                 and (t.last is None or episode <= t.last))
 
-    def candidates(self, show: str, dub: str, episode: int, spelling: str) -> tuple[int, ...]:
+    def candidates(self, show: str, dub: str, episode: int, spelling: str, *,
+                   live: set[Source] | None = None) -> tuple[int, ...]:
         """Every term in scope whose preferred spelling or alias is this spelling. A homonym gives two."""
+        live = set() if live is None else live
         return tuple(t.id for t in self.terms()
-                     if t.state != "excluded" and spelling in t.spellings()
+                     if t.state != "excluded" and spelling in t.spellings(episode, live)
                      and self.in_scope(t.id, show, dub, episode))
 
 
 def cases() -> dict[str, int]:
     """The synthetic cases from docs/VOCABULARY.md, counted."""
     out: dict[str, int] = {}
+    sources = {i: Source("catalog", str(i), "v1") for i in range(1, 9)}
+    live = set(sources.values())
 
     # homonyms: one spelling, two identities — no join, two candidates
     v = Vocabulary()
-    a = v.add("S", "en", "person", "Mira", source="Q1")
-    v.add("S", "en", "person", "Mira", source="Q2")
-    out["homonym_candidates"] = len(v.candidates("S", "en", 1, "Mira"))
+    a = v.add("S", "en", "person", "Mira", source=sources[1])
+    v.add("S", "en", "person", "Mira", source=sources[2])
+    out["homonym_candidates"] = len(v.candidates("S", "en", 1, "Mira", live=live))
     try:
         v.add_form(a, "Mira", basis="spelling")
     except Refused:
@@ -177,8 +209,8 @@ def cases() -> dict[str, int]:
 
     # shared surname: a sound key or a spelling joins nothing
     v = Vocabulary()
-    p = v.add("S", "en", "person", "Orrin Vess", source="Q3")
-    v.add("S", "en", "person", "Kira Vess", source="Q4")
+    p = v.add("S", "en", "person", "Orrin Vess", source=sources[3])
+    v.add("S", "en", "person", "Kira Vess", source=sources[4])
     for basis in ("sound", "spelling", "edit_distance"):
         try:
             v.add_form(p, "Vess", basis=basis)
@@ -188,21 +220,21 @@ def cases() -> dict[str, int]:
 
     # reboot: another show is another record; alternate dub: another scope
     v = Vocabulary()
-    v.add("S", "en", "title", "Nightguard", source="Q5")
-    out["reboot_candidates"] = len(v.candidates("OtherShow", "en", 1, "Nightguard"))
-    out["alt_dub_candidates"] = len(v.candidates("S", "de", 1, "Nightguard"))
-    out["dub_scope_ok"] = len(v.candidates("S", "en", 1, "Nightguard"))
+    v.add("S", "en", "title", "Nightguard", source=sources[5])
+    out["reboot_candidates"] = len(v.candidates("OtherShow", "en", 1, "Nightguard", live=live))
+    out["alt_dub_candidates"] = len(v.candidates("S", "de", 1, "Nightguard", live=live))
+    out["dub_scope_ok"] = len(v.candidates("S", "en", 1, "Nightguard", live=live))
 
     # spoiler boundary: first applicable episode
     v = Vocabulary()
     v.add("S", "en", "person", "Tavi", first=7)
-    out["spoiler_before"] = len(v.candidates("S", "en", 6, "Tavi"))
-    out["spoiler_after"] = len(v.candidates("S", "en", 7, "Tavi"))
+    out["spoiler_before"] = len(v.candidates("S", "en", 6, "Tavi", live=live))
+    out["spoiler_after"] = len(v.candidates("S", "en", 7, "Tavi", live=live))
 
     # merge and split round trip, revision keeps the state before
     v = Vocabulary()
-    x = v.add("S", "en", "group", "Nightguard", source="Q6")
-    y = v.add("S", "en", "group", "Night Guard", source="Q7")
+    x = v.add("S", "en", "group", "Nightguard", source=sources[6])
+    y = v.add("S", "en", "group", "Night Guard", source=sources[7])
     v.merge(x, y, person=True)
     out["after_merge"] = len(v.terms())
     v.split(x, "Night Guard", person=True)
@@ -211,11 +243,11 @@ def cases() -> dict[str, int]:
 
     # exclude and take back restores the state
     v = Vocabulary()
-    t = v.add("S", "en", "place", "North Vale", source="Q8")
+    t = v.add("S", "en", "place", "North Vale", source=sources[8])
     v.exclude(t)
-    out["excluded_candidates"] = len(v.candidates("S", "en", 1, "North Vale"))
+    out["excluded_candidates"] = len(v.candidates("S", "en", 1, "North Vale", live=live))
     v.take_back(v.changes()[-1].revision)
-    out["take_back_candidates"] = len(v.candidates("S", "en", 1, "North Vale"))
+    out["take_back_candidates"] = len(v.candidates("S", "en", 1, "North Vale", live=live))
     return out
 
 

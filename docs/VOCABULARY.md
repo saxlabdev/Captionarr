@@ -30,6 +30,25 @@ A form joins a term only when one of these says so:
 
 Never: edit distance, sound key, a shared spelling alone (homonyms), a translation, or a generated subtitle. Reboots and alternate dubs are separate identities: the same title in another show or another performance is another record. When a provider record changes or its permission is withdrawn, the forms that came from it stop applying; the revision history stays.
 
+### When an alias can be suggested
+
+Run `python3 -B -m unittest tests.test_study_aliases` to compare the
+[vocabulary prototype](../tools/study_vocabulary.py) with the
+[retrieval experiment](../tools/study_term_retrieval.py) on synthetic examples.
+An alias first known in episode 8 stays hidden in episode 7 even if the character
+appeared in episode 1. Provider evidence also requires a current match on provider,
+record and revision. Each query supplies permissions again. Omitting them hides
+provider evidence. Personal forms still need a known episode.
+
+A merge keeps each record's source. A split carries the alias date and source to
+the new proposal. If two observations share a spelling, splitting by spelling alone
+is refused. Undo restores records without restoring old permissions.
+
+The vocabulary prototype lists proposals for review. The retrieval experiment
+requires approval. Their agreement tests compare approved records with the same
+scope and spelling. The fixture supplies permission decisions and dates. It does
+not reconstruct historical approvals or contact providers.
+
 ## Evidence is about one occurrence
 
 - A correction is evidence about a particular occurrence: the episode, the place in the transcript (word numbers), what was written before and after, and who changed it.
