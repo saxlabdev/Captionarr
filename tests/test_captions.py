@@ -84,6 +84,15 @@ class Judging(unittest.TestCase):
         self.assertFalse(captions.whole(HEARD, Track("beside", 0, twice), SPANS))
         self.assertFalse(captions.whole(HEARD[:150], track(CLOSE, "beside"), SPANS))
 
+    def test_text_must_reach_half_of_the_two_minute_parts(self):
+        words = tuple(spoken(meant(DUB)))
+        self.assertGreaterEqual(captions.spread(words, LENGTH), captions.SPREAD)
+        early = tuple((t, w) for t, w in words if t < 5 * captions.PART)
+        self.assertLess(captions.spread(early, LENGTH), captions.SPREAD)
+        self.assertTrue(captions.whole(HEARD, track(meant(DUB)), SPANS))
+        with unittest.mock.patch.object(captions, "spread", return_value=0.42):
+            self.assertFalse(captions.whole(HEARD, track(meant(DUB)), SPANS))
+
     def test_a_translation_has_to_belong_to_this_episode(self):
         whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
         # The names of a show are in all its episodes, but not at the same moments
