@@ -91,6 +91,25 @@ Per-show counts omit zero buckets. Rates are fractions or null for no scorable m
 
 **Evidence inventory.** [recognition.py](../captionarr/recognition.py) exposes stored words and requests. [repair.py](../captionarr/repair.py) exposes readings for known decisions. [render.py](../captionarr/render.py) can return an omission map during rendering. The printed filter totals do not reconstruct that map. A current glossary or an intended hint list cannot establish historical selection, permission or prompt truncation.
 
+### Extract outcomes from finished ASS dialogue
+
+[study_ass_terms.py](../tools/study_ass_terms.py) is a separate, read-only diagnostic for a single frozen episode. It derives the final wording and identifies output mentions without a hand-written row for each occurrence. The [synthetic tests](../tests/test_study_ass_terms.py) include repeated names, simultaneous speakers, split and joined cards, aliases and timing gaps.
+
+```sh
+python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json --style Dialogue --reference-style Default
+```
+
+Freeze the output, cut, time origin, dialogue styles and independent judging list before opening the reference. The list is a JSON object such as `{"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}`. Use the same list on both sides. A listed spelling may belong to only one identity, ignoring case. The program never builds a vocabulary from the answer file. Keep inputs private. The CLI prints counts and rates only. Invalid input returns 2 with a generic error.
+
+Optionally add `--first first.ass --first-style Default` for an earlier subtitle with the same timing origin. Use a frozen, unedited first hearing for recognition comparisons. Otherwise changes describe only the difference from that earlier subtitle. When omitted, the first stage and change counts are unknown. Repeat style flags for multiple dialogue styles. Without a style, mixed-style files are rejected. Use the actual style names in each file.
+
+1. Extract visible dialogue independently using the caption scorer's ASS filters. Report excluded events and words. Find the longest listed spelling per turn, including wrapped lines. Internal punctuation matters. Outer sentence marks are outside the spelling. A name split across separate events is outside this first extractor's vocabulary match. Ordinary uses of listed words can still count.
+2. Group cues that overlap in time. Align words in playback order with unit edit costs. An accepted alias is one term. Match or substitute only across overlapping cue times. A unique deletion inside a paired window counts as absent. This says nothing about whether anyone spoke the word.
+3. Leave a whole window unresolved if it has no counterpart, overlapping cues on either side, tied best alignments or more than 250,000 word pairs. Count listed outputs there as ambiguous. In resolved windows count a name replacing an ordinary word or inserted separately as unmatched. A name replacing another name is one substitution.
+4. Join independently aligned first and final results by reference word position. The exact rate excludes unresolved mentions. Always inspect the denominator, unresolved reasons, ambiguous outputs and exclusions. A shifted cut can make even a unique match misleading.
+
+This measures agreement on a supplied list. It cannot establish what the recognizer was prompted with, what repair changed or why an omission occurred. Those fields stay unknown. Use the snapshot contract above for those stages. Keep this diagnostic separate from official scores and the broader proxy.
+
 ## Experiments in dependency order
 
 | Work | Comparison | Stop or proceed |
