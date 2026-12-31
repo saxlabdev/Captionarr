@@ -169,6 +169,22 @@ two mentions of Alden elsewhere outrank one nearby Mira. Local order gains one h
 relevant and loses one when Alden is relevant. Report both gains and displacements alongside
 unrelated hints. These are spelling counts per window. They cannot establish subtitle accuracy.
 
+#### Read the per-show results
+
+The [synthetic examples](../tests/test_study_local_hints.py) call `freeze(plans, budget=..., count=...)`
+before passing any labels to `coverage(frozen, labels)`. Each plan supplies the replay arguments for
+one episode with `windows` replacing `window`. Use nonoverlapping half-open integer ranges and the
+same budget and counter throughout. Keep the frozen orders private. Each label pairs a
+`(show, dub, episode, start, end)` key with a set of relevant spellings. An empty set confirms that
+none are relevant. An absent key leaves the window unscored. Duplicate and unmatched labels fail.
+
+Reports follow the first appearance of each show and dub in the plan. `windows` counts all windows.
+`no_translation` counts windows from episodes without any translation text, including unlabelled
+windows. Each order's `empty` count covers labelled windows with no hints. Coverage divides total
+relevant hits by total relevant spellings across labelled windows. With a zero denominator it is
+unavailable. A spelling counts once per window. Each order compares with the preceding one, so
+history can displace a hit gained by local ranking even when history matches the episode result.
+
 Keep the experiment synthetic until the #409 baseline, approved cohort and independent review
 of the limits are in place. No recognition pass, provider calls or production changes.
 

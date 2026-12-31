@@ -74,3 +74,84 @@ def compare(before, after, relevant):
     left, right = set(before), set(after)
     return dict(relevant=len(right & relevant), unrelated=len(right - relevant),
                 gained=len((right - left) & relevant), displaced=len((left - right) & relevant))
+
+
+@dataclass(frozen=True, repr=False)
+class _Window:
+    key: tuple[str, str, int, int, int]
+    no_translation: bool
+    orders: tuple[tuple[str, ...], ...]
+
+
+_ARMS = ("episode", "local", "history")
+
+
+def freeze(plans, *, budget, count):
+    """Run one plan per episode under a shared budget. Keep the resulting tuple private."""
+    seen, frozen = set(), []
+    for plan in plans:
+        inputs = dict(plan)
+        windows = sorted(tuple(w) for w in inputs.pop("windows"))
+        episode = (inputs["show"], inputs["dub"], inputs["episode"])
+        if (not windows or episode in seen or type(episode[2]) is not int or episode[2] < 1
+                or not all(isinstance(s, str) and s.strip() for s in episode[:2])):
+            raise ValueError("invalid or duplicate episode")
+        seen.add(episode)
+        # A generator must not silently run dry after the first window.
+        for name in ("terms", "lines", "hearing", "corrections"):
+            inputs[name] = tuple(inputs[name])
+        inputs["live"] = frozenset(inputs["live"])
+        no_translation = not any(s.text.strip() for s in inputs["lines"])
+        previous = 0
+        for start, end in windows:
+            if type(start) is not int or type(end) is not int or start < previous or end <= start:
+                raise ValueError("invalid or overlapping windows")
+            previous = end
+            result = replay(**inputs, window=(start, end), budget=budget, count=count)
+            frozen.append(_Window((*episode, start, end), no_translation, tuple(result[k] for k in _ARMS)))
+    if not frozen:
+        raise ValueError("empty plan")
+    return tuple(frozen)
+
+
+def coverage(frozen, labels):
+    """Return anonymous show/dub reports in first appearance order. Only labelled windows score."""
+    answers, reports, seen = {}, {}, set()
+    for key, relevant in labels:
+        if (not isinstance(key, tuple) or len(key) != 5 or not all(type(n) is int for n in key[2:])
+                or not all(isinstance(s, str) for s in key[:2]) or key in answers
+                or not isinstance(relevant, (set, frozenset))
+                or not all(isinstance(s, str) and s.strip() for s in relevant)):
+            raise ValueError("invalid or duplicate answer")
+        answers[key] = frozenset(relevant)
+    for item in frozen:
+        if item.key in seen:
+            raise ValueError("duplicate frozen window")
+        seen.add(item.key)
+        scope = item.key[:2]
+        if scope not in reports:
+            reports[scope] = dict(windows=0, no_translation=0, unlabelled=0, relevant=0)
+            for arm in _ARMS:
+                reports[scope][arm] = dict(relevant=0, unrelated=0, gained=0, displaced=0, empty=0)
+        report = reports[scope]
+        report["windows"] += 1
+        report["no_translation"] += item.no_translation
+        relevant = answers.pop(item.key, None)
+        if relevant is None:
+            report["unlabelled"] += 1
+            continue
+        report["relevant"] += len(relevant)
+        before = item.orders[0]
+        for arm, order in zip(_ARMS, item.orders, strict=True):
+            totals = report[arm]
+            totals["empty"] += not order
+            for metric, value in compare(before, order, relevant).items():
+                totals[metric] += value
+            before = order
+    if answers:
+        raise ValueError("answer outside frozen plan")
+    for report in reports.values():
+        for arm in _ARMS:
+            totals = report[arm]
+            totals["coverage"] = totals["relevant"] / report["relevant"] if report["relevant"] else None
+    return list(reports.values())
