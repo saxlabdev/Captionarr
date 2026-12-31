@@ -191,7 +191,7 @@ protected choice or a failed check. No subtitle is written and no score enables 
 
 ## What a series should remember
 
-Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured need remains. Keep three things separate.
+Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured need remains. Keep three things separate. The sketch for [#411](https://github.com/saxlabdev/Captionarr/issues/411) is in [VOCABULARY.md](VOCABULARY.md).
 
 - **Identity.** A local term belongs to a show, performance and applicable episode range. Distinguish characters, places, groups, titles, abilities, objects, events and phrases. Record source identity, provider, revision and permission. A shared surname, edit distance or [sound key](https://github.com/saxlabdev/Captionarr/issues/384#issuecomment-8242002900) cannot establish identity.
 - **Evidence.** Keep verified spellings, aliases, pronunciation, mishearings, first known appearance and co-occurrences with their origins. An earlier verified correction can suggest a candidate. It cannot replace every similar sound. Never use a later episode to explain an earlier one in a chronological test.
@@ -199,9 +199,45 @@ Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured 
 
 For example, “Nightguard” may be a group and “night god” two ordinary words. Prior approved mentions and the current scene may help retrieve the group. The sound and context still have to support that particular occurrence. If both readings remain plausible, preserve the hearing for review.
 
+### Test when a spelling becomes available
+
+Run `python3 -B -m unittest tests.test_study_term_retrieval` for the
+[synthetic retrieval experiment](../tools/study_term_retrieval.py) in #411.
+A character appears in episode 1. An independently approved alias becomes available
+in episode 8. A correction verified during episode 8 can first suggest a candidate
+in episode 9. A later verification delays that suggestion further. Word positions
+are zero-based with an exclusive end. Check the exact original words and transcript
+revision before reusing the correction.
+
+The fixture supplies pre-confirmed links, approval dates in episode order and a set
+of permitted source revisions. It assumes these inputs are trustworthy. It returns
+every matching identity for review, including ties. It cannot establish provider
+trust, infer links, reconstruct past approvals, write subtitles or measure accuracy.
+Revoking the preferred spelling's source suppresses the whole candidate until review.
+Revoking an alias source alone removes that evidence.
+
 ### Wiki boundaries
 
 Keep decisions 0012 and 0021 in force. Fandom remains opt-in, single-user, page names only and never redistributed. Existing show matching and request limits stay intact. Test relationships such as affiliations, places and appearance ranges first with synthetic facts or separately authorized local material. Measure each feature against page names alone. This proposal adds no provider, scraping, shipped data or permission. No private show names, text, audio, prompts, paths or persistent identifiers in public reports.
+
+### Exercise reversible choices on a disposable transcript
+
+Run `python3 -B -m unittest tests.test_study_history` for the [history experiment](../tools/study_history.py).
+It starts with five identical words. A viewer selects the first, third and fifth for a two-word spelling.
+The test wraps the result at three widths and checks all five positions. Taking back those selections
+preserves a later edit to the second word. Restoring the original snapshot instead restores every
+choice and the original rendered bytes at the original width. Both operations append a revision.
+A stale revision, mismatched transcript or invalid position rejects the entire batch.
+
+One history covers one show, dub, episode and frozen transcript. An explicit merge links a pair
+with equal episode ranges. Each retains its own approvals, exclusions and edits after merge and
+split. The preview checks current eligibility again after any restore. The fixture supplies that
+eligibility. A second fixture passes single-word edits to the ASS renderer in memory.
+It checks the transcript key and all original words before preparing readings. At widths 20, 32
+and 42 it checks every cue against its source positions, reads back the serialized dialogue and
+compares the complete bytes after undo with the original render at each width. The fixture trusts
+the supplied transcript key for timing identity. Persistent history, larger groups, the editor
+and undo against externally edited files still need separate verification.
 
 ## Review and release
 

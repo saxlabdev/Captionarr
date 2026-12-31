@@ -1,0 +1,58 @@
+# Series vocabulary — sketch (#411)
+
+Design sketch for [#411](https://github.com/saxlabdev/Captionarr/issues/411), part of [#408](https://github.com/saxlabdev/Captionarr/issues/408). Nothing here is stored or built yet: a synthetic prototype and independent review come before any storage change.
+
+It extends the three things that [GLOSSARY.md](GLOSSARY.md#what-a-series-should-remember) keeps apart — identity, evidence, choice — over `glossary`, `shownames`, `lookup` and `names.hint`.
+
+## Identity
+
+One term, one record. A term belongs to a show and a dub, and to an episode range when it applies only there.
+
+| field | meaning |
+| --- | --- |
+| local id | a number inside one installation; never printed or sent |
+| category | person, place, organisation, title, ability, object, event, phrase |
+| preferred spelling | what is shown by default |
+| aliases | other accepted forms (case, punctuation, romanisation variants from the same identity) |
+| pronunciation | optional hint; never decides identity |
+| known mishearings | wrong forms; only ever proposed for repair |
+| scope | show; dub; first and last applicable episode |
+| source | provider, its record id, revision and the permission it was read under |
+| state | proposed, approved or excluded |
+| revision | every change keeps the state before it, who changed it and why |
+
+## Joining forms
+
+A form joins a term only when one of these says so:
+
+- **a trusted source identity** — two names carry the same provider record (one Wikidata item, one wiki page, one ANN entry);
+- **a person** — an explicit merge, recorded as a revision.
+
+Never: edit distance, sound key, a shared spelling alone (homonyms), a translation, or a generated subtitle. Reboots and alternate dubs are separate identities: the same title in another show or another performance is another record. When a provider record changes or its permission is withdrawn, the forms that came from it stop applying; the revision history stays.
+
+## Evidence is about one occurrence
+
+- A correction is evidence about a particular occurrence: the episode, the place in the transcript (word numbers), what was written before and after, and who changed it.
+- A verified mishearing becomes a candidate for review. It never authorises a global replacement.
+- A generated subtitle is not independent proof of anything.
+- A chronological test never uses a later episode to explain an earlier one: a term's applicable range starts where it first appears, so a spoiler boundary holds.
+
+## Choice and undo
+
+A person can approve, exclude, take back, merge and split within the scope. Each change is a new revision; the original observation stays, and the revision that applied is recorded. Taking back restores the state before it.
+
+The editor checks stay as [GLOSSARY.md](GLOSSARY.md#review-and-release) states: changing three of five matching mentions must survive reflow, and undo must restore the original bytes.
+
+## Synthetic cases before storage
+
+- homonyms: one spelling, two identities — no join; each occurrence asks;
+- shared surnames: two families — no join;
+- reboot: same title, another show — separate records;
+- alternate dub: same show, another performance — separate scope;
+- stale lookup: the provider record changed or the permission went — its forms no longer apply;
+- spoiler boundary: a term first appears at episode N — nothing from N+1 decides episode N;
+- merge and split round trip; exclude and take back; every revision keeps the state before it.
+
+## Not decided here
+
+The storage schema and its migration (a separate proposal, reversible, with privacy boundaries); the editor surface ([#402](https://github.com/saxlabdev/Captionarr/issues/402)); sources, permissions and redistribution (decisions 0012 and 0021 stand); and whether any of it is built at all unless a measured need remains ([#408](https://github.com/saxlabdev/Captionarr/issues/408)).
