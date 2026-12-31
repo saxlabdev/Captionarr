@@ -149,9 +149,9 @@ The saved first request does not prove which names reached a second hearing. Sec
 ### Compare vocabulary order on synthetic windows (#412)
 
 Run `python3 -B -m unittest tests.test_study_local_hints`. The [replay](../tools/study_local_hints.py)
-uses one show, dub and episode per call. All three orders start with the same approved, permitted
+uses one show, dub and episode per call. All five orders start with the same approved, permitted
 whole spellings. Use the same time unit for the window, translation and unchanged first hearing.
-Only fully contained spans count as local. With no translation all three lists stay empty.
+Only fully contained spans count as local. With no translation all five lists stay empty.
 
 1. **Episode** uses `names.hint` on the episode translation. The fixture supplies no other episodes'
    translations, partial names or aliases. This is a controlled comparison of ordering.
@@ -161,6 +161,18 @@ Only fully contained spans count as local. With no translation all three lists s
    earlier episodes. Check transcript revision and original word positions. Abstain when the
    hearing already matches a preferred spelling or more than one identity fits. Never add a name
    from outside the episode list or change the hearing.
+4. **Relationship** starts over from local order. A unique direct match can promote a related
+   episode name after the direct matches. No second hop is allowed.
+5. **Appearance** also starts from local order. Promote an eligible episode name after the direct
+   matches when the current episode is inside its documented appearance range.
+
+For the [synthetic wiki tests](../tests/test_study_wiki_signals.py), supply `relations` and
+`appearances` with show, dub, identity numbers, availability episode and source revision.
+Only `fact_sources` permits these observations. A name permission in `live` alone is insufficient.
+Use invented facts only. Neither ordering reads wiki pages or changes the page-name-only boundary.
+Both preserve the order of direct local matches, including when those matches fill the budget.
+Compare each independently with local order. An appearance range is a ranking hint, never proof
+that someone spoke a name.
 
 Each arm stops at the first complete prompt prefix over budget. Tests use deterministic stand-ins
 for token counts. A model comparison would require its exact tokenizer. Freeze all orders before
@@ -182,7 +194,7 @@ Reports follow the first appearance of each show and dub in the plan. `windows` 
 `no_translation` counts windows from episodes without any translation text, including unlabelled
 windows. Each order's `empty` count covers labelled windows with no hints. Coverage divides total
 relevant hits by total relevant spellings across labelled windows. With a zero denominator it is
-unavailable. A spelling counts once per window. Each order compares with the preceding one, so
+unavailable. A spelling counts once per window. Local compares with episode order. Each extra signal compares with local order, so
 history can displace a hit gained by local ranking even when history matches the episode result.
 
 Keep the experiment synthetic until the #409 baseline, approved cohort and independent review
