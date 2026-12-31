@@ -3,10 +3,12 @@
 The supplied first hearing never changes. No answers are accepted by replay.
 """
 
+import hashlib
 from dataclasses import dataclass
+from pathlib import Path
 
 from captionarr import glossary, names
-from tools.study_term_retrieval import candidates
+from tools.study_term_retrieval import Source, available, candidates
 
 
 @dataclass(frozen=True)
@@ -14,6 +16,43 @@ class Span:
     start: int
     end: int
     text: str
+
+
+def model_counter(folder, model):
+    """Load only the local tokenizer bytes pinned by the provisioning catalogue."""
+    from tools.provision_model import MODELS
+
+    expected = MODELS.get(model, {}).get("files", {}).get("tokenizer.json")
+    if not expected:
+        raise ValueError("unknown speech tokenizer")
+    try:
+        with (Path(folder) / "tokenizer.json").open("rb") as stream:
+            data = stream.read(expected[0] + 1)
+    except OSError:
+        raise ValueError("unreadable speech tokenizer") from None
+    if (len(data), hashlib.sha256(data).hexdigest()) != expected:
+        raise ValueError("tokenizer differs from the frozen model")
+    try:
+        import tokenizers
+    except ImportError:
+        raise RuntimeError("install the pinned speech tokenizer") from None
+    pins = Path(__file__).resolve().parents[1] / "requirements-speech.txt"
+    if f"tokenizers=={tokenizers.__version__}" not in pins.read_text(encoding="utf-8").splitlines():
+        raise RuntimeError("tokenizer version differs from the speech requirements")
+    # Parse the verified buffer, never reopen a path that may have changed.
+    tokenizer = tokenizers.Tokenizer.from_buffer(data)
+
+    def count(prompt):
+        return len(tokenizer.encode(prompt, add_special_tokens=False).ids)
+
+    return count
+
+
+def freeze_model(plans, folder, model):
+    """Use one verified tokenizer and Captionarr's production limit for all orders."""
+    from captionarr.whisper import ROOM
+
+    return freeze(plans, budget=ROOM, count=model_counter(folder, model))
 
 
 def _fit(order, budget, count):
@@ -27,7 +66,53 @@ def _fit(order, budget, count):
     return tuple(order)
 
 
-def replay(*, show, dub, episode, terms, lines, hearing, window, corrections, live, transcripts, budget, count):
+@dataclass(frozen=True, repr=False)
+class Relation:
+    show: str
+    dub: str
+    anchor: int
+    target: int
+    known: int
+    source: Source
+
+
+@dataclass(frozen=True, repr=False)
+class Appearance:
+    show: str
+    dub: str
+    target: int
+    first: int
+    last: int
+    known: int
+    source: Source
+
+
+def _signals(local, nearby, lookup, show, dub, episode, relations, appearances, fact_sources):
+    """Only rank eligible episode names. Neither signal can introduce a new anchor."""
+    identities = {}
+    for text in local:
+        ids = lookup(text)
+        if len(ids) == 1:
+            identities[text] = next(iter(ids))
+    anchors = {i for text, i in identities.items() if text in nearby}
+
+    def allowed(fact):
+        return (fact.show == show and fact.dub == dub
+                and available(fact.known, episode, fact.source, fact_sources))
+
+    related = {r.target for r in relations if allowed(r) and r.anchor in anchors}
+    present = {a.target for a in appearances if allowed(a) and 1 <= a.first <= episode <= a.last}
+
+    def prioritize(targets):
+        direct = [text for text in local if text in nearby]
+        rest = [text for text in local if text not in nearby]
+        return direct + sorted(rest, key=lambda text: identities.get(text) not in targets)
+
+    return prioritize(related), prioritize(present)
+
+
+def replay(*, show, dub, episode, terms, lines, hearing, window, corrections, live, transcripts, budget, count,
+           relations=(), appearances=(), fact_sources=frozenset()):
     """Compare orders for one half-open window, restricted to the episode's approved whole names."""
     start, end = window
     if not 0 <= start < end or type(budget) is not int or budget < 0:
@@ -65,8 +150,9 @@ def replay(*, show, dub, episode, terms, lines, hearing, window, corrections, li
         return len(ids) == 1 and bool(ids & verified)
 
     history = sorted(local, key=lambda text: not promote(text))
-    return {label: _fit(sequence, budget, count)
-            for label, sequence in (("episode", order), ("local", local), ("history", history))}
+    related, present = _signals(local, nearby, lookup, show, dub, episode, relations, appearances, fact_sources)
+    orders = dict(episode=order, local=local, history=history, relationship=related, appearance=present)
+    return {label: _fit(sequence, budget, count) for label, sequence in orders.items()}
 
 
 def compare(before, after, relevant):
@@ -83,7 +169,7 @@ class _Window:
     orders: tuple[tuple[str, ...], ...]
 
 
-_ARMS = ("episode", "local", "history")
+_ARMS = ("episode", "local", "history", "relationship", "appearance")
 
 
 def freeze(plans, *, budget, count):
@@ -101,6 +187,8 @@ def freeze(plans, *, budget, count):
         for name in ("terms", "lines", "hearing", "corrections"):
             inputs[name] = tuple(inputs[name])
         inputs["live"] = frozenset(inputs["live"])
+        for name in ("relations", "appearances", "fact_sources"):
+            inputs[name] = tuple(inputs.get(name, ()))
         no_translation = not any(s.text.strip() for s in inputs["lines"])
         previous = 0
         for start, end in windows:
@@ -141,13 +229,13 @@ def coverage(frozen, labels):
             report["unlabelled"] += 1
             continue
         report["relevant"] += len(relevant)
-        before = item.orders[0]
-        for arm, order in zip(_ARMS, item.orders, strict=True):
+        orders = dict(zip(_ARMS, item.orders, strict=True))
+        for arm, order in orders.items():
+            before = orders["episode" if arm in ("episode", "local") else "local"]
             totals = report[arm]
             totals["empty"] += not order
             for metric, value in compare(before, order, relevant).items():
                 totals[metric] += value
-            before = order
     if answers:
         raise ValueError("answer outside frozen plan")
     for report in reports.values():
