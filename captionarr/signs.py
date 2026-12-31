@@ -202,7 +202,7 @@ def revision(lines: Sequence[Line]) -> str:
 
 def _laid(text: str) -> tuple[str, ...] | None:
     """Its lines, or ``None`` if the top cannot hold them."""
-    if (few := breaks.lines(text.split(), WIDTH, WIDTH)) is not None:
+    if (few := breaks.lines(text.split(), WIDTH)) is not None:
         return few
     many = textwrap.wrap(text, WIDTH, break_long_words=False, break_on_hyphens=False)
     return tuple(many) if len(many) <= ROWS and max(map(len, many)) <= WIDTH else None

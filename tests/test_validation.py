@@ -36,12 +36,22 @@ class Validation(Fresh):
 
     def test_what_is_left_out_for_a_silent_translation_is_checked_too(self):
         words, silent = recognition.words_of(self.store, self.transcript), ((0.0, 20.0),)
-        narrow = render.Layout(width=8, single=8)  # more than one subtitle
+        narrow = render.Layout(width=8)  # more than one subtitle
         with mock.patch.object(render, "_sung", side_effect=lambda _, made, given: made[:1] if given == silent else []):
             whole, data = (render.ass(render.finished(words, (), narrow, 20, silent=x)[0]) for x in ((), silent))
             self.assertEqual(self.check(data=data, silent=silent, layout=narrow).reason, "verified")
             self.assertEqual(self.check(data=data, layout=narrow).reason, "invalid_output")
             self.assertEqual(self.check(data=whole, silent=silent, layout=narrow).reason, "invalid_output")
+
+    def test_what_the_translation_puts_together_is_checked_too(self):
+        text = "Stay down. They have already seen us.".split()
+        words = [Word(word, 1 + n * 0.4, 1.3 + n * 0.4) for n, word in enumerate(text)]
+        heard, together = self.heard(words=words), ((1.0, 3.7),)
+        apart, one = (render.ass(render.finished(words, duration=20, together=x)[0]) for x in ((), together))
+        self.assertNotEqual(apart, one)
+        self.assertEqual(self.check(transcript=heard, data=one, together=together).reason, "verified")
+        self.assertEqual(self.check(transcript=heard, data=one).reason, "invalid_output")
+        self.assertEqual(self.check(transcript=heard, data=apart, together=together).reason, "invalid_output")
 
     def test_words_that_nobody_said_may_be_left_out_and_no_others(self):
         words, layout = recognition.words_of(self.store, self.transcript), render.Layout(opening=5)

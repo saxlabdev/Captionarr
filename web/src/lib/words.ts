@@ -201,7 +201,7 @@ const LINES: Record<string, string> = {
 	sign_out_everywhere: 'Sign-out everywhere',
 	reset: 'Reset on the computer',
 	allow: 'Sharing allowed',
-	forbid: 'Sharing stopped',
+	forbid: 'Sharing turned off',
 	send: 'Something was sent',
 	answer: 'Question answered'
 };

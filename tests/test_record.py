@@ -128,7 +128,7 @@ class Upgrade(Case):
         token = self.ready()
         path = self.folder / access.NAME
         with contextlib.closing(sqlite3.connect(path)) as db:
-            db.executescript("DROP TABLE permission; PRAGMA user_version = 1")
+            db.executescript("DROP TABLE permission; DROP TABLE answered; PRAGMA user_version = 1")
         (self.folder / record.NAME).unlink()
         again = self.another()
         self.assertIsNotNone(again.check(token))

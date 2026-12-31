@@ -15,6 +15,10 @@ from collections.abc import Callable, Sequence
 ENDS = ".!?…"
 STUB = 2  # a subtitle of so few words that stops in mid-sentence ...
 STUB_COST = 3.0  # ... costs this much, because captions show 1 in 1,000
+# What a translation adds to the score of the end of a sentence: where it has this sentence and the next in one line, and
+# where it does not. Both numbers were chosen on the captions of development shows.
+TOGETHER, SEPARATE = -3.0, 1.0
+NEAR = 0.15  # seconds. The middle of a sentence may be this far outside the line
 
 _CLOSERS = "\"'”’)]}*"
 _EDGE = ".,!?…;:\"'“”‘’()[]{}—–-"
@@ -131,8 +135,17 @@ def _facts(before, after, pause, left, right, words_left, words_right) -> dict[s
     return facts
 
 
-def scores(words: Sequence[str], times: Sequence[tuple[float, float]]) -> list[float]:
-    """The score of starting a new subtitle at each word; the first has none, so it is 0."""
+def _in_one(left: tuple[float, float], right: tuple[float, float], together: Sequence[tuple[float, float]]) -> bool:
+    """Whether one line of the translation was up in the middle of both sentences."""
+    a, b = sum(left) / 2, sum(right) / 2
+    return any(start - NEAR <= a <= end + NEAR and start - NEAR <= b <= end + NEAR for start, end in together)
+
+
+def scores(
+    words: Sequence[str], times: Sequence[tuple[float, float]], together: Sequence[tuple[float, float]] = ()
+) -> list[float]:
+    """The score of starting a new subtitle at each word; the first has none, so it is 0. ``together`` is what
+    ``render.together`` gave for the translation. Without it only the words and their times count."""
     count = len(words)
     offset = [0]
     for word in words:
@@ -149,7 +162,11 @@ def scores(words: Sequence[str], times: Sequence[tuple[float, float]]) -> list[f
             words[i - 1], words[i], max(times[i][0] - times[i - 1][1], 0.0),
             offset[i] - offset[a] - 1, offset[z + 1] - offset[i] - 1, i - a, z - i + 1,
         )  # fmt: skip
-        out.append(WEIGHTS["always"] + sum(WEIGHTS.get(name, 0.0) * value for name, value in facts.items()))
+        score = WEIGHTS["always"] + sum(WEIGHTS.get(name, 0.0) * value for name, value in facts.items())
+        if together and ends_sentence(words[i - 1]):
+            sides = (times[a][0], times[i - 1][1]), (times[i][0], times[z][1])
+            score += TOGETHER if _in_one(*sides, together) else SEPARATE
+        out.append(score)
     return out
 
 
@@ -158,13 +175,14 @@ def choose(
     times: Sequence[tuple[float, float]],
     longest: int,
     fits: Callable[[int, int], bool],
+    together: Sequence[tuple[float, float]] = (),
 ) -> list[tuple[int, int]]:
     """The subtitles as ``(first, last + 1)`` places in ``words``.
 
     ``fits(i, j)`` says whether words ``i`` to ``j - 1`` may share one of at most ``longest`` characters. A single
     word always may."""
     count = len(words)
-    score = scores(words, times)
+    score = scores(words, times, together)
     best, start = [0.0] + [float("-inf")] * count, [0] * (count + 1)
     for j in range(1, count + 1):
         size = -1
@@ -200,19 +218,14 @@ def _line_score(left: Sequence[str], right: Sequence[str]) -> float:
     return score - abs(sizes[0] - sizes[1]) * 0.25 - (10.0 if sizes[0] > sizes[1] else 0.0)
 
 
-def lines(words: Sequence[str], width: int, single: int) -> tuple[str, ...] | None:
-    """One line, or two of at most ``width`` characters, or ``None`` if they do not fit.
-
-    Text of up to ``single`` characters stays on one line. Longer text that would fit on one is broken only where that
-    reads well."""
+def lines(words: Sequence[str], width: int) -> tuple[str, ...] | None:
+    """One line, or two of at most ``width`` characters where it reads best, or ``None`` if they do not fit."""
     text = " ".join(words)
-    if len(text) <= single or len(words) == 1:
-        return (text,) if len(text) <= width else None
+    if len(text) <= width:
+        return (text,)
     options = []
     for i in range(1, len(words)):
         pair = " ".join(words[:i]), " ".join(words[i:])
         if max(map(len, pair)) <= width:
             options.append((_line_score(words[:i], words[i:]), -i, pair))
-    if options and (len(text) > width or max(options)[0] >= -100.0):
-        return max(options)[2]
-    return (text,) if len(text) <= width else None
+    return max(options)[2] if options else None

@@ -27,7 +27,7 @@ Send the minimum needed for the stage:
 
 - **speech:** the selected dub recording, cut into pieces;
 - **repair:** every line of the subtitle, the translated lines of the same moment with at most 300 characters for each, and the names of the episode that the second hearing was given. That is subtitle text leaving the machine — never a line of a reference caption, which is banned absolutely below — and operator consent names it. No title, number of an episode or time is sent.
-- **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id). Where no number is known, AniList may get the title and year of the show instead ([decision 0018](DECISIONS.md)).
+- **names:** the term, its candidates and a **public catalogue identifier** for the show (for example an AniDB, AniList or Wikidata id). Where no number is known, AniList may get the title and year of the show instead ([decision 0018](DECISIONS.md)). Fandom gets guesses at the address of a wiki, made of the show's titles, and names of its characters ([decision 0021](DECISIONS.md)).
 
 Never send a hidden reference caption, another episode, a local library identity — a path, an item id, a file name, a hostname or an email. The reference ban is absolute and is checked before a request is built, not after. The distinction that matters for names: a public identifier that anyone can look up is allowed; anything that identifies *this* installation or *this* file is not.
 

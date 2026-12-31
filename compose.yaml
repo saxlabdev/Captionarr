@@ -9,7 +9,7 @@
 #
 # If the speech model is missing from the models folder, the container fetches it once from Hugging Face, about 2 GB.
 # Until it is there the healthcheck fails.
-# Apart from that it connects only to what you allow on the page Access. OpenRouter, which repairs misheard lines, is needed:
+# Apart from that it connects only to what you allow on the page Access or in the question after the setup. OpenRouter, which repairs misheard lines, is needed:
 # put your key there into config/openrouter.key. It runs run_library.py, which makes nothing until you say so
 # (docs/install.md). The other tools run through it:
 #

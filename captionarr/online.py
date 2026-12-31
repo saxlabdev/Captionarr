@@ -9,6 +9,7 @@ from __future__ import annotations
 import email.utils
 import http.client
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -28,12 +29,13 @@ LONGEST = 86400.0
 class Unanswered(Exception):
     """There was no answer that can be used. ``wait`` is how many seconds not to ask again. With ``whole`` that is for
     everything at this service, and else only for the same question. ``status`` is the number it answered with, if it
-    did, and ``sent`` whether it may have got the question."""
+    did, and ``sent`` whether it may have got the question. ``moved`` is the computer below the same address that it
+    names instead."""
 
     def __init__(self, reason: str, wait: float = LATER, whole: bool = True, status: int | None = None,
-                 sent: bool = True):  # fmt: skip
+                 sent: bool = True, moved: str | None = None):  # fmt: skip
         super().__init__(reason)
-        self.whole, self.status, self.sent = whole, status, sent
+        self.whole, self.status, self.sent, self.moved = whole, status, sent, moved
         self.wait = min(max(wait, 60.0), LONGEST)
 
 
@@ -52,12 +54,28 @@ def _wait(headers) -> float:
         return LATER
 
 
+BELOW = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"  # one part of the name of a computer
+
+
+def _moved(share: Share, headers) -> str | None:
+    """Where it went, if that is covered by the same permission. Whoever asks decides whether to ask there."""
+    if not share.address.startswith("*."):
+        return None
+    found = re.match(rf"https://({BELOW}){re.escape(share.address[1:])}(?=/|$)", headers.get("Location") or "")
+    return found[1] if found else None
+
+
 def get(sharing: Sharing, share: Share, path: str, query: dict, accept: str, post: bool = False,
-        key: str | None = None, timeout: float = TIMEOUT) -> bytes:  # fmt: skip
+        key: str | None = None, timeout: float = TIMEOUT, at: str | None = None) -> bytes:  # fmt: skip
     """With ``post`` the query is sent as JSON, which some services want. ``key`` goes into the header and
-    into no message. Raises ``Refused`` without a permission, and
+    into no message. ``at`` is the computer below an address with ``*.``. Raises ``Refused`` without a permission, and
     :class:`Unanswered` for everything that goes wrong."""
-    url, headers, body = f"{SCHEME}://{share.address}{path}", {"User-Agent": AGENT, "Accept": accept}, None
+    address = share.address
+    if (at is not None) != address.startswith("*.") or (at is not None and not re.fullmatch(BELOW, at)):
+        raise ValueError("this address does not belong to the permission")
+    if at is not None:
+        address = at + address[1:]
+    url, headers, body = f"{SCHEME}://{address}{path}", {"User-Agent": AGENT, "Accept": accept}, None
     if post:
         headers["Content-Type"], body = "application/json", json.dumps(query).encode()
     else:
@@ -73,7 +91,8 @@ def get(sharing: Sharing, share: Share, path: str, query: dict, accept: str, pos
             with error:
                 whole = error.code in (429, 503) or "Retry-After" in error.headers
                 wait = _wait(error.headers) if whole or error.code < 500 else SOON
-                raise Unanswered(f"the service answered {error.code}", wait, whole, error.code) from None
+                raise Unanswered(f"the service answered {error.code}", wait, whole, error.code,
+                                 moved=_moved(share, error.headers)) from None  # fmt: skip
         except urllib.error.URLError as error:  # before the question was sent as a whole
             raise Unanswered(f"no answer: {type(error).__name__}", SOON, whole=False, sent=False) from None
         except (OSError, http.client.HTTPException, ValueError) as error:

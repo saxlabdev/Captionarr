@@ -152,11 +152,11 @@ A language model at [OpenRouter](https://openrouter.ai) repairs misheard lines. 
 
 1. Make a key at OpenRouter and put some credit on the account.
 2. Write the key into `config/openrouter.key`, so that only you can read it.
-3. Allow OpenRouter on the page Access of the [web interface](#the-web-interface).
+3. Allow OpenRouter in the [web interface](#the-web-interface). It asks after the first setup, and the page Access can change it later.
 
 The dashboard and the log say it when one of these is missing.
 
-**What leaves the machine: only what you allow on the page Access.** OpenRouter gets the lines of the subtitle, the translation of the same moment and the names of the episode, but no title and no file name. There is no telemetry and no update check. `onnxruntime`, which finds the pauses, would report to Microsoft by itself; Captionarr turns that off before it loads it. A missing speech model is fetched from Hugging Face, which sees your address and which model it is.
+**What leaves the machine: only what you allow on the page Access or in the question after the setup.** OpenRouter gets the lines of the subtitle, the translation of the same moment and the names of the episode, but no title and no file name. There is no telemetry and no update check. `onnxruntime`, which finds the pauses, would report to Microsoft by itself; Captionarr turns that off before it loads it. A missing speech model is fetched from Hugging Face, which sees your address and which model it is.
 
 ## The web interface
 
@@ -167,7 +167,7 @@ docker compose --profile web up -d web
 docker compose logs web          # shows the setup code
 ```
 
-Open <http://127.0.0.1:8686/> on the same computer, type the code and choose a password. A code works once and for an hour; `docker compose restart web` prints a new one until there is a password. Then it asks once whether it may look up character names online.
+Open <http://127.0.0.1:8686/> on the same computer, type the code and choose a password. A code works once and for an hour; `docker compose restart web` prints a new one until there is a password. Then it asks whether it may use OpenRouter for the repair and look up character names online, and it asks again until you answer. An installation from before this question sees it once after an update. Update the worker and the web interface together, with `docker compose --profile web up -d --build`: an older one cannot read the login of a newer one.
 
 - **It needs a library** in `/config/state`, which the Captionarr container makes at its first start. Until then it tries again, and the log says so.
 - **A forgotten password:** `docker compose exec web python3 -m captionarr.access /config/state reset` ends every session and prints a new code.
@@ -208,7 +208,7 @@ No library folder may lie inside another, and a folder keeps its kind. A new fol
 
 **Why a video has no subtitle** is on the page Library, with the number of videos for each reason. The page Questions shows what waits for your answer: unclear names, which sound is the English dub, and shows that may not be anime.
 
-**Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access, Captionarr looks up the names of your shows. AniList gets the title of a show that has no number there. For a large library this can take an hour or two, once. Each episode is then heard a second time, about half a minute more on a graphics card and much longer on a processor. A subtitle that is there already stays as it is. If a name was found in a wrong spelling, open its show in the Library: under Names you can correct it or leave it out.
+**Names of characters** are often misheard. If you allow Wikidata, Anime News Network and AniList on the page Access, Captionarr looks up the names of your shows. AniList gets the title of a show that has no number there. For a large library this can take an hour or two, once. Each episode is then heard a second time, about half a minute more on a graphics card and much longer on a processor. A subtitle that is there already stays as it is. Places, groups and terms are only in the fan wiki of a show. That one is a permission of its own on the page Access, for an installation with one user, because the terms of Fandom forbid programs that read it. Captionarr then finds the wiki by itself. If a name was found in a wrong spelling, open its show in the Library: under Names you can correct it or leave it out.
 
 **Subtitles next to the videos,** where a player looks for them: put `--beside` in place of `/config/subtitles` in the `command` of `compose.yaml` (on Unraid in "Post Arguments"), and give the container the videos without `:ro`. `remove_subtitles.py /config/state --remove` takes back every one that nobody changed.
 

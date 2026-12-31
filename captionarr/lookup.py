@@ -1,4 +1,4 @@
-"""The character names of a show from Wikidata, Anime News Network (ANN) and AniList (decisions 0015 and 0018).
+"""The names of a show from Wikidata, Anime News Network (ANN), AniList and its fan wiki (decisions 0015, 0018 and 0021).
 
     look_up    asks for every show that is new or has new episodes, one request after another
     states     what is known of each show, and why one has no names
@@ -8,12 +8,13 @@
 
 Only a show with a video that gets a subtitle, or that may once it is read, is asked for. Wikidata gets its public
 number and says which entry of ANN belongs to it. AniList gets a number too, or else the title and year, and only a work
-with the same ones counts. ANN and AniList have an entry for each season, so their links to sequels are followed.
+with the same ones counts. Fandom comes last: the characters that the others gave prove which wiki it is. ANN and AniList have an entry for each season, so their links to sequels are followed.
 Nothing here starts by itself, and nothing changes a subtitle.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -23,21 +24,24 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 
-from . import glossary, library, online, sharing
+from . import fandom, glossary, library, online, sharing
 from .access import Refused
 from .store import Store, _writing
 
-WIKIDATA, ANN, ANILIST = "wikidata", "ann", "anilist"
-SHARES = {WIKIDATA: sharing.WIKIDATA, ANN: sharing.ANN, ANILIST: sharing.ANILIST}
+WIKIDATA, ANN, ANILIST, FANDOM = "wikidata", "ann", "anilist", "fandom"
+SHARES = {WIKIDATA: sharing.WIKIDATA, ANN: sharing.ANN, ANILIST: sharing.ANILIST, FANDOM: sharing.FANDOM}
 PAGES = {
     WIKIDATA: "https://www.wikidata.org/wiki/{}",
     ANN: "https://www.animenewsnetwork.com/encyclopedia/anime.php?id={}",
     ANILIST: "https://anilist.co/anime/{}",
+    FANDOM: "https://{}.fandom.com",
 }
 WEEK = 7 * 86400.0
 PACE = 1.1  # seconds between two requests to one service. ANN asks for one
 AT_ANILIST = "anilist:"  # before its numbers, where those of ANN stand alone
-SLOWER = {ANILIST: 2}  # it takes 30 in a minute now
+KIND = "#"  # between a wiki and "place", "group" or "term". A person has none
+TITLED = "title:"  # before the other titles that AniList has
+SLOWER = {ANILIST: 2, FANDOM: 0.3}  # AniList takes 30 in a minute now, and a wiki needs up to 180 requests
 BUSY = 60.0  # seconds after which a request of a process that ended is no longer waited for, or after a failure
 ENTRIES = 12  # of ANN or AniList for one show
 TRIES = 3  # with an apostrophe put back
@@ -69,12 +73,18 @@ class Name:
     @property
     def page(self) -> str:
         """The entry it is from. ANN has to be named with this link wherever its names are shown."""
-        return PAGES[self.service].format(self.entry)
+        return PAGES[self.service].format(self.entry.partition(KIND)[0])
+
+    @property
+    def whole(self) -> bool:
+        """No person, so a part of it that stands alone means nothing: "Royal" of a "Royal Pavilion"."""
+        return KIND in self.entry
 
 
 @dataclass(frozen=True)
 class _Show:
     id: int
+    title: str
     numbers: tuple[tuple[str, str], ...]  # property of Wikidata and value
     anilist: tuple  # what AniList is asked with: a number, or the title, the year and whether it is a film
     episodes: frozenset[str]
@@ -106,7 +116,7 @@ def _shows(store: Store) -> list[_Show]:
             title, year = store.db.execute("SELECT title, year FROM show WHERE id = ?", (show,)).fetchone()
             by = next(((p, int(ids[p])) for p in ("anilist", "mal") if re.fullmatch(r"\d{1,9}", ids.get(p, ""))), None)
             by = by or ("title", title, year, all(films))
-            out.append(_Show(show, tuple(numbers), by, frozenset(f"{s}/{e}" for s, e in there)))
+            out.append(_Show(show, title, tuple(numbers), by, frozenset(f"{s}/{e}" for s, e in there)))
     return out
 
 
@@ -123,6 +133,12 @@ def _due(store: Store, show: _Show, service: str, by: list, now: float) -> bool:
         return True
     if service == WIKIDATA and last["answer"] in ("found", "none") and AT_ANILIST not in json.loads(last["leads"]):
         return True  # it is from a version that did not ask for the numbers of AniList
+    if service == ANILIST and last["answer"] in ("found", "none") and TITLED not in json.loads(last["leads"]):
+        return True  # nor did it keep the other titles
+    if service == FANDOM:
+        cast, known = _fandom_sources(names(store, show.id))
+        if json.loads(last["leads"]) != _fandom_leads(cast, known):
+            return True
     if json.loads(last["by"]) != by and (service != WIKIDATA or last["answer"] in ("unknown", "two_answers")):
         return True
     return not show.episodes <= set(json.loads(last["episodes"])) and not 0 <= now - last["created"] < WEEK
@@ -143,6 +159,15 @@ def _by(store: Store, show: _Show, service: str, permissions: sharing.Sharing, n
         return [list(n) for n in show.numbers]
     if service == ANN:
         return _entries(store, show.id, ANN)
+    if service == FANDOM:
+        if not permissions.allows(SHARES[FANDOM]):
+            return []
+        if permissions.allows(SHARES[ANILIST]) and _due(store, show, ANILIST, _by(store, show, ANILIST, permissions, now), now):
+            return []  # it may still give the cast and other titles
+        last = _last(store, show.id, ANILIST)
+        titles = [lead.removeprefix(TITLED) for lead in json.loads(last["leads"]) if lead != TITLED] if last else []
+        cast, _ = _fandom_sources(names(store, show.id))
+        return list(dict.fromkeys([show.title, *titles])) if cast else []
     # A number of the library, or else one that Wikidata has, or else the title.
     if show.anilist[0] != "title":
         return list(show.anilist)
@@ -151,6 +176,20 @@ def _by(store: Store, show: _Show, service: str, permissions: sharing.Sharing, n
     if permissions.allows(SHARES[WIKIDATA]) and _due(store, show, WIKIDATA, _by(store, show, WIKIDATA, permissions, now), now):
         return []  # Wikidata may still have a number, and then no title is sent
     return list(show.anilist)
+
+
+def _fandom_sources(stored: tuple[Name, ...]) -> tuple[list[str], set[str]]:
+    """The cast that proves a wiki, and the spellings that can displace a redirect."""
+    found = [name for name in stored if name.service != FANDOM]
+    # AniList has the main characters first.
+    cast = [n.text for n in sorted(found, key=lambda n: n.service != ANILIST) if _latin(n.text)][: fandom.TITLES]
+    return cast, {n.text.casefold() for n in found}
+
+
+def _fandom_leads(cast: list[str], known: set[str]) -> list[str]:
+    """Remember which source names the wiki lookup used without storing a second copy of them."""
+    inputs = json.dumps([cast, sorted(known)]).encode()
+    return ["names:" + hashlib.sha256(inputs).hexdigest()]
 
 
 def _left(store: Store, service: str, now: float) -> float:
@@ -205,6 +244,8 @@ def states(store: Store, titles: bool = False) -> tuple[State, ...]:
 
 
 class _Asking:
+    show = 0  # the one that is asked for
+
     def __init__(self, store: Store, permissions: sharing.Sharing, get, clock, sleep):
         self.store, self.permissions, self.get, self.clock, self.sleep = store, permissions, get, clock, sleep
 
@@ -231,7 +272,12 @@ class _Asking:
         try:
             try:
                 return read(self.get(self.permissions, SHARES[service], path, query, accept, **how))
-            except (ValueError, KeyError, TypeError, AttributeError, LookupError, ET.ParseError, RecursionError):
+            except online.Unanswered as no:
+                if service == FANDOM and no.status in GONE:
+                    return no.moved  # which is an answer too: there is no such wiki, or it has another address
+                raise
+            except (ValueError, KeyError, TypeError, AttributeError, LookupError, ET.ParseError, RecursionError,
+                    OverflowError):  # fmt: skip
                 raise online.Unanswered("the answer has another form", whole=False) from None
         except online.Unanswered as no:
             wait = no.wait if no.whole else BUSY  # it may be this show alone that fails
@@ -239,6 +285,23 @@ class _Asking:
         finally:
             with _writing(self.store.db):
                 self._hold(service, self.clock() + wait)
+
+    def wiki(self, at: str, query: dict, read: Callable[[dict], object]) -> tuple[str, object] | None:
+        """See ``fandom.Ask``. A wiki that moved is followed."""
+        query = {"action": "query", "format": "json", "formatversion": 2} | query
+
+        def said(data: bytes) -> tuple[object]:
+            answer = json.loads(data)
+            if "error" in answer:  # it comes as if all were well, and must not look like an empty list
+                raise ValueError
+            return (read(answer),)
+
+        for _ in range(3):
+            answer = self.ask(FANDOM, "/api.php", query, "application/json", said, at=at)
+            if answer is None or isinstance(answer, tuple):
+                return answer and (at, answer[0])
+            at = answer
+        return None
 
     def query(self, text: str) -> list[dict[str, str]]:
         def read(data):
@@ -276,11 +339,12 @@ def _list(given) -> list:
     return given if isinstance(given, list) else []
 
 
+GONE = (301, 302, 307, 308, 404, 410)  # what an address without a wiki of its own answers
 GIVEN = {"title": "String", "mal": "Int", "id": "Int", "page": "Int"}
 FIND = """type: ANIME) {
     id format startDate { year } title { romaji english native } synonyms }"""
 CAST = """id: $id, type: ANIME) {
-    id relations { edges { relationType node { id type } } }
+    id title { romaji english } synonyms relations { edges { relationType node { id type } } }
     characters(page: $page, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
         pageInfo { hasNextPage } edges { node { name { full alternative } } } } }"""
 
@@ -378,8 +442,8 @@ def _apostrophes(title: str) -> list[str]:
     return [f"{title[:at]}'{title[at:]}" for at in ends]
 
 
-def _people(works: list[dict]) -> tuple[list[str], list[int], bool] | None:
-    """The names of one page, the sequels and prequels, and whether there is another page."""
+def _people(works: list[dict]) -> tuple[list[str], list[int], bool, list[str]] | None:
+    """The names of one page, the sequels and prequels, whether there is another page, and the titles of the work."""
     if not works:
         return None
     one, texts = works[0], []
@@ -391,7 +455,9 @@ def _people(works: list[dict]) -> tuple[list[str], list[int], bool] | None:
         if _at(link, "relationType") in ("SEQUEL", "PREQUEL") and _at(link, "node", "type") == "ANIME"
     ]  # fmt: skip
     links = [number for number in links if isinstance(number, int)]
-    return [t for t in _clean(texts) if _latin(t)], links, _at(one, "characters", "pageInfo", "hasNextPage") is True
+    titles = _texts(_at(one, "title", "romaji"), _at(one, "title", "english"), *_list(_at(one, "synonyms")))
+    titles = [t for t in _clean(titles) if _latin(t)]
+    return [t for t in _clean(texts) if _latin(t)], links, _at(one, "characters", "pageInfo", "hasNextPage") is True, titles
 
 
 def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]]]:
@@ -406,17 +472,47 @@ def _anilist(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str,
     else:
         todo = [value, *more][:ENTRIES]
     if kind != "anilist" and len(todo) != 1:
-        return "two_answers" if todo else "unknown", [], []
-    names, asked, there = [], [], False
+        return "two_answers" if todo else "unknown", [TITLED], []
+    names, asked, there, called = [], [], False, []
     while todo:
         entry, page = todo.pop(0), 1
         asked.append(entry)
         while page and (found := asking.works(CAST, _people, id=entry, page=page)):
-            there, (texts, links, more_pages) = True, found
+            there, (texts, links, more_pages, titles) = True, found
+            called = called or titles  # those of the first work, and not of its sequels
             names += [(str(entry), text) for text in texts]
             todo = [n for n in dict.fromkeys((*todo, *links)) if n not in asked][: ENTRIES - len(asked)]
             page = page + 1 if more_pages and page < PAGES_OF_ONE else 0
-    return "found" if names else "none" if there else "unknown", [], list(dict.fromkeys(names))[:MOST]
+    leads = [TITLED, *(TITLED + title for title in called)]
+    return "found" if names else "none" if there else "unknown", leads, list(dict.fromkeys(names))[:MOST]
+
+
+def _fandom(asking: _Asking, by: list) -> tuple[str, list[str], list[tuple[str, str]] | None]:
+    """The names in the lists of the wiki that has the show's characters, or None if the old ones stay."""
+    stored = names(asking.store, asking.show)
+    old = next((name.entry.partition(KIND)[0] for name in stored if name.service == FANDOM), None)
+    cast, known = _fandom_sources(stored)
+    leads = _fandom_leads(cast, known)
+    answered = set()
+
+    def ask(wiki: str, query: dict, read):
+        if answer := asking.wiki(wiki, query, read):
+            answered.add(wiki)
+        return answer
+
+    if (wiki := fandom.find(ask, by, cast, old)) is None:
+        # A wiki that is gone does not make its names wrong. One that has another cast does, and so has another title.
+        gone = old and old not in answered and json.loads(_last(asking.store, asking.show, FANDOM)["by"])[0] == by[0]
+        return "unknown", leads, None if gone else []
+    try:
+        found: dict[str, str] = {}
+        for kind, name in fandom.names(asking.wiki, wiki, known):
+            for text in filter(_latin, _clean([name])):
+                found.setdefault(text, kind)
+    except LookupError:  # it went away in the middle
+        raise online.Unanswered("the wiki is gone", whole=False) from None
+    entry = {kind: wiki if kind == fandom.PERSON else wiki + KIND + kind for kind in fandom.LISTS}
+    return "found" if found else "none", leads, [(entry[kind], text) for text, kind in found.items()][:MOST]
 
 
 def look_up(
@@ -433,12 +529,13 @@ def look_up(
     for show in _shows(store):
         if only is not None and show.id not in only:
             continue
-        for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann), (ANILIST, _anilist)):
+        for service, ask in ((WIKIDATA, _wikidata), (ANN, _ann), (ANILIST, _anilist), (FANDOM, _fandom)):
             by = _by(store, show, service, permissions, clock())
             if service in out_of_reach or not _due(store, show, service, by, clock()):
                 continue
             if _left(store, _of(service, show.id), clock()):
                 continue
+            asking.show = show.id
             try:
                 answer, leads, names = ask(asking, by)
             except (Refused, _Resting):
@@ -453,6 +550,9 @@ def look_up(
             now, last = clock(), _last(store, show.id, service)
             # A number that AniList lacks does not make names wrong that it gave for another number or the title.
             kept = service == ANILIST and answer == "unknown" and last is not None and last["answer"] == "found"
+            if kept:
+                leads = json.loads(last["leads"]) or leads
+            kept = kept or names is None
             with _writing(store.db):
                 store.db.execute(
                     "INSERT OR REPLACE INTO asked (show, service, by, episodes, answer, leads, created)"
@@ -464,7 +564,7 @@ def look_up(
                     store.db.execute("DELETE FROM show_name WHERE show = ? AND service = ?", (show.id, service))
                 store.db.executemany(
                     "INSERT INTO show_name (show, service, entry, text, created) VALUES (?, ?, ?, ?, ?)",
-                    [(show.id, service, entry, text, now) for entry, text in names],
+                    [(show.id, service, entry, text, now) for entry, text in names or ()],
                 )
             yield show.id, service, answer
 
@@ -479,8 +579,10 @@ def names(store: Store, show: int) -> tuple[Name, ...]:
 
 def spellings(store: Store, show: int, scope: glossary.Scope) -> tuple[glossary.Spelling, ...]:
     """Each spelling once, as a name of its own: no service says which of them are about the same one."""
-    texts = dict.fromkeys(n.text for n in names(store, show))
-    return tuple(glossary.Spelling(text, text, "wiki_metadata", scope) for text in texts)
+    whole: dict[str, bool] = {}
+    for n in names(store, show):
+        whole[n.text] = n.whole and whole.get(n.text, True)
+    return tuple(glossary.Spelling(text, text, "wiki_metadata", scope, whole=yes) for text, yes in whole.items())
 
 
 def forget(store: Store, service: str) -> None:
