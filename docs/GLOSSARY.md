@@ -43,6 +43,54 @@ Expected totals are seven reference occurrences, five scorable, two exact, one c
 
 **Decision after the count.** Rank recoverable occurrences by show, frequency and failure stage. Estimate an upper bound before buying another hearing. If there are no meaningful eligible cases, publish that result and stop that experiment.
 
+### Run the synthetic comparison
+
+[study_occurrences.py](../tools/study_occurrences.py) compares two **already aligned** JSON snapshots. It has no access to the library, the recognizer or the scorer's hidden tracks. The caller supplies timing and word anchors for the same cut and performance. The tool does not extract terms from ASS, infer alignment from raw speech or verify who spoke. This first contract is for synthetic tests. A private comparison still needs a reviewed extraction method and authorization.
+
+Run the [worked example and boundary cases](../tests/test_study_occurrences.py) from the repository root.
+
+```sh
+python3 -B -m unittest tests.test_study_occurrences
+python3 -B tools/study_occurrences.py evidence.json answers.json characters
+```
+
+For the second command, save the following as `evidence.json`. Each outer element is one show in manifest order. Its list contains every requested episode once. Use disposable episode keys unique across shows. The state is delivered, reused, held, failed, skipped, cancelled or pending. Only delivered and reused episodes carry rows.
+
+```json
+[[{"episode":"demo","state":"delivered","rows":[
+  {"ms":[500,900],"words":[2,4],"first":"north vale","final":"north vale","mention":true},
+  {"ms":[1200,1600],"words":[6,7],"selection":"sent","first":"Mirror","second":"Mira","repair":"Mira","final":"Mira","mention":true},
+  {"ms":[2200,2600],"words":[9,10],"first":"Mira","omission":"opening","final":""},
+  {"ms":[2900,3100],"words":[12,13],"final":"Tavi","mention":true}
+]}]]
+```
+
+Freeze the evidence before opening the separately held `answers.json`. Its rows name the accepted forms for each occurrence. No answer text may be used to generate a candidate, select hints or infer what was actually sent.
+
+```json
+[{"episode":"demo","rows":[
+  {"ms":[500,900],"words":[2,4],"forms":["North Vale"]},
+  {"ms":[1200,1600],"words":[6,7],"forms":["Mira"]},
+  {"ms":[2200,2600],"words":[9,10],"forms":["Mira"]}
+]}]
+```
+
+Expect three scorable references, one exact, one case only, one absent and one extra output. One correction helped and one previously correct mention was lost. The exact rate is one third. Use a separate invocation and separate files for the broader `proxy` lens. The lens argument labels supplied annotations and does not construct either list.
+
+| Evidence | Interpretation |
+| --- | --- |
+| `ms`, `words` | Half-open integer ranges from picture start in milliseconds and on a shared, zero-based word alignment. These are never cue numbers. Each row covers one span, including all words of a multiword name. Join split readings upstream. Use the same alignment for both files. |
+| `first`, `second`, `repair`, `final` | Observed wording at each stage. The second hearing is a proposal. Repair means the wording after decisions. Final is required. Null means unknown, an empty string means observed absence. Whitespace is normalized. Punctuation is significant. |
+| `mention` | Set true for every independently identified output term to count unmatched output. Other spans can carry ordinary words or empty output. Incomplete mention annotation undercounts extras. |
+| `selection` | Record the last verified evidence for this span using unavailable, permission, excluded, common, no_translation, unselected, selected, budget, sent or unknown. Budget means truncated. Sent requires the actual request. Without evidence tying a term to the span, leave it unknown. |
+| `omission` | For an absent final only, use voice, opening, repeat, stock or song from the original word indices where one filter explains the loss. Otherwise leave unknown. |
+
+Both ranges must overlap, with a unique match in each direction. Missing rows, unknown final text and ties remain unresolved. A known output term involved in a tie is ambiguous, never an extra. A missing reference file entry for delivered work increments `missing_reference`. Duplicate episode keys and answer episodes outside the manifest are errors.
+
+Per-show counts omit zero buckets. Rates are fractions or null for no scorable mentions. `changes` compares first with final. `first_divergence` and `last_loss` describe observed stages, never causation. A missing repair snapshot can hide a transition. `fixes_undone` requires a wrong first hearing, exact repair and wrong final. Stage and selection counts cover scorable references only. Reports omit wording, episode keys and paths. Keep the manifest private to interpret show order.
+
+**Evidence inventory.** [recognition.py](../captionarr/recognition.py) exposes stored words and requests. [repair.py](../captionarr/repair.py) exposes readings for known decisions. [render.py](../captionarr/render.py) can return an omission map during rendering. The printed filter totals do not reconstruct that map. A current glossary or an intended hint list cannot establish historical selection, permission or prompt truncation.
+
 ## Experiments in dependency order
 
 | Work | Comparison | Stop or proceed |
