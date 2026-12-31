@@ -162,12 +162,30 @@ Only fully contained spans count as local. With no translation all three lists s
    hearing already matches a preferred spelling or more than one identity fits. Never add a name
    from outside the episode list or change the hearing.
 
-Each arm stops at the first complete prompt prefix over budget. Tests use deterministic stand-ins
-for token counts. A model comparison would require its exact tokenizer. Freeze all orders before
+Each arm stops at the first complete prompt prefix over budget. Freeze all orders before
 using separate relevance labels. Compare episode to local and local to history. With one slot,
 two mentions of Alden elsewhere outrank one nearby Mira. Local order gains one hit when Mira is
 relevant and loses one when Alden is relevant. Report both gains and displacements alongside
 unrelated hints. These are spelling counts per window. They cannot establish subtitle accuracy.
+
+#### Match the local speech model’s budget
+
+For synthetic plans with a locally provisioned speech model, call
+`freeze_model(plans, folder, "large-v3")` with the actual catalogue name and the folder containing
+its `tokenizer.json`. The [replay](../tools/study_local_hints.py) checks the size and SHA-256 from
+the [catalogue](../tools/provision_model.py) and the library version from
+[requirements-speech.txt](../requirements-speech.txt). It loads the checked bytes once. It never
+downloads a file, loads model weights or starts recognition. This verifies the tokenizer only.
+
+All windows use Captionarr’s Whisper budget. Count the leading space and comma-separated names
+together without special tokens. A prefix exactly at the limit fits. An oversized prefix stops
+selection even if a later name is shorter. The [unit tests](../tests/test_study_hint_budget.py)
+use a deterministic substitute to exercise the boundary without optional dependencies.
+
+To reproduce the synthetic large-v3 check, use the ordered strings `Mira0` through `Mira99`
+without zero padding. With tokenizers 0.23.3, the first 67 names consumed 200 tokens and the
+first 68 consumed 203. Counting whitespace-separated words would admit all 100. This measures
+prompt capacity only.
 
 #### Read the per-show results
 
