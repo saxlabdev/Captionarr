@@ -11,6 +11,7 @@ import json
 import re
 import sqlite3
 import sys
+import unicodedata
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -46,6 +47,8 @@ def vocabulary(names):
         forms[name] = []
         for spelling in [name, *study.sequence(aliases)]:
             study.require(isinstance(spelling, str))
+            # Match the scorer's visible dialogue normalization before checking aliases for collisions.
+            spelling = re.sub("[‘’]", "'", unicodedata.normalize("NFKC", spelling))
             spelling = " ".join(spelling.split())
             study.require(spelling and WORD.search(spelling) and WORD.match(spelling) and spelling[-1].isalnum())
             study.require(terms.setdefault(spelling.lower(), name) == name)

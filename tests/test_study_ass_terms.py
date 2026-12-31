@@ -71,6 +71,19 @@ class Extraction(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(ass((3, 2, "Mira")), data, TERMS)
 
+    def test_glossary_and_dialogue_normalize_the_same_way(self):
+        ref = ass((1, 2, "Hello O’Brien."), (3, 4, "At Café."))
+        out = ass((1, 2, "Hello O'Brien."), (3, 4, "At Cafe\u0301."))
+        for names in ({"O’Brien": [], "Ｃａｆé": []}, {"Brian": ["O‘Brien"], "Place": ["Cafe\u0301"]}):
+            with self.subTest(names=names):
+                self.assertEqual(compare(out, ref, names)["outcomes"], {"exact": 2})
+
+    def test_collision_after_normalization_is_ambiguous(self):
+        data = ass((1, 2, "O'Brien"))
+        for names in ({"O’Brien": [], "O'Brien": []}, {"Café": [], "Other": ["Cafe\u0301"]}):
+            with self.assertRaises(ValueError):
+                compare(data, data, names)
+
     def test_cli_keeps_words_and_file_names_private(self):
         script = Path(__file__).resolve().parents[1] / "tools/study_ass_terms.py"
         with tempfile.TemporaryDirectory() as folder:

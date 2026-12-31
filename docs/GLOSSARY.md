@@ -99,7 +99,7 @@ Per-show counts omit zero buckets. Rates are fractions or null for no scorable m
 python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json --style Dialogue --reference-style Default
 ```
 
-Freeze the output, cut, time origin, dialogue styles and independent judging list before opening the reference. The list is a JSON object such as `{"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}`. Use the same list on both sides. A listed spelling may belong to only one identity, ignoring case. The program never builds a vocabulary from the answer file. Keep inputs private. The CLI prints counts and rates only. Invalid input returns 2 with a generic error.
+Freeze the output, cut, time origin, dialogue styles and independent judging list before opening the reference. The list is a JSON object such as `{"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}`. Use the same list on both sides. Spellings use the same Unicode NFKC normalization and straight apostrophes as visible dialogue. A normalized spelling may belong to only one identity, ignoring case. List possessive forms explicitly when they should count. The program never builds a vocabulary from the answer file. Keep inputs private. The CLI prints counts and rates only. Invalid input returns 2 with a generic error.
 
 Optionally add `--first first.ass --first-style Default` for an earlier subtitle with the same timing origin. Use a frozen, unedited first hearing for recognition comparisons. Otherwise changes describe only the difference from that earlier subtitle. Without either earlier evidence source, the first stage and change counts are unknown. Repeat style flags for multiple dialogue styles. Without a style, mixed-style files are rejected. Use the actual style names in each file.
 
