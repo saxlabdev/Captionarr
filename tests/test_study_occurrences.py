@@ -140,3 +140,30 @@ class Occurrences(unittest.TestCase):
     def test_a_word_still_displayed_cannot_be_marked_omitted(self):
         with self.assertRaises(ValueError):
             compare([span(0, final="Mira", omission="song")], [])
+
+
+class Coverage(unittest.TestCase):
+    def test_pair_outcomes_with_the_same_hint(self):
+        rows = [span(0, selection="sent", first="Mira", second="Mirror", repair="Mirror", final="Mirror"),
+                span(1, selection="budget", first="Mirror", repair="Mirror", final="Mirror"),
+                span(2, final="Mirror"), span(3, final=None)]
+        refs = [span(i, forms=["Mira"]) for i in range(4)]
+        report = compare(rows, refs)
+        self.assertEqual(report["different_paths"], {
+            "sent": {"exact/different/different": 1},
+            "budget": {"different/unknown/different": 1},
+            "unknown": {"unknown/unknown/unknown": 1}})
+        for selection, paths in report["different_paths"].items():
+            self.assertEqual(sum(paths.values()), report["different_by_selection"][selection])
+        self.assertEqual(report["scorable"], 3)
+
+    def test_unavailable_work_is_visible_without_changing_scores(self):
+        show = [episode([span(0, final="Mira")]), dict(episode="missing", state="reused", rows=[])]
+        refs = [answers([span(0, forms=["Mira"])])]
+        for state in ("held", "failed", "skipped", "pending", "cancelled"):
+            show.append(dict(episode=state, state=state))
+            refs.append(dict(episode=state, rows=[span(i, forms=["Mira"]) for i in range(2)]))
+        r = study([show], refs, "characters")["shows"][0]
+        self.assertEqual(r["excluded_references"], {item["state"]: 2 for item in show[2:]})
+        self.assertEqual(r["supplied_references"], 11)
+        self.assertEqual((r["references"], r["scorable"], r["missing_reference"], r["exact_rate"]), (1, 1, 1, 1))

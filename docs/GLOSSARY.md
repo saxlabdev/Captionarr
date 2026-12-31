@@ -87,6 +87,18 @@ Expect three scorable references, one exact, one case only, one absent and one e
 
 Both ranges must overlap, with a unique match in each direction. Missing rows, unknown final text and ties remain unresolved. A known output term involved in a tie is ambiguous, never an extra. A missing reference file entry for delivered work increments `missing_reference`. Duplicate episode keys and answer episodes outside the manifest are errors.
 
+Check coverage before comparing shows. `supplied_references` counts all supplied mentions. Subtract
+`excluded_references` by episode state to recover `references` for delivered or reused episodes.
+Subtract unresolved mentions to recover `scorable`. A held episode with ten supplied mentions adds
+ten exclusions and zero omissions. Missing answers have no known mention count.
+
+For different words only, `different_paths` groups counts by selection and then by the outcomes
+of first hearing, second hearing and repair, in that order. For example, `sent` with
+`exact/different/different` means the first hearing was correct, the alternative and repair were
+wrong and the final wording was different. It does not prove the alternative caused the loss.
+An unavailable stage stays `unknown`. Sum each selection's paths to recover its
+`different_by_selection` count. The ASS adapter has no selection evidence.
+
 Per-show counts omit zero buckets. Rates are fractions or null for no scorable mentions. `changes` compares first with final. `first_divergence` and `last_loss` describe observed stages, never causation. A missing repair snapshot can hide a transition. `fixes_undone` requires a wrong first hearing, exact repair and wrong final. Stage and selection counts cover scorable references only. Reports omit wording, episode keys and paths. Keep the manifest private to interpret show order.
 
 **Evidence inventory.** [recognition.py](../captionarr/recognition.py) exposes stored words and requests. [repair.py](../captionarr/repair.py) exposes readings for known decisions. [render.py](../captionarr/render.py) can return an omission map during rendering. The printed filter totals do not reconstruct that map. A current glossary or an intended hint list cannot establish historical selection, permission or prompt truncation.
