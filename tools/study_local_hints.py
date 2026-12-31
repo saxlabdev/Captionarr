@@ -3,7 +3,9 @@
 The supplied first hearing never changes. No answers are accepted by replay.
 """
 
+import hashlib
 from dataclasses import dataclass
+from pathlib import Path
 
 from captionarr import glossary, names
 from tools.study_term_retrieval import candidates
@@ -14,6 +16,43 @@ class Span:
     start: int
     end: int
     text: str
+
+
+def model_counter(folder, model):
+    """Load only the local tokenizer bytes pinned by the provisioning catalogue."""
+    from tools.provision_model import MODELS
+
+    expected = MODELS.get(model, {}).get("files", {}).get("tokenizer.json")
+    if not expected:
+        raise ValueError("unknown speech tokenizer")
+    try:
+        with (Path(folder) / "tokenizer.json").open("rb") as stream:
+            data = stream.read(expected[0] + 1)
+    except OSError:
+        raise ValueError("unreadable speech tokenizer") from None
+    if (len(data), hashlib.sha256(data).hexdigest()) != expected:
+        raise ValueError("tokenizer differs from the frozen model")
+    try:
+        import tokenizers
+    except ImportError:
+        raise RuntimeError("install the pinned speech tokenizer") from None
+    pins = Path(__file__).resolve().parents[1] / "requirements-speech.txt"
+    if f"tokenizers=={tokenizers.__version__}" not in pins.read_text(encoding="utf-8").splitlines():
+        raise RuntimeError("tokenizer version differs from the speech requirements")
+    # Parse the verified buffer, never reopen a path that may have changed.
+    tokenizer = tokenizers.Tokenizer.from_buffer(data)
+
+    def count(prompt):
+        return len(tokenizer.encode(prompt, add_special_tokens=False).ids)
+
+    return count
+
+
+def freeze_model(plans, folder, model):
+    """Use one verified tokenizer and Captionarr's production limit for all orders."""
+    from captionarr.whisper import ROOM
+
+    return freeze(plans, budget=ROOM, count=model_counter(folder, model))
 
 
 def _fit(order, budget, count):
