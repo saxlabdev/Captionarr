@@ -93,6 +93,12 @@ class Judging(unittest.TestCase):
         with unittest.mock.patch.object(captions, "spread", return_value=0.42):
             self.assertFalse(captions.whole(HEARD, track(meant(DUB)), SPANS))
 
+    def test_parts_are_whole_and_words_outside_the_video_do_not_count(self):
+        pair = ((0.0, "a"), (130.0, "b"))
+        self.assertEqual(captions.spread(pair, 240.0), 1.0)
+        self.assertEqual(captions.spread(((-5.0, "a"), (300.0, "b")), 240.0), 0.0)
+        self.assertEqual(captions.spread((*pair, (250.0, "c")), 240.0), 1.0)
+
     def test_a_translation_has_to_belong_to_this_episode(self):
         whole = lambda lines: captions.whole(HEARD, track(lines, "beside"), SPANS)
         # The names of a show are in all its episodes, but not at the same moments
