@@ -118,3 +118,62 @@ class Capitalization(unittest.TestCase):
             result = subprocess.run([sys.executable, script, plan, key], capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertNotIn(b"Private", result.stderr)
+
+
+class LaterEpisodes(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.plan, self.key = self.base / "plan", self.base / "withheld"
+        self.inputs, refs = [], []
+        for n in range(1, 5):
+            data = subtitle(f"Tell mira about atlas and tavi {n}.")
+            digest = hashlib.sha256(data).hexdigest()
+            self.inputs.append(dict(file=f"in{n}", sha256=digest, episode=n))
+            refs.append(dict(file=f"ref{n}", sha256=digest))
+            (self.base / f"in{n}").write_bytes(data)
+            (self.base / f"ref{n}").write_bytes(data.replace(b"mira", b"Mira").replace(b"tavi", b"Tavi"))
+        self.key.write_text(json.dumps(dict(names={"Mira": [], "atlas": [], "Tavi": []}, references=refs[::-1])))
+
+    def study(self, **options):
+        plan = dict(choices("Tavi"), episodes=self.inputs, chronological=True)
+        self.plan.write_text(json.dumps(plan | options))
+        return run(self.plan, self.key)
+
+    def test_only_later_episodes_benefit_and_ordinary_words_can_be_damaged(self):
+        self.inputs[0]["approve_after"] = ["Mira", "Atlas"]
+        self.inputs[2]["withdraw_after"] = ["Atlas"]
+        report = self.study()
+        self.assertEqual(report["counts"]["words_fixed"], 7)
+        self.assertEqual(report["counts"]["words_damaged"], 2)
+        delta = report["after_review"]
+        self.assertEqual((delta["words_fixed"], delta["words_damaged"]), (3, 2))
+        self.assertEqual((delta["terms_fixed"], delta["terms_damaged"]), (3, 2))
+        self.assertEqual(delta["episodes_both"], 2)
+        self.assertEqual((delta["episodes_helped"], delta["episodes_harmed"]), (3, 2))
+        self.assertEqual(report["wer_before"], report["wer_after"])
+        self.assertNotIn("Mira", json.dumps(report))
+
+    def test_approval_in_final_episode_never_applies_backwards(self):
+        self.inputs[-1]["approve_after"] = ["Mira"]
+        report = self.study()
+        self.assertEqual(report["counts"]["words_fixed"], 4)
+        self.assertEqual(report["after_review"]["words_fixed"], 0)
+
+    def test_revoke_and_approve_again_without_overriding_protection(self):
+        self.inputs[0]["approve_after"] = ["Mira", "Atlas"]
+        self.inputs[1]["withdraw_after"] = ["Mira"]
+        self.inputs[2]["approve_after"] = ["Mira"]
+        delta = self.study(excluded=["Atlas"])["after_review"]
+        self.assertEqual((delta["words_fixed"], delta["words_damaged"]), (2, 0))
+
+    def test_explicit_mode_order_and_valid_review_required(self):
+        self.inputs[0]["approve_after"] = ["Mira"]
+        with self.assertRaises(ValueError):
+            self.study(chronological=False)
+        for order in ([2, 1, 3, 4], [1, 2, 2, 4], [True, 2, 3, 4]):
+            with self.assertRaises(ValueError):
+                self.study(episodes=[dict(i, episode=n) for i, n in zip(self.inputs, order)])
+        for decision in (dict(approve_after=["Mira", "Mira"]), dict(withdraw_after=["Unknown"]),
+                         dict(approve_after=["MIRA", "Mira"]), dict(approve_after=["Tavi Vale"])):
+            with self.assertRaises(ValueError):
+                self.study(episodes=[self.inputs[0] | decision, *self.inputs[1:]])

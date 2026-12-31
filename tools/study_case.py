@@ -176,34 +176,80 @@ def read_styles(item):
     return styles
 
 
+def _review(item, active, fixed):
+    """Only decisions supplied by the fixture can update the next episode's spelling list."""
+    withdrawn = set()
+    for name in sequence(item.get("withdraw_after", [])):
+        require(isinstance(name, str) and name in active)
+        withdrawn.add(words(name))
+        active.remove(name)
+    for name in sequence(item.get("approve_after", [])):
+        require(isinstance(name, str) and name.strip() == name and words(name))
+        spelling = words(name)
+        # A new longest match must never suppress or alter a baseline edit.
+        require(fixed.isdisjoint(spelling) and spelling not in withdrawn)
+        require(all(words(other) != spelling for other in active))
+        active.append(name)
+
+
 def run(plan_path, key_path):
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    chronological = plan.get("chronological", False)
+    require(type(chronological) is bool)
+    active, previous, delta = [], 0, Counter()
+    fixed = {word for spelling in rules(plan)[0] for word in spelling}
     frozen, counts = {}, Counter()
     for item in sequence(plan["episodes"]):
         data = (plan_path.parent / item["file"]).read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         require(digest == item["sha256"] and digest not in frozen)
         styles = read_styles(item)
-        trial, decisions = replay(data, plan, styles)
-        frozen[digest] = data, trial, styles
+        if chronological:
+            require(type(item["episode"]) is int and item["episode"] > previous)
+            previous = item["episode"]
+        else:
+            require("approve_after" not in item and "withdraw_after" not in item)
+        baseline, decisions = replay(data, plan, styles)
+        trial = baseline
+        if active:
+            trial, decisions = replay(data, dict(plan, approved=plan["approved"] + active), styles)
+        frozen[digest] = data, baseline, trial, styles
+        if chronological:
+            _review(item, active, fixed)
         counts.update(decisions)
     require(frozen)
 
     # Nothing in the withheld file participates in choosing spellings.
     key = json.loads(key_path.read_text(encoding="utf-8"))
     for item in sequence(key["references"]):
-        data, trial, styles = frozen.pop(item["sha256"])
+        data, baseline, trial, styles = frozen.pop(item["sha256"])
         reference = (key_path.parent / item["file"]).read_bytes()
         counts.update(evaluate(data, trial, reference, key["names"], styles, read_styles(item)))
+        if chronological:
+            paired = evaluate(baseline, trial, reference, key["names"], styles, read_styles(item))
+            for metric in ("words_fixed", "words_damaged", "terms_fixed", "terms_damaged",
+                           "changed_unaligned", "changed_still_wrong"):
+                delta[metric] += paired[metric]
+            helped = paired["words_fixed"] > 0
+            harmed = paired["words_damaged"] > 0
+            delta["episodes_helped"] += helped
+            delta["episodes_harmed"] += harmed
+            delta["episodes_both"] += helped and harmed
     require(not frozen)
 
     def rate(n, d):
         return counts[n] / counts[d] if counts[d] else None
 
-    return {"counts": counts, "wer_before": rate("word_errors", "reference_words"),
-            "wer_after": rate("word_errors", "reference_words"),
-            "capitalization": {k: rate("case_" + k, "aligned") for k in ("before", "after")},
-            "exact_terms": {k: rate("exact_" + k, "terms_scored") for k in ("before", "after")}}
+    report = {
+        "counts": counts, "wer_before": rate("word_errors", "reference_words"),
+        "wer_after": rate("word_errors", "reference_words"),
+        "capitalization": {k: rate("case_" + k, "aligned") for k in ("before", "after")},
+        "exact_terms": {k: rate("exact_" + k, "terms_scored") for k in ("before", "after")},
+    }
+
+    if chronological:
+        report["after_review"] = delta
+    return report
 
 
 def main():
