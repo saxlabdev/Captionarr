@@ -1,4 +1,4 @@
-"""Disposable series vocabulary experiment for #411. Run tests.test_study_vocabulary.
+"""Disposable series vocabulary experiment for #411. Run tests.test_study_term_retrieval.
 
 Inputs are synthetic, pre-linked facts. A fixture author supplies trusted identity
 links, current permissions and transcript revisions. No identity inference,

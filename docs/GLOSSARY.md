@@ -201,8 +201,8 @@ For example, “Nightguard” may be a group and “night god” two ordinary wo
 
 ### Test when a spelling becomes available
 
-Run `python3 -B -m unittest tests.test_study_vocabulary` for the
-[synthetic retrieval experiment](../tools/study_vocabulary.py) in #411.
+Run `python3 -B -m unittest tests.test_study_term_retrieval` for the
+[synthetic retrieval experiment](../tools/study_term_retrieval.py) in #411.
 A character appears in episode 1. An independently approved alias becomes available
 in episode 8. A correction verified during episode 8 can first suggest a candidate
 in episode 9. A later verification delays that suggestion further. Word positions

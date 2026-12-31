@@ -3,7 +3,7 @@
 import unittest
 from dataclasses import replace
 
-from tools.study_vocabulary import Correction, Form, Source, Term, candidates
+from tools.study_term_retrieval import Correction, Form, Source, Term, candidates
 
 
 class Vocabulary(unittest.TestCase):
