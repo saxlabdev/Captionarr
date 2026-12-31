@@ -3,7 +3,7 @@
 import unittest
 from dataclasses import replace
 
-from tools.study_local_hints import Span, compare, replay
+from tools.study_local_hints import Span, compare, coverage, freeze, replay
 from tools.study_term_retrieval import Correction, Source, Term
 
 
@@ -88,3 +88,86 @@ class LocalHints(unittest.TestCase):
                         dict(lines=[Span(20, 15, "Mira")])):
             with self.assertRaises(ValueError):
                 self.run_trial(**changes)
+
+
+class Coverage(unittest.TestCase):
+    def setUp(self):
+        self.source = Source("private-provider", "1", "v1")
+        self.a = Term(1, "Private Show", "en", 1, 12, "Alden", 1, "approved", self.source)
+        self.b = replace(self.a, identity=2, preferred="Mira")
+        self.plan = dict(show=self.a.show, dub="en", episode=4, terms=[self.a, self.b],
+                         lines=[Span(0, 10, "Alden Alden"), Span(10, 20, "Mira")],
+                         hearing=[], windows=[(10, 20)], corrections=[], live={self.source}, transcripts={})
+        self.key = (self.a.show, "en", 4, 10, 20)
+
+    def freeze(self, *plans):
+        return freeze(plans, budget=1, count=lambda prompt: len(prompt.split()))
+
+    def test_opposing_results_stay_separate_and_private(self):
+        other = dict(self.plan, dub="alt", terms=[replace(t, dub="alt") for t in (self.a, self.b)])
+        third = dict(self.plan, show="Other", terms=[replace(t, show="Other") for t in (self.a, self.b)])
+        frozen = self.freeze(self.plan, other, third)
+        self.plan["lines"].clear()
+        labels = [(("Other", "en", 4, 10, 20), set()),
+                  (("Private Show", "alt", 4, 10, 20), {"Alden"}), (self.key, {"Mira"})]
+        reports = coverage(frozen, labels)
+        self.assertEqual([r["local"]["coverage"] for r in reports], [1, 0, None])
+        self.assertEqual([r["local"]["gained"] for r in reports], [1, 0, 0])
+        self.assertEqual([r["local"]["displaced"] for r in reports], [0, 1, 0])
+        self.assertEqual(reports[2]["local"]["unrelated"], 1)
+        for word in ("Private", "Other", "alt", "Mira", "Alden"):
+            self.assertNotIn(word, str(reports))
+            self.assertNotIn(word, repr(frozen))
+
+    def test_missing_labels_are_not_negatives_and_rates_use_totals(self):
+        plan = dict(self.plan, windows=[(0, 10), (10, 20), (20, 30)])
+        answers = [(self.key, {"Mira", "Alden"}), (("Private Show", "en", 4, 0, 10), {"Alden"})]
+        report, = coverage(self.freeze(plan), answers)
+        self.assertEqual((report["windows"], report["unlabelled"], report["relevant"]), (3, 1, 3))
+        self.assertEqual(report["local"]["coverage"], 2/3)
+        self.assertEqual(report["local"]["unrelated"], 0)
+        self.assertEqual(report["history"]["gained"], 0)
+
+    def test_missing_translation_and_missing_answers_remain_visible(self):
+        frozen = self.freeze(dict(self.plan, lines=[]))
+        report, = coverage(frozen, [(self.key, {"Mira"})])
+        self.assertEqual(report["no_translation"], 1)
+        for arm in ("episode", "local", "history"):
+            self.assertEqual(report[arm]["empty"], 1)
+            self.assertEqual(report[arm]["coverage"], 0)
+        unknown, = coverage(frozen, [])
+        self.assertIsNone(unknown["episode"]["coverage"])
+        self.assertEqual(unknown["unlabelled"], 1)
+
+    def test_duplicate_or_unmatched_inputs_are_refused(self):
+        with self.assertRaises(ValueError):
+            self.freeze(self.plan, self.plan)
+        for windows in ([], [(0, 5), (0, 5)], [(0, 5), (4, 8)]):
+            with self.assertRaises(ValueError):
+                self.freeze(dict(self.plan, windows=windows))
+        frozen = self.freeze(self.plan)
+        for labels in ([(self.key, set())] * 2, [(self.key, "Mira")], [(self.key, {""})],
+                       [(("Private Show", "en", 5, 10, 20), set())]):
+            with self.assertRaises(ValueError):
+                coverage(frozen, labels)
+
+    def test_history_is_compared_to_local_even_when_it_reverses_a_gain(self):
+        fix = Correction(1, "olden", 2, 3, "take", 0, 1, "Alden", "verified")
+        plan = dict(self.plan, corrections=[fix], hearing=[Span(11, 12, "olden")],
+                    transcripts={(self.a.show, "en", 2): ("take", ("olden",))})
+        report, = coverage(self.freeze(plan), [(self.key, {"Mira"})])
+        self.assertEqual(report["local"]["gained"], 1)
+        self.assertEqual(report["history"]["displaced"], 1)
+        self.assertEqual(report["history"]["coverage"], 0)
+        self.assertEqual(report["history"]["unrelated"], 1)
+
+    def test_generators_do_not_run_dry_across_windows_or_episodes(self):
+        plan = dict(self.plan, terms=iter(self.plan["terms"]), lines=iter(self.plan["lines"]),
+                    live=iter(self.plan["live"]), windows=[(10, 20), (0, 10)])
+        frozen = self.freeze(plan, dict(self.plan, episode=5))
+        report, = coverage(frozen, [(self.key, {"Mira"}), (("Private Show", "en", 5, 10, 20), {"Mira"})])
+        self.assertEqual(report["windows"], 3)
+        self.assertEqual(report["unlabelled"], 1)
+        self.assertEqual(report["local"]["gained"], 2)
+        with self.assertRaises(ValueError):
+            coverage(frozen + frozen, [])
