@@ -209,6 +209,7 @@ class Demonstration(unittest.TestCase):
     def test_words_that_the_japanese_sound_has_too_go(self):
         self.assertEqual(self.go("japanese"), "done")
         self.assertEqual(self.of("voice"), [{"compared": True, "words": 8}])
+        self.assertEqual(self.of("check")[0]["omitted_voice"], 8)
         text = self.subtitle.read_text("utf-8")
         self.assertEqual([n for n in range(128) if not re.search(rf"{SECRET}{n}\b", text)], list(range(8)))
         self.assertEqual(self.go("japanese"), "done")
@@ -229,6 +230,7 @@ class Demonstration(unittest.TestCase):
             self.assertEqual((made["translations"], made["together"]), (1, 8))
             gone = len(DUB) // 2 - 4  # the first subtitle after the last line begins less than a second after it
             self.assertEqual(self.of("check")[0]["left_out"], gone)
+            self.assertEqual(self.of("check")[0]["omitted_song"], gone)
             self.assertEqual(self.subtitle.read_text("utf-8").count(SECRET), len(DUB) - gone)
             self.assertEqual(self.go("half", writer=writer), "done")
             self.assertEqual(self.work(), ["skip"])

@@ -410,25 +410,43 @@ def finished(
     words: Sequence[Word], readings: Iterable[Reading] = (),
     layout: Layout = Layout(), duration: float | None = None, voices: Mapping[int, object] | None = None,
     silent: Sequence[tuple[float, float]] = (), unvoiced: frozenset[int] = frozenset(),
-    together: Sequence[tuple[float, float]] = (),
+    together: Sequence[tuple[float, float]] = (), *, omissions: dict[int, str] | None = None,
 ) -> tuple[list[Cue], frozenset[int]]:  # fmt: skip
     """The subtitles of a transcript without what nobody said, as far as this can tell, and the numbers of the words that
     were left out for it. They stay in the store. ``silent`` and ``together`` are what :func:`silences` and
-    :func:`together` gave for the translation, and ``unvoiced`` what :func:`voice.find` gave."""
+    :func:`together` gave for the translation, and ``unvoiced`` what :func:`voice.find` gave.
+    If supplied, replace the contents of ``omissions`` with the filter that removed each original word index.
+    These are filter decisions, not evidence that the words were absent from the audio."""
+    if omissions is not None:
+        omissions.clear()
     if unvoiced:
         kept, some, readings, voices = _heard(words, readings, voices, unvoiced)
-        made, gone = finished(some, readings, layout, duration, voices, silent, together=together)
+        inner = {} if omissions is not None else None
+        made, gone = finished(some, readings, layout, duration, voices, silent, together=together, omissions=inner)
+        if omissions is not None:
+            omissions.update(dict.fromkeys(unvoiced, "voice"))
+            omissions.update((kept[n], inner[n]) for n in gone)
         return [replace(c, words=tuple(kept[n] for n in c.words)) for c in made], unvoiced | {kept[n] for n in gone}
     if not words:
         return [], frozenset()
     text = shown(words, voices, readings)
-    said = _stuck(without(text, invented(words, layout.opening)))
+    after_opening = without(text, invented(words, layout.opening))
+    said = _stuck(after_opening)
     gone = {n for one in text for n in one.words} - {n for one in said for n in one.words}
     made = cues(said, layout, duration, together)
     kept = [cue for cue in made if not UNSAID.search(" ".join(cue.lines))]
+    if omissions is not None:
+        # A single reading may cover several words. Count a word only once it has no surviving reading.
+        remaining = {n for one in after_opening for n in one.words}
+        omissions.update((n, "repeat" if n in remaining else "opening") for n in gone)
     sung = _sung(words, kept, silent)
+    if omissions is not None:
+        before_song = {n for cue in kept for n in cue.words}
     kept = [cue for cue in kept if cue not in sung]
     gone.update({n for cue in made for n in cue.words} - {n for cue in kept for n in cue.words})
+    if omissions is not None:
+        for n in gone:
+            omissions.setdefault(n, "song" if n in before_song else "stock")
     return kept, frozenset(gone)
 
 
