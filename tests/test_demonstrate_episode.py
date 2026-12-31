@@ -373,10 +373,10 @@ class Demonstration(unittest.TestCase):
         self.assertEqual((asked, named.heard), ([["Orrin", "Vess"]], 1))
         self.assertEqual(self.of("names"), [{"translations": 1, "terms": 3, "chosen": 2, "common": 0, "other_lines": 0,
                                              "together": 0, "sources": {"wiki_metadata": 1, "approved_community": 1}}])  # fmt: skip
-        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 2}])
+        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 1}])
         text = self.subtitle.read_text("utf-8")
-        # The line at that moment has the name, so a word more is taken there. Elsewhere the lines do not have it.
-        self.assertEqual([text.count(w) for w in ("Orrin", "Orrin never", "indeed")], [2, 1, 0])
+        # A translation can select a supplied name but cannot decide the words next to it.
+        self.assertEqual([text.count(w) for w in ("Orrin", "Orrin never", "indeed")], [1, 0, 0])
         # Signs name the character, but without any dialogue they decide nothing beside the name
         self.folder = self.root / "signs only"
         self.assertEqual(self.go("only-signs", terms=terms(*given), hearing=hearing), "done")
@@ -447,7 +447,7 @@ class Demonstration(unittest.TestCase):
         self.assertEqual(self.go(terms=terms, hearing=mock.Mock(side_effect=AssertionError)), "done")
         self.assertEqual([n["translations"] for n in self.of("names")], [0])
 
-    def test_a_nearly_right_name_in_both_hearings_is_written_as_the_line_has_it(self):
+    def test_a_translated_spelling_does_not_overrule_both_hearings(self):
         here = glossary.Scope(series="s")
         terms = glossary.resolve([glossary.Spelling("Orrin", "Orrin", "wiki_metadata", here)], [], here)
         words, named = [list(w) for w in DUB], Named()
@@ -455,8 +455,8 @@ class Demonstration(unittest.TestCase):
             heard[11][2] = heard[90][2] = "Orin"
         self.assertEqual(self.go("names", Listener(words), terms=terms, hearing=lambda chosen: named), "done")
         text = self.subtitle.read_text("utf-8")
-        self.assertEqual((text.count("Orin"), text.count("Orrin")), (1, 3))
-        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 3}])
+        self.assertEqual((text.count("Orin"), text.count("Orrin")), (2, 1))
+        self.assertEqual(self.of("repair"), [{"decisions": 4, "replaced": 1}])
 
     def test_a_known_mishearing_is_listed_for_review_and_changes_nothing(self):
         def terms(source="approved_community"):
@@ -486,7 +486,7 @@ class Demonstration(unittest.TestCase):
         self.folder = self.root / "both"
         self.assertEqual(self.go("names", terms=terms(), hearing=lambda chosen: Named()), "done")
         self.assertEqual(self.of("glossary"), [{"heard": 1, "doubts": 3, "listed": 2, "unknown": 0}])
-        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 2}])
+        self.assertEqual(self.of("repair"), [{"decisions": 6, "replaced": 1}])
         self.assertEqual(rows()[0], (3, 3, "replaced"))
         # A name that only a suggestion or a translation has is no reason to doubt a word
         for source in ("suggestion", "translation_evidence"):

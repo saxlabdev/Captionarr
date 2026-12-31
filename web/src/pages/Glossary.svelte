@@ -34,6 +34,7 @@
 	const from = (one: Name) => {
 		const found = one.services.length ? named(one.services) : 'No longer found';
 		if (!one.seen) return found;
+		if (one.text === one.name) return `Chosen by you. ${found}`;
 		return one.text === null ? `Left out by you. ${found}` : `Corrected by you. ${found}: ${one.name}`;
 	};
 
@@ -80,9 +81,9 @@
 <details class="panel" bind:open>
 	<summary><h2>Names</h2></summary>
 	<p class="soft">
-		Captionarr looks these up by itself and corrects misheard names with them, as long as you allow it on the page Access.
-		You only need to change one that is wrong, and your corrections are always used. Subtitles that are already made stay as
-		they are.
+		You can allow name lookup on the Access page. The results are suggestions.
+		Choose a spelling here to help Captionarr hear that name in new subtitles.
+		Your choices work even with lookup off. Existing subtitles stay as they are.
 	</p>
 	{#if failed}<p class="no" role="alert">The names cannot be read now. Load the page again.</p>{/if}
 	<p class="no" role="alert">{no}</p>
@@ -112,6 +113,7 @@
 								<button class="quiet" disabled={busy} aria-label="Take back: {one.text ?? one.name}" onclick={() => say(one, 'open')}>Take back</button>
 							{:else}
 								<button class="quiet" disabled={busy} aria-label="Correct: {one.name}" onclick={() => correct(one)}>Correct</button>
+								<button class="quiet" disabled={busy} aria-label="Use spelling: {one.name}" onclick={() => say(one, 'is', one.name)}>Use spelling</button>
 								<button class="quiet" disabled={busy} aria-label="Leave out: {one.name}" onclick={() => say(one, 'out')}>Leave out</button>
 							{/if}
 						</div>
@@ -124,7 +126,7 @@
 		{#if fits.length > MOST}<p class="soft">Only the first {MOST} of {fits.length} are listed. Search for the others.</p>{/if}
 	{/if}
 	{#if now?.names.some((one) => one.seen)}
-		<p class="soft">Take back uses the found name again. What you wrote stays in the private database of Captionarr.</p>
+		<p class="soft">Take back returns the name to the list of suggestions. What you wrote stays in the private database of Captionarr.</p>
 	{/if}
 	{#if now?.sources.length}
 		<p class="soft">
