@@ -1,23 +1,26 @@
 """Compare listed terms in frozen ASS files. Only aggregate counts are printed.
 
-    python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json [--first first.ass]
+    python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json [--first first.ass | --state folder]
 
 See docs/GLOSSARY.md for exclusions and timing assumptions. Diagnostic only.
 """
 
 import argparse
+import hashlib
 import json
 import re
+import sqlite3
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-if __package__:
-    from . import score_captions as scorer, study_occurrences as study
-else:
-    import score_captions as scorer
-    import study_occurrences as study
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from captionarr import exports, publish, recognition, render, repair
+from captionarr.store import MIGRATIONS, Store, StoreError, version
+from tools import score_captions as scorer, study_occurrences as study
 
 
 @dataclass(frozen=True)
@@ -148,24 +151,73 @@ def extract(reference, candidate):
     return aligned, extra, ambiguous, excluded
 
 
-def compare(final, reference, names, *, first=None, styles=None, reference_styles=None, first_styles=None):
+class FrozenStore(Store):
+    """Only a closed, standalone database. Ordinary read-only SQLite can still create WAL sidecars."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder).resolve()
+        path = self.folder / "state.db"
+        study.require(path.is_file() and not path.is_symlink())
+        for suffix in ("-wal", "-shm", "-journal"):
+            study.require(not path.with_name(path.name + suffix).exists())
+        self.db = sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)
+        self.db.row_factory = sqlite3.Row
+
+
+def stored_stages(folder, data):
+    """Recover only the transcript and decisions attached to one verified export revision."""
+    digest = publish.digest_bytes(data)
+    with FrozenStore(folder) as store, store.reading():
+        study.require(version(store.db) == len(MIGRATIONS))
+        keys = store._all(
+            "SELECT DISTINCT j.desired_revision FROM delivery d JOIN publication p ON p.id = d.publication "
+            "JOIN job j ON j.id = p.job WHERE d.state = 'verified' AND j.action = 'subtitle' "
+            "AND d.installed_digest = ? AND d.intended_digest = ? LIMIT 2", digest, digest)
+        study.require(len(keys) == 1)
+        key = keys[0][0]
+        track = exports._stream(store.db, key)
+        study.require(track is not None)
+        identity, number, correction, _ = exports._parse(key)[2]
+        transcript = int(number)
+        run = recognition._run_of(store, transcript)
+        study.require(store.fits(run["source"], run["position"], track["source"], track["position"]) == "same")
+        request = json.dumps(asdict(recognition.request_of(store, transcript)), sort_keys=True)
+        study.require(hashlib.sha256(request.encode()).hexdigest()[:16] == identity)
+        ids = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
+        study.require(len(set(ids)) == len(ids))
+        words = recognition.words_of(store, transcript)
+        readings = repair.readings(store, transcript, ids)
+        study.require(words and all(0 <= r.first <= r.last < len(words) for r in readings))
+
+    # Reflow for alignment only. No voice mask, song suppression, or new decisions.
+    def replay(changes):
+        return render.ass(render.cues(render.shown(words, readings=changes)))
+
+    return replay([]), replay(readings)
+
+
+def compare(final, reference, names, *, first=None, repaired=None, styles=None, reference_styles=None, first_styles=None):
     forms, terms = vocabulary(names)
     output, hidden = stream(final, styles, terms)
     early, first_hidden = stream(first, first_styles, terms) if first is not None else ([], None)
+    corrected, repair_hidden = stream(repaired, None, terms) if repaired is not None else ([], None)
     refs, ref_hidden = stream(reference, reference_styles, terms)
     observed, extra, ambiguous, unresolved = extract(refs, output)
     baseline = extract(refs, early)[0] if first is not None else {}
+    after = extract(refs, corrected)[0] if repaired is not None else {}
     evidence, answers = [], []
     for index, token in enumerate(word for cue in refs for word in cue):
         if token.term:
             # Both sides now share the unique alignment slot. Never match by cue number.
             slot = dict(ms=[token.start, token.end], words=[index, index + 1])
             answers.append(dict(slot, forms=forms[token.term]))
-            evidence.append(dict(slot, first=baseline.get(index), final=observed.get(index)))
+            evidence.append(dict(slot, first=baseline.get(index), repair=after.get(index), final=observed.get(index)))
     result = study.study([[dict(episode="one", state="delivered", rows=evidence)]],
                          [dict(episode="one", rows=answers)], "characters")["shows"][0]
     result.update(unmatched_output=extra, ambiguous_output=ambiguous, unresolved_by_reason=unresolved,
                   excluded=dict(final=hidden, reference=ref_hidden, first=first_hidden))
+    if repaired is not None:
+        result["excluded"]["repair"] = repair_hidden
     return result
 
 
@@ -173,17 +225,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("final", "reference", "names"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--first", type=Path)
+    earlier = parser.add_mutually_exclusive_group()
+    earlier.add_argument("--first", type=Path)
+    earlier.add_argument("--state", type=Path, help="closed snapshot folder containing state.db")
     for name in ("style", "reference-style", "first-style"):
         parser.add_argument("--" + name, action="append")
     args = parser.parse_args()
     try:
         names = json.loads(args.names.read_text(encoding="utf-8"))
         final = args.final.read_bytes()
-        first = args.first.read_bytes() if args.first else None
-        result = compare(final, args.reference.read_bytes(), names, first=first, styles=args.style,
-                         first_styles=args.first_style, reference_styles=args.reference_style)
-    except (OSError, ValueError, RecursionError):
+        study.require(not args.first_style or args.first)
+        if args.state:
+            first, repaired = stored_stages(args.state, final)
+        else:
+            first, repaired = args.first.read_bytes() if args.first else None, None
+        result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired,
+                         styles=args.style, first_styles=args.first_style, reference_styles=args.reference_style)
+        if args.state:
+            result["reconstructed"] = ["first", "repair"]
+    except (OSError, ValueError, RecursionError, sqlite3.Error, StoreError, render.RenderError, AttributeError,
+            TypeError, KeyError, IndexError, OverflowError):
         print('{"error":"invalid_or_unreadable_input"}', file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))

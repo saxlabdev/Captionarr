@@ -1,6 +1,7 @@
 """Synthetic dialogue only. The term list is fixed before either file is read."""
 
 import json
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -111,3 +112,116 @@ class Extraction(unittest.TestCase):
         report = compare(data, data, TERMS)
         self.assertEqual(report["unresolved_by_reason"], {"tie_or_limit": 501})
         self.assertEqual(report["ambiguous_output"], 501)
+
+
+class StoredStages(unittest.TestCase):
+    """Produce a verified subtitle with the real publisher, tones and synthetic recognition."""
+
+    @classmethod
+    def setUpClass(cls):
+        from captionarr.store import Store
+        from tests import test_demonstrate_episode as demo
+        from tools import demonstrate_episode
+
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        root = Path(folder.name)
+        video = root / "Private.mkv"
+        demo.episode(video)
+        cls.state = root / "state"
+        cls.final = video.with_suffix(".eng.ass")
+        with Store(cls.state) as store:
+            result = demonstrate_episode.run(store, video, demo.Listener(), lambda *a, **kw: None, named=demo.Named())
+            if result != "done":
+                raise AssertionError(result)
+        cls.ref = root / "withheld.ass"
+        want = list(demo.DUB)
+        want[3] = (*want[3][:2], "Orrin")
+        cls.ref.write_text(demo.generate.ass(demo.lines(want)))
+        cls.names = root / "Private.json"
+        cls.names.write_text(json.dumps({"Orrin": []}))
+
+    def run_study(self, final, state, *extra):
+        script = Path(__file__).resolve().parents[1] / "tools/study_ass_terms.py"
+        result = subprocess.run([sys.executable, str(script), final, self.ref, self.names, "--state", state, *extra],
+                                capture_output=True)
+        for value in (b"Private", b"Orrin", b"zyphquorl", str(self.state).encode()):
+            self.assertNotIn(value, result.stdout + result.stderr)
+        return result
+
+    def test_verified_repair_from_copy_without_modifying_snapshot(self):
+        copy = self.state.parent / "renamed.ass"
+        copy.write_bytes(self.final.read_bytes())
+        files = set(self.state.iterdir())
+        before = (self.state / "state.db").read_bytes()
+        result = self.run_study(copy, self.state)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["changes"], {"fixed": 1})
+        self.assertEqual(report["stages"]["first"], {"different": 1})
+        self.assertEqual(report["stages"]["repair"], {"exact": 1})
+        self.assertEqual(report["stages"]["second"], {"unknown": 1})
+        self.assertEqual(report["outcomes"], {"exact": 1})
+        self.assertEqual(set(self.state.iterdir()), files)
+        self.assertEqual((self.state / "state.db").read_bytes(), before)
+        self.assertEqual(copy.read_bytes(), self.final.read_bytes())
+
+    def test_missing_state_and_edited_bytes_fail_closed(self):
+        missing = self.state.parent / "PrivateAbsent"
+        changed = self.state.parent / "PrivateEdit.ass"
+        changed.write_bytes(self.final.read_bytes() + b"\n")
+        for final, state in [(self.final, missing), (changed, self.state)]:
+            result = self.run_study(final, state)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stderr), {"error": "invalid_or_unreadable_input"})
+        self.assertFalse(missing.exists())
+
+    def altered(self, change):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "state.db"
+        path.write_bytes((self.state / "state.db").read_bytes())
+        db = sqlite3.connect(path)
+        try:
+            with db:
+                change(db)
+        finally:
+            db.close()
+        return path.parent
+
+    def test_refuse_sidecars_instead_of_ignoring_pending_changes(self):
+        folder = self.altered(lambda db: None)
+        for ending in ("-wal", "-shm", "-journal"):
+            marker = folder / ("state.db" + ending)
+            marker.touch()
+            self.assertEqual(self.run_study(self.final, folder).returncode, 2)
+            marker.unlink()
+
+    def test_reject_mismatched_recognition_or_missing_decision(self):
+        def replace_field(db):
+            key, = db.execute("SELECT desired_revision FROM job WHERE action='subtitle'").fetchone()
+            prefix, data = key.split(":", 1)
+            values = json.loads(data)
+            values[index] = value
+            db.execute("UPDATE job SET desired_revision=? WHERE action='subtitle'", (prefix + ":" + json.dumps(values),))
+
+        for index, value in [(2, "different"), (3, "99999"), (4, "99999"), (4, "1,1")]:
+            with self.subTest(index=index, value=value):
+                result = self.run_study(self.final, self.altered(replace_field))
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
+
+    def test_same_bytes_with_different_histories_are_ambiguous(self):
+        def duplicate(db):
+            db.executescript("""
+                INSERT INTO job(request_key,item,recording,action,desired_revision,fence,state,created,updated)
+                SELECT request_key,item,recording,action,desired_revision || ' ',fence+1,state,created,updated
+                FROM job WHERE action='subtitle';
+                INSERT INTO publication(job,item,recording,destination,attempt,generation,worker,requested)
+                SELECT last_insert_rowid(),item,recording,destination,attempt,generation+1,worker,requested
+                FROM publication;
+                INSERT INTO delivery(publication,destination,state,intended_digest,installed_digest,created,updated)
+                SELECT last_insert_rowid(),destination,state,intended_digest,installed_digest,created,updated
+                FROM delivery;
+            """)
+        self.assertEqual(self.run_study(self.final, self.altered(duplicate)).returncode, 2)
