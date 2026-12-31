@@ -90,8 +90,21 @@ steps in both directions, backup integrity and repeated rebuilds. Downgrade remo
 view. Later choices recorded in the original tables survive. The old reader refuses the trial
 version, so a mixed-version deployment would require coordination.
 
-This rehearsal creates no new identity or dub assignments. Before allowing new writes, test how
-to preserve edits that the old schema cannot express and refuse a downgrade that would lose them.
+### Refuse a downgrade that would discard history
+
+A second test-only step adds a journal containing revision numbers, actions, actors and reasons.
+It represents evidence the older schema cannot retain. It is insufficient to rebuild an identity
+or replay a correction. A viewer can undo a batch of edits and get the original text back while
+the approval, edit and undo still belong to the history.
+
+Check for any journal row inside the same write transaction that drops the journal and changes
+the schema version. In the fixture an empty journal permits rollback. A nonempty one stops the
+first down step and leaves the newer version intact. The test inserts a revision from another
+connection after the backup finishes. Restoring that backup would discard the later edit.
+Keep the newer database and reader together after refusal. Do not clear history to force rollback.
+
+This rehearsal creates no new identity or dub assignments. A lossless downgrade for new edits
+remains unproven. Test it on disposable copies before enabling writes.
 Keep backups, mappings, private spellings and revision history local. Recheck source permissions
 on restore. The trial does not authorize an installation upgrade.
 
