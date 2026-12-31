@@ -233,6 +233,25 @@ class Reading(Case):
         # The title of a page stays: it is how the wiki itself writes the name.
         self.assertEqual(set(self.texts(FANDOM)) - set(CAST), {"Ruzaki", "The Lamplighter", "Tokei"})
 
+    def test_a_spelling_known_later_rechecks_the_wiki_redirects(self):
+        self.allowed = {sharing.WIKIDATA, sharing.FANDOM}
+        self.people = test_lookup.table(*({"l": name} for name in CAST))
+        self.works = {5: entry(5, names=(*CAST, "Ruzaki"))}
+        self.works[5]["synonyms"] = []
+        self.wikis = {"sableharbor": wiki({"Characters": [*CAST, ("Other Name", ("Ruuzaki",))]})}
+        self.video()
+        self.assertIn((FANDOM, "found"), self.run_it())
+        self.assertIn("Ruuzaki", self.texts(FANDOM))
+
+        self.allowed.add(sharing.ANILIST)
+        self.assertEqual(self.run_it(), [(ANILIST, "found"), (FANDOM, "found")])
+        self.assertIn("Ruzaki", self.texts(ANILIST))
+        self.assertNotIn("Ruuzaki", self.texts(FANDOM))
+        self.assertEqual(self.run_it(), [])
+
+        self.store.db.execute("UPDATE asked SET leads = '[]' WHERE service = ?", (FANDOM,))
+        self.assertEqual((self.run_it(), self.run_it()), ([(FANDOM, "found")], []))
+
 
 class Using(Case):
     def sent(self, *lines):
@@ -297,6 +316,7 @@ class Failing(Case):
     def test_a_wiki_that_is_gone_keeps_the_names(self):
         self.video()
         self.run_it()
+        self.works[5]["names"] += ("A New Name",)
         self.video("Sable Harbor [tvdbid-100]/Season 01/Sable Harbor - S01E02.mkv")
         self.now += 2 * WEEK
         self.wikis = {}
