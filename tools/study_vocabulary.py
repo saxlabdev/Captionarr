@@ -33,15 +33,19 @@ class Term:
     first: int = 1  # first applicable episode
     last: int | None = None
     state: str = "proposed"  # proposed | approved | excluded
+    linked: Term | None = None
+
+    def spellings(self) -> tuple[str, ...]:
+        own = (self.preferred, *self.aliases)
+        return own + self.linked.spellings() if self.linked else own
 
 
 @dataclass(frozen=True)
 class Change:
     revision: int
-    term: int
     what: str
-    before: Term | None
-    after: Term | None
+    before: tuple[Term, ...]
+    after: tuple[Term, ...]
 
 
 class Refused(ValueError):
@@ -56,13 +60,20 @@ class Vocabulary:
         self.refused = 0
 
     def terms(self) -> tuple[Term, ...]:
-        return tuple(self._terms.values())
+        return tuple(self._terms[i] for i in sorted(self._terms))
 
     def changes(self) -> tuple[Change, ...]:
         return tuple(self._changes)
 
-    def _kept(self, before: Term | None, after: Term | None, what: str, term: int) -> None:
-        self._changes.append(Change(self._next, term, what, before, after))
+    def _apply(self, before: tuple[Term, ...], after: tuple[Term, ...], what: str) -> None:
+        expected = {t.id: t for t in before}
+        affected = expected.keys() | {t.id for t in after}
+        if any(self._terms.get(i) != expected.get(i) for i in affected):
+            raise Refused("identity changed since this revision")
+        for i in expected:
+            del self._terms[i]
+        self._terms.update((t.id, t) for t in after)
+        self._changes.append(Change(self._next, what, before, after))
         self._next += 1
 
     def add(self, show: str, dub: str, category: str, preferred: str, *, first: int = 1,
@@ -72,8 +83,7 @@ class Vocabulary:
         if state not in ("proposed", "approved", "excluded"):
             raise Refused("unknown state")
         term = Term(self._next, show, dub, category, preferred, (), (), source, first, last, state)
-        self._terms[term.id] = term
-        self._kept(None, term, "add", term.id)
+        self._apply((), (term,), "add")
         return term.id
 
     def add_form(self, term: int, form: str, *, basis: str, source: str | None = None, person: bool = False) -> None:
@@ -87,8 +97,7 @@ class Vocabulary:
             self.refused += 1
             raise Refused(f"not a trusted source identity and no person: {basis}")
         after = replace(before, aliases=(*before.aliases, form))
-        self._terms[term] = after
-        self._kept(before, after, "add_form", term)
+        self._apply((before,), (after,), "add_form")
 
     def evidence(self, term: int, episode: int, words: tuple[int, int], text: str) -> dict:
         """One occurrence, for review. It never changes the term."""
@@ -97,43 +106,47 @@ class Vocabulary:
     def exclude(self, term: int) -> None:
         before = self._terms[term]
         after = replace(before, state="excluded")
-        self._terms[term] = after
-        self._kept(before, after, "exclude", term)
+        self._apply((before,), (after,), "exclude")
 
     def take_back(self, revision: int) -> None:
-        """Undo one change: restore the state it had before, or remove the term it added."""
-        change = next(c for c in self._changes if c.revision == revision)
-        if change.before is None:
-            self._terms.pop(change.term, None)
-        else:
-            self._terms[change.term] = change.before
-        self._kept(change.after, change.before, "take_back", change.term)
+        """Reverse one complete operation only if all affected identities still match."""
+        change = next((c for c in self._changes if c.revision == revision), None)
+        if change is None:
+            raise Refused("unknown revision")
+        self._apply(change.after, change.before, "take_back")
 
-    def merge(self, keep: int, other: int, *, person: bool = True) -> int:
-        if not person or keep == other:
+    def merge(self, keep: int, other: int, *, person: bool = False) -> int:
+        if person is not True or keep == other or keep not in self._terms or other not in self._terms:
             raise Refused("merge needs a person and two records")
         a, b = self._terms[keep], self._terms[other]
-        if (a.show, a.dub) != (b.show, b.dub) or a.category != b.category:
-            raise Refused("another show, dub or category")
-        lasts = [n for n in (a.last, b.last) if n is not None]
-        after = replace(a, aliases=(*a.aliases, b.preferred, *b.aliases),
-                        misheard=(*a.misheard, *b.misheard), last=max(lasts) if lasts else None)
-        self._terms[keep] = after
-        del self._terms[other]
-        self._kept(a, after, "merge", keep)
+        if (a.show, a.dub, a.category, a.first, a.last, a.state) != (
+                b.show, b.dub, b.category, b.first, b.last, b.state):
+            raise Refused("different scope, category or eligibility")
+        if a.linked or b.linked or a.state == "excluded":
+            raise Refused("only two independent, eligible records can merge")
+        # Keep the second record intact. Its spellings never acquire the survivor's source.
+        self._apply((a, b), (replace(a, linked=b),), "merge")
         return keep
 
-    def split(self, term: int, form: str, *, person: bool = True) -> int:
-        if not person:
-            raise Refused("split needs a person")
+    def split(self, term: int, form: str, *, person: bool = False) -> int:
+        if person is not True or term not in self._terms:
+            raise Refused("split needs a person and an existing record")
         before = self._terms[term]
-        if form not in before.aliases:
-            raise Refused("not an alias of this term")
-        after = replace(before, aliases=tuple(a for a in before.aliases if a != form))
-        self._terms[term] = after
-        new = self.add(before.show, before.dub, before.category, form, first=before.first, last=before.last)
-        self._kept(after, self._terms[new], "split", term)
-        return new
+        if before.state == "excluded":
+            raise Refused("cannot split an excluded term")
+        if before.linked:
+            child = before.linked
+            if form != child.preferred:
+                raise Refused("split the linked identity before separating individual aliases")
+            after = replace(before, linked=None)
+        else:
+            if form not in before.aliases:
+                raise Refused("not an alias of this term")
+            after = replace(before, aliases=tuple(a for a in before.aliases if a != form))
+            child = Term(self._next, before.show, before.dub, before.category, form,
+                         first=before.first, last=before.last)
+        self._apply((before,), (after, child), "split")
+        return child.id
 
     def in_scope(self, term: int, show: str, dub: str, episode: int) -> bool:
         t = self._terms[term]
@@ -142,8 +155,8 @@ class Vocabulary:
 
     def candidates(self, show: str, dub: str, episode: int, spelling: str) -> tuple[int, ...]:
         """Every term in scope whose preferred spelling or alias is this spelling. A homonym gives two."""
-        return tuple(t.id for t in self._terms.values()
-                     if t.state != "excluded" and spelling in (t.preferred, *t.aliases)
+        return tuple(t.id for t in self.terms()
+                     if t.state != "excluded" and spelling in t.spellings()
                      and self.in_scope(t.id, show, dub, episode))
 
 
@@ -190,9 +203,9 @@ def cases() -> dict[str, int]:
     v = Vocabulary()
     x = v.add("S", "en", "group", "Nightguard", source="Q6")
     y = v.add("S", "en", "group", "Night Guard", source="Q7")
-    v.merge(x, y)
+    v.merge(x, y, person=True)
     out["after_merge"] = len(v.terms())
-    v.split(x, "Night Guard")
+    v.split(x, "Night Guard", person=True)
     out["after_split"] = len(v.terms())
     out["revisions"] = len(v.changes())
 
