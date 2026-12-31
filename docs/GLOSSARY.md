@@ -220,6 +220,25 @@ Revoking an alias source alone removes that evidence.
 
 Keep decisions 0012 and 0021 in force. Fandom remains opt-in, single-user, page names only and never redistributed. Existing show matching and request limits stay intact. Test relationships such as affiliations, places and appearance ranges first with synthetic facts or separately authorized local material. Measure each feature against page names alone. This proposal adds no provider, scraping, shipped data or permission. No private show names, text, audio, prompts, paths or persistent identifiers in public reports.
 
+### Exercise reversible choices on a disposable transcript
+
+Run `python3 -B -m unittest tests.test_study_history` for the [history experiment](../tools/study_history.py).
+It starts with five identical words. A viewer selects the first, third and fifth for a two-word spelling.
+The test wraps the result at three widths and checks all five positions. Taking back those selections
+preserves a later edit to the second word. Restoring the original snapshot instead restores every
+choice and the original rendered bytes at the original width. Both operations append a revision.
+A stale revision, mismatched transcript or invalid position rejects the entire batch.
+
+One history covers one show, dub, episode and frozen transcript. An explicit merge links a pair
+with equal episode ranges. Each retains its own approvals, exclusions and edits after merge and
+split. The preview checks current eligibility again after any restore. The fixture supplies that
+eligibility. A second fixture passes single-word edits to the ASS renderer in memory.
+It checks the transcript key and all original words before preparing readings. At widths 20, 32
+and 42 it checks every cue against its source positions, reads back the serialized dialogue and
+compares the complete bytes after undo with the original render at each width. The fixture trusts
+the supplied transcript key for timing identity. Persistent history, larger groups, the editor
+and undo against externally edited files still need separate verification.
+
 ## Review and release
 
 The later [editor work](https://github.com/saxlabdev/Captionarr/issues/402) should show category, scope, source, preferred spelling, pronunciation, disputed occurrences and correction history. Let the viewer add local terms, preview a batch, block a proposed change and undo it. Test import and export with provenance, permission and conflict checks. Verify that changing three of five matching mentions survives reflow and undo restores the original bytes. Check keyboard and phone use. This remains in the editor milestone.
