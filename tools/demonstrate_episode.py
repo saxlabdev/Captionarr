@@ -270,9 +270,10 @@ class Episode:
         decisions = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         words = recognition.words_of(self.store, transcript)
         unvoiced = self.without_voice(track.position, transcript)
+        omissions = {}
         cues, gone = render.finished(words, repair.readings(self.store, transcript, decisions),
                                      self.layout, self.duration, silent=self.silent, unvoiced=unvoiced,
-                                     together=self.together)  # fmt: skip
+                                     together=self.together, omissions=omissions)  # fmt: skip
         top, changes = signs.place(self.above(), cues, self.duration)
         if self.top is not None:
             self.trace("top", shown=len(top), **Counter(f"{c.what}_{c.reason}" for c in changes))
@@ -284,7 +285,7 @@ class Episode:
             silent=self.silent, unvoiced=unvoiced, together=self.together,
         )  # fmt: skip
         self.trace("check", work=checked.work, reason=checked.reason, cues=len(cues), review=len(checked.review),
-                   left_out=len(gone))  # fmt: skip
+                   left_out=len(gone), **Counter(f"omitted_{why}" for why in omissions.values()))  # fmt: skip
         if checked.work != "publish":
             raise Held(checked.reason)
         job.renew()
