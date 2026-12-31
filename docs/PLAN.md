@@ -33,6 +33,18 @@ On 26 episodes that no test had used, 22 of them from used shows:
 
 **One default, no options.** A step is always on or it is not built. A switch comes only after the default is good, and only for what leaves the computer or writes into the library.
 
+## English dub audit
+
+The [audit tracker](https://github.com/saxlabdev/Captionarr/issues/398) links the evidence and proposed checks. The order above still holds. A diagnostic can point to a line to replay. Only listening can tell whether the dub said it.
+
+| Question | Where to check |
+| --- | --- |
+| Did a word go missing in recognition, repair or display? | [#383](https://github.com/saxlabdev/Captionarr/issues/383) and [#399](https://github.com/saxlabdev/Captionarr/issues/399) separate missed speech from words the filters removed. Check quiet openings and songs by ear. |
+| Are the spelling and wording right for this show? | [#337](https://github.com/saxlabdev/Captionarr/issues/337) and [#384](https://github.com/saxlabdev/Captionarr/issues/384) cover terms and aliases. [#389](https://github.com/saxlabdev/Captionarr/issues/389) checks written style. Count names fixed and broken by show. |
+| Can the viewer read each line in time? | [#396](https://github.com/saxlabdev/Captionarr/issues/396) locates fast or short dialogue. [#400](https://github.com/saxlabdev/Captionarr/issues/400) covers the separate decision to publish. [#401](https://github.com/saxlabdev/Captionarr/issues/401) checks timing, cuts and line breaks with the same words. |
+| Can a viewer follow two speakers and fix the right occurrence? | [#402](https://github.com/saxlabdev/Captionarr/issues/402) collects the later playback and editing tests, including signs and lyrics in [#195](https://github.com/saxlabdev/Captionarr/issues/195). |
+| Is there enough evidence to release? | [#403](https://github.com/saxlabdev/Captionarr/issues/403) collects the later listening, privacy, restore and performance checks. Keep results against captions separate from word error by ear. |
+
 ## Later, in this order
 
 Nobody starts these without the owner. The numbers are the old task numbers, which the code still uses.

@@ -47,13 +47,14 @@ def check(
     decisions: tuple[int, ...] = (), layout: render.Layout = render.Layout(),
     voices: Mapping[int, object] | None = None, format: str = "ass", top: int | None = None,
     silent: tuple[tuple[float, float], ...] = (), unvoiced: frozenset[int] = frozenset(),
+    together: tuple[tuple[float, float], ...] = (),
 ) -> Decision:
     """Use the fresh render plan for this track and revision, after processing.
 
     Supply significant findings from the completed speech assessment (empty if clear)
     and the number of recoveries already used for this job, including before restart.
     ``top`` is the number that ``signs.keep`` gave to the signs and lyrics in this file.
-    ``silent`` and ``unvoiced`` are what ``render.finished`` was given.
+    ``silent``, ``unvoiced`` and ``together`` are what ``render.finished`` was given.
     """
     def hold(reason, action):
         return Decision("hold", reason, action, plan.visible)
@@ -111,12 +112,11 @@ def check(
     if not timed or outside * OUTSIDE > len(timed):
         return recover("sync")
     if (not isinstance(layout, render.Layout) or type(layout.width) is not int or layout.width <= 0
-            or type(layout.single) is not int or layout.single < 0
             or type(layout.opening) not in (int, float) or not 0 <= layout.opening < math.inf
             or type(layout.fps) not in (int, float) or not math.isfinite(layout.fps) or layout.fps <= 0):
         return hold("invalid_output", "Check the layout and frame rate.")
     try:
-        cues, gone = render.finished(words, readings, layout, duration, voices, silent, unvoiced)
+        cues, gone = render.finished(words, readings, layout, duration, voices, silent, unvoiced, together)
     except (render.RenderError, OverflowError):
         return hold("invalid_output", "Repair the cue timing and render again.")
     if not cues:  # nothing is left of what was heard

@@ -7,7 +7,7 @@
 	import Dashboard from './pages/Dashboard.svelte';
 	import Door from './pages/Door.svelte';
 	import Library from './pages/Library.svelte';
-	import Names from './pages/Names.svelte';
+	import Services from './pages/Services.svelte';
 	import Questions from './pages/Questions.svelte';
 	import Review from './pages/Review.svelte';
 	import Show from './pages/Show.svelte';
@@ -39,7 +39,7 @@
 {:else if door.state === 'silent'}
 	<p class="silent" role="alert">Captionarr does not answer. Trying again.</p>
 {:else if door.state === 'in' && door.asks}
-	<Names />
+	<Services />
 {:else if door.state === 'in'}
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- it only watches its links -->
 <div class="frame" onclick={route.follow}>

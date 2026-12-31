@@ -21,7 +21,7 @@ from .access import Access, Refused
 class Share:
     recipient: str
     purpose: str
-    address: str  # the name of the computer that gets it
+    address: str  # the name of the computer that gets it. "*." is for every one directly below
     sends: str  # what leaves, in words for a person
 
     @property
@@ -33,7 +33,7 @@ class Share:
         return f"{self.recipient}: {self.purpose}"
 
 
-# Decision 0015. The question at setup is one for both.
+# Decision 0015
 WIKIDATA = Share(
     "Wikidata", "character names", "query.wikidata.org",
     "The public number of a show or film, for example at TheTVDB. Like every website, it also sees your internet"
@@ -51,6 +51,15 @@ ANILIST = Share(  # decision 0018
     " sees your internet address, and that Captionarr is asking.",
 )  # fmt: skip
 
+# Decision 0021, for an installation with one user. Its purpose is another one, so the question at setup leaves it out.
+FANDOM = Share(
+    "Fandom", "names from the fan wiki of a show", "*.fandom.com",
+    "Guesses at the address of the wiki, made of the titles of a show or film, and names of its characters, to see"
+    " whether it is the right one. Then only the names of its pages are read. Like every website, it also sees your"
+    " internet address, and that Captionarr is asking. Its terms forbid programs that read it. Allow this only if you"
+    " are the only user here and accept that.",
+)  # fmt: skip
+
 OPENROUTER = Share(  # decision 0020
     "OpenRouter", "repair of misheard lines", "openrouter.ai",
     "All lines that were heard in an episode, the lines of its translation at the same moments, and names of its"
@@ -58,7 +67,9 @@ OPENROUTER = Share(  # decision 0020
     " those that say they keep nothing for themselves. It costs money, from your own account there.",
 )  # fmt: skip
 
-KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST, OPENROUTER)
+KNOWN: tuple[Share, ...] = (WIKIDATA, ANN, ANILIST, FANDOM, OPENROUTER)
+# What the page asks for by itself, in one question. Not Fandom: by decision 0021 it is not offered to everybody.
+ASKED = ("character names", "repair of misheard lines")
 
 
 @dataclass(frozen=True)
@@ -69,6 +80,7 @@ class Choice:
     address: str
     sends: str
     allowed: bool
+    asks: bool  # the page asks for it until somebody says yes or no
 
 
 class Sharing:
@@ -79,7 +91,13 @@ class Sharing:
         return share in self.known and self.access.permitted(share.id)
 
     def choices(self) -> tuple[Choice, ...]:
-        return tuple(Choice(s.id, *astuple(s), self.access.permitted(s.id)) for s in self.known)
+        return tuple(Choice(s.id, *astuple(s), self.access.permitted(s.id), self._asks(s)) for s in self.known)
+
+    def _asks(self, share: Share) -> bool:
+        return share.purpose in ASKED and not self.access.answered(share.id)
+
+    def asks(self) -> bool:
+        return any(map(self._asks, self.known))
 
     def choose(self, token: str, id: str, allow: bool) -> None:
         """Allowing needs the password of a short while ago. Taking it back does not."""

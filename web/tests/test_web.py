@@ -189,7 +189,7 @@ class Closed(Served):
 
     def test_the_way_in_from_the_first_setup_to_the_end(self):
         door = self.json(web.DOOR)
-        self.assertEqual(door, {"state": "setup", "made_up": True, "key": None})
+        self.assertEqual(door, {"state": "setup", "made_up": True, "key": None, "asks": False})
         code = self.access.invite()
         with self.change(web.SETUP, given={"code": "wrong", "password": GOOD}) as answer:
             self.assertEqual((answer.status, json.load(answer)["reason"]), (403, "code"))
@@ -199,9 +199,9 @@ class Closed(Served):
         first = re.match(rf"{web.COOKIE}=([\w-]{{43}}); ", cookie)[1]
         self.assertEqual({p.lower() for p in cookie.split("; ")[1:]},
                          {"httponly", "max-age=2592000", "path=/", "samesite=strict"})  # fmt: skip
-        self.assertEqual(found, {"state": "in", "made_up": True, "key": access.change_key(first)})
+        self.assertEqual(found, {"state": "in", "made_up": True, "key": access.change_key(first), "asks": True})
         self.assertEqual(self.change(web.SETUP, given={"code": code, "password": GOOD}).status, 409)
-        self.assertEqual(self.json(web.DOOR), {"state": "sign_in", "made_up": True, "key": None})
+        self.assertEqual(self.json(web.DOOR), {"state": "sign_in", "made_up": True, "key": None, "asks": False})
         self.token = first
         self.assertEqual(self.json(web.DOOR), found)
         self.assertEqual(self.get("/api/v1/library").status, 200)
@@ -210,7 +210,7 @@ class Closed(Served):
         self.assertEqual(self.get("/api/v1/library").status, 401)
         self.token = second
         with self.change(web.SESSION, "DELETE") as answer:
-            self.assertEqual(json.load(answer), {"state": "sign_in", "made_up": True, "key": None})
+            self.assertEqual(json.load(answer), {"state": "sign_in", "made_up": True, "key": None, "asks": False})
             self.assertRegex(answer.headers["set-cookie"], f'{web.COOKIE}="";.*Max-Age=0')
         self.assertEqual(self.get("/api/v1/library").status, 401)
 
@@ -263,7 +263,7 @@ class Closed(Served):
 class SignedIn(Served):
     def test_sharing_is_off_until_the_password_was_typed(self):
         path, first = "/api/v1/sharing", self.json("/api/v1/sharing")["shares"]
-        self.assertEqual([s["allowed"] for s in first], [False, False])
+        self.assertEqual([s["allowed"] for s in first], [False] * 3)
         wish = {"id": first[0]["id"], "allow": True}
         now = time.time()
         self.access.clock = lambda: now + access.PROVED + 1
@@ -279,10 +279,21 @@ class SignedIn(Served):
         self.assertEqual(self.json(path)["shares"], first)
         self.assertEqual(self.change(web.PROOF, given={"password": GOOD}).status, 200)
         with self.change(path, given=wish) as answer:
-            self.assertEqual([s["allowed"] for s in json.load(answer)["shares"]], [True, False])
+            self.assertEqual([s["allowed"] for s in json.load(answer)["shares"]], [True, False, False])
         self.access.clock = lambda: now + 2 * access.PROVED + 2
         with self.change(path, given={**wish, "allow": False}) as answer:  # taking it back needs no password
             self.assertEqual(json.load(answer)["shares"], first)
+
+    def test_the_question_of_the_setup_is_there_until_it_is_answered(self):
+        asked = [s for s in self.json("/api/v1/sharing")["shares"] if s["asks"]]
+        self.assertEqual([s["purpose"] for s in asked], ["character names", "repair of misheard lines"])
+        for one in asked:
+            self.assertTrue(self.json(web.DOOR)["asks"])
+            with self.change("/api/v1/sharing", given={"id": one["id"], "allow": False}) as answer:
+                self.assertEqual(answer.status, 200)
+        self.assertFalse(self.json(web.DOOR)["asks"])
+        with self.change(web.SESSION, given={"password": GOOD}) as answer:  # nor at the next sign-in
+            self.assertFalse(json.load(answer)["asks"])
 
     def test_a_damaged_file_is_said_so_and_named_only_in_the_log(self):
         folder = self.access.path.parent

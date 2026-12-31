@@ -707,6 +707,25 @@ class Online(AccessCase):
                 self.get()
             self.assertEqual((caught.exception.whole, caught.exception.wait), (False, wait))
 
+    def test_one_permission_can_be_for_every_wiki_of_a_host(self):
+        share = sharing.Share("Made-up", "names", "*.example.com", "A title.")
+        sharings = sharing.Sharing(self.access, (share,))
+        sharings.choose(self.token, share.id, True)
+        for at in (None, "", "a.b", "a/b", "a@b", "-a", "A", "a:1", "x" * 64):
+            with self.subTest(at), self.assertRaises(ValueError):
+                online.get(sharings, share, "/x", {}, "text/plain", at=at)
+        with self.assertRaises(ValueError):
+            online.get(self.sharing, self.share, "/x", {}, "text/plain", at="a")
+        asked = []
+        with mock.patch.object(online.urllib.request.OpenerDirector, "open", lambda _, r, **k: asked.append(r.full_url) or 1 / 0):
+            with self.assertRaises(ZeroDivisionError):
+                online.get(sharings, share, "/x", {"q": 1}, "text/plain", at="a-1")
+        self.assertEqual(asked, ["http://a-1.example.com/x?q=1"])
+        for to, moved in (("https://b.example.com/y", "b"), ("https://b.c.example.com/y", None), ("https://b.example.com.evil.org/", None),
+                          ("http://b.example.com/", None), ("https://b.example.com@evil.org/", None), ("/y", None), ("", None)):  # fmt: skip
+            self.assertEqual(online._moved(share, {"Location": to}), moved, to)
+        self.assertIsNone(online._moved(self.share, {"Location": "https://b.example.com/"}))
+
     def test_how_long_a_service_wants_to_be_left_alone(self):
         self.sharing.choose(self.token, self.share.id, True)
         for said, wait in (("1000", 1000), ("5", 60), ("9999999999", online.LONGEST), ("soon", online.LATER),
