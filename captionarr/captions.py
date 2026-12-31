@@ -48,6 +48,8 @@ ASIDE = frozenset("forced sign signs song songs lyrics karaoke dub dubbed dubtit
 BEST = 1.5  # times better than at any other place. In invented episodes nearly all right texts had more, and no wrong one
 SLIDE = 2.0  # seconds for one step of that comparison
 MOST = 0.6  # of the words that the dub has. Full translations had 0.75 or more, signs and parts have half or less
+SPREAD = 0.5  # of the two-minute parts of the video that carry a word of the text. Full translations had 0.69 or more
+PART = 120.0  # seconds in one of those two-minute parts
 
 
 @dataclass(frozen=True)
@@ -297,11 +299,19 @@ def compare(heard: Iterable[Word] | None, track: Track, spans) -> Verdict:
     return Verdict(track, "different", "words", share)
 
 
+def spread(words, seconds: float) -> float:
+    """The share of the video's two-minute parts that carry at least one word of the text."""
+    if seconds <= 0:
+        return 0.0
+    return len({int(t // PART) for t, _ in words}) / (int(seconds // PART) + 1)
+
+
 def whole(heard: Iterable[Word], track: Track, spans) -> bool:
     """Whether the text can be the translation of this episode. This is for one that :func:`compare` calls different.
 
     How alike they are does not depend on the times. So captions of the dub that belong to another cut, or that end
-    early, are not taken for a translation, and neither is a text that says much less than was heard.
+    early, are not taken for a translation, and neither is a text that says much less than was heard, or one whose
+    text reaches fewer than half of the video's two-minute parts.
     Only different runs count, because a sign that moves is a line for each picture."""
     said = [((w.start + w.end) / 2, x) for w in heard if None not in (w.start, w.end) for x in _words(w.text)]
     shown = [word for _, word in dict.fromkeys(track.words or ())]  # an outline is a second line with the same text
@@ -317,7 +327,8 @@ def whole(heard: Iterable[Word], track: Track, spans) -> bool:
         return False
     length = max(b for _, b in spans) + min(a for a, _ in spans)  # the windows lie evenly in the video
     full = len(runs) >= MOST * words * length / seconds
-    return full and sorted(alike)[len(alike) // 2] <= DIFFERENT and _in_place(said, track.words, spans)
+    return (full and sorted(alike)[len(alike) // 2] <= DIFFERENT and _in_place(said, track.words, spans)
+            and spread(track.words or (), length) >= SPREAD)
 
 
 def _in_place(said, shown, spans) -> bool:
