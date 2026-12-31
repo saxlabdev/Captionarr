@@ -83,6 +83,8 @@ def trace(report, row, ref):
     report["by_selection"].setdefault(selection, Counter())[final] += 1
     if final == "different":
         report["different_by_selection"][selection] += 1
+        path = "/".join(stages[k] for k in ("first", "second", "repair"))
+        report["different_paths"].setdefault(selection, Counter())[path] += 1
     if final == "absent":
         report["omissions"][row.get("omission", "unknown")] += 1
     if first == "unknown":
@@ -143,14 +145,19 @@ def study(shows, answers, lens):
         report = {k: Counter() for k in ("episodes", "outcomes", "changes", "first_divergence", "last_loss",
                                          "omissions", "different_by_selection")}
         report.update(references=0, unmatched_output=0, ambiguous_output=0, missing_reference=0,
+                      supplied_references=0, excluded_references=Counter(), different_paths={},
                       fixes_undone=0, by_selection={}, stages={s: Counter() for s in STAGES})
         for item in sequence(show):
             key = identity(item)
             require(key not in seen and item["state"] in STATES)
             seen.add(key)
             report["episodes"][item["state"]] += 1
+            supplied = len(refs.get(key, ()))
+            report["supplied_references"] += supplied
             if item["state"] not in ("delivered", "reused"):
                 require("rows" not in item)
+                if supplied:
+                    report["excluded_references"][item["state"]] += supplied
                 continue
             evidence = rows(item)
             if key not in refs:
