@@ -97,3 +97,42 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.change("take_back", selection=replace(self.pick, indices=(1,)))
         self.assertEqual(self.book.head, 5)
+
+    def test_ass_reflow_and_restore(self):
+        from captionarr import render
+        from tests.test_render import spoken
+
+        text = ("Find mirror before dawn and tell mirror to wait while mirror and I go "
+                "looking for mirror near the old mirror shop.")
+        words = spoken(text)
+        self.book = History((self.a,), "show", "dub", 3, "take1", text.split())
+        selection = Selection("take1", (1, 10, 20), "mirror")
+        original = tuple(words)
+
+        def preview(width, expected):
+            readings = self.book.readings("take1", words, self.live)
+            cues, gone = render.finished(words, readings, render.Layout(width=width))
+            self.assertFalse(gone)
+            self.assertEqual([i for cue in cues for i in cue.words], list(range(len(words))))
+            for cue in cues:
+                self.assertEqual(" ".join(cue.lines), " ".join(expected[i] for i in cue.words))
+            data = render.ass(cues)
+            lines = [line.split(",", 9)[-1] for line in data.decode().splitlines() if line.startswith("Dialogue:")]
+            self.assertEqual(" ".join(lines).replace(r"\N", " "), " ".join(expected))
+            return data, len(cues)
+
+        widths = (20, 32, 42)
+        before = {w: preview(w, text.split()) for w in widths}
+        self.change("approve")
+        self.change("correct", selection=selection)
+        expected = text.split()
+        for i in selection.indices:
+            expected[i] = "Mira Vale"
+        self.assertGreater(len({preview(w, expected)[1] for w in widths}), 1)
+        self.assertEqual(self.book.readings("take1", words, set()), [])
+        for key, source in (("take2", words), ("take1", words[1:]), ("take1", spoken(text.replace("dawn", "noon")))):
+            with self.assertRaises(ValueError):
+                self.book.readings(key, source, self.live)
+        self.change("take_back", selection=selection)
+        self.assertEqual({w: preview(w, text.split()) for w in widths}, before)
+        self.assertEqual(tuple(words), original)

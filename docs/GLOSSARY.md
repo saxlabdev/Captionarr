@@ -215,8 +215,12 @@ A stale revision, mismatched transcript or invalid position rejects the entire b
 One history covers one show, dub, episode and frozen transcript. An explicit merge links a pair
 with equal episode ranges. Each retains its own approvals, exclusions and edits after merge and
 split. The preview checks current eligibility again after any restore. The fixture supplies that
-eligibility. This experiment uses plain text and single-word input positions. ASS reflow, persistent
-history, larger groups and the editor still need separate verification.
+eligibility. A second fixture passes single-word edits to the ASS renderer in memory.
+It checks the transcript key and all original words before preparing readings. At widths 20, 32
+and 42 it checks every cue against its source positions, reads back the serialized dialogue and
+compares the complete bytes after undo with the original render at each width. The fixture trusts
+the supplied transcript key for timing identity. Persistent history, larger groups, the editor
+and undo against externally edited files still need separate verification.
 
 ## Review and release
 

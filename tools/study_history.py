@@ -113,10 +113,21 @@ class History:
             raise ValueError("unknown action")
         self._append(head, actor, reason, action, new)
 
+    def _active(self, live):
+        for i, term in sorted(self._log[-1].edits):
+            if term in live and self.state(term) == "approved":
+                yield i, term.spelling
+
+    def readings(self, transcript, words, live):
+        """Adapt the fixture to the ASS renderer only for the original transcript."""
+        from captionarr.repair import Reading
+
+        require(transcript == self._transcript and tuple(w.text for w in words) == self._words)
+        return [Reading(i, i, spelling) for i, spelling in self._active(live)]
+
     def render(self, live, width):
         """Reflow the fixture after applying choices at original word positions."""
         words = list(self._words)
-        for i, term in self._log[-1].edits:
-            if term in live and self.state(term) == "approved":
-                words[i] = term.spelling
+        for i, spelling in self._active(live):
+            words[i] = spelling
         return fill(" ".join(words), width, break_long_words=False, break_on_hyphens=False).encode()
