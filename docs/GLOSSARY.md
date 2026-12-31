@@ -136,6 +136,34 @@ Before opening the answer file, the adapter builds two temporary dialogue stream
 
 The saved first request does not prove which names reached a second hearing. Second hearing, selection and omission causes stay unknown in this mode. Only separately verified evidence can fill them in the snapshot contract. Keep database copies private.
 
+### Count repeated errors across episodes
+
+The [43-episode report](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8267652417)
+counts 75 casing errors on show 4 and 14 first-to-final losses on show 2. Those totals do not
+reveal whether the same name recurs. Run the [concentration diagnostic](../tools/study_concentration.py)
+once per show and dub, on synthetic material until a separate evaluation is authorized.
+
+```sh
+python3 -B tools/study_concentration.py plan.json withheld.json --state frozen-state
+```
+
+Use the [case replay](#replay-approved-capitalization-offline-410) episode and reference arrays.
+Put the frozen `names` judging object in the plan alongside `episodes`. The withheld file supplies
+only `references`. Every reference must identify exactly one candidate digest. No capitalization
+edits are made. The same closed snapshot requirements and reconstruction limits apply.
+Omit `--state` for finished captions alone. All scorable first hearings are then unknown.
+
+For each category, `distinct` counts judging identities after combining accepted aliases.
+`largest` and `largest_share` describe the most frequent identity's contribution to that category.
+`singletons` counts identities affected once. `recurring_across_episodes` counts those affected in
+at least two episodes. Only aggregate numbers leave the tool. Ordinary uses can still count.
+
+A damaged mention was exact in the reconstructed first hearing and wrong in the finished output.
+The damage rate uses only scorable mentions with an exact first hearing. A missing denominator
+gives null. `case_and_damaged` measures overlap, so never sum the two categories without accounting
+for it. Inspect repair and final outcomes for the losses separately. Unknown repair evidence
+cannot establish when a change happened.
+
 ## Experiments in dependency order
 
 | Work | Comparison | Stop or proceed |

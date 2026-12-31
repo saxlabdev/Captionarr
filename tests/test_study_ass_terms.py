@@ -179,6 +179,25 @@ class StoredStages(unittest.TestCase):
         self.assertEqual((self.state / "state.db").read_bytes(), before)
         self.assertEqual(copy.read_bytes(), self.final.read_bytes())
 
+    def test_concentration_uses_verified_snapshot_without_writes(self):
+        import hashlib
+
+        root = self.state.parent
+        digest = hashlib.sha256(self.final.read_bytes()).hexdigest()
+        plan, answers = root / "study-plan.json", root / "study-answers.json"
+        plan.write_text(json.dumps(dict(names={"Orrin": []}, episodes=[
+            dict(file=self.final.name, sha256=digest, styles=["Dialogue"])])))
+        answers.write_text(json.dumps(dict(references=[dict(file=self.ref.name, sha256=digest)])))
+        script = Path(__file__).resolve().parents[1] / "tools/study_concentration.py"
+        before = (self.state / "state.db").read_bytes()
+        result = subprocess.run([sys.executable, script, plan, answers, "--state", self.state], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertTrue(report["reconstructed"])
+        self.assertEqual((report["scorable"], report["first_unknown"], report["damaged"]["mentions"]), (1, 0, 0))
+        self.assertNotIn(b"Orrin", result.stdout)
+        self.assertEqual((self.state / "state.db").read_bytes(), before)
+
     def test_missing_state_and_edited_bytes_fail_closed(self):
         missing = self.state.parent / "PrivateAbsent"
         changed = self.state.parent / "PrivateEdit.ass"
