@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-11-515ce4606f16f9f4")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-12-ecfda23eb22aa00d")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -289,6 +289,36 @@ class Times(unittest.TestCase):
         self.assertEqual(self.one(first, following, duration=3), [(18, 199), (208, 300)])
         self.assertEqual(self.one(first, replace(following, text="We have to stick together now.")), unchanged)
 
+    def test_final_output_recovers_available_lead_even_when_still_fast(self):
+        text = "I checked the security cameras and the front door was still locked when I got back."
+        words = [Word(token, 1 + i * .26, 1.221 + i * .26) for i, token in enumerate(text.split())]
+        plan = cues(shown(words))
+        self.assertEqual([(c.start, c.end) for c in plan], [(78, 209), (218, 542)])
+        for fps in (23.976, 24, 25, 29.97, 30, 50, 60):
+            layout = Layout(fps=fps)
+            first, second = cues(shown(words), layout)
+            made, gone = render.finished(words, layout=layout)
+            self.assertFalse(gone)
+            self.assertEqual(made, [replace(first, end=230 - layout.frames(2)), replace(second, start=230)])
+            self.assertGreaterEqual(made[1].end - made[1].start, 300)
+        made, _ = render.finished(words)
+        self.assertIn(b"0:00:02.21", ass(made))
+        self.assertIn(b"00:00:02,300", formats.srt(made))
+
+    def test_final_lead_recovery_stops_at_reading_reserve_and_speech(self):
+        first = Word("We need to reach the bridge by sunset.", .4, 2.079)
+        following = Word("Okay.", 2.2, 3.6)
+        made, _ = render.finished([first, following])
+        self.assertEqual([(c.start, c.end) for c in made], [(18, 207), (216, 390)])
+        made, _ = render.finished([first, following], duration=3)
+        self.assertEqual([(c.start, c.end) for c in made], [(18, 207), (216, 300)])
+        overlap = [replace(first, end=2.21), following]
+        self.assertEqual(render.finished(overlap)[0], cues(shown(overlap)))
+        # Thirty characters require 177 hundredths at 17 CPS, leaving five to spare.
+        busy = replace(following, text="We have to stick together now.")
+        made, _ = render.finished([first, busy])
+        self.assertEqual([(c.start, c.end) for c in made], [(18, 204), (213, 390)])
+
     def rushed_phrase(self):
         text = "I have been trying to reach the department of transportation because the bridge is closed."
         words = []
@@ -327,12 +357,14 @@ class Times(unittest.TestCase):
         words = self.rushed_phrase()
         missing = words[:9] + [replace(words[9], start=None, end=None)] + words[10:]
         no_pause = words[:10] + [replace(w, start=w.start - .1, end=w.end - .1) for w in words[10:]]
-        for trial, voices, duration in (
-            (missing, {}, None), (no_pause, {}, None), (words, {9: "other"}, None), (words, {}, 5.5),
+        for trial, voices, duration, shift in (
+            (missing, {}, None, 0), (no_pause, {}, None, 12), (words, {9: "other"}, None, 12), (words, {}, 5.5, 0),
         ):
-            plan = cues(shown(trial, voices), duration=duration)
-            self.assertEqual(plan[1].words[0], 8)
-            self.assertEqual(render.finished(trial, voices=voices, duration=duration)[0], plan)
+            left, right = cues(shown(trial, voices), duration=duration)
+            self.assertEqual(right.words[0], 8)
+            # Timing may recover unused lead, but no word may change cues.
+            expected = [replace(left, end=left.end + shift), replace(right, start=right.start + shift)]
+            self.assertEqual(render.finished(trial, voices=voices, duration=duration)[0], expected)
 
     def test_delayed_answer_in_final_output_only(self):
         words = [Word("The", 1, 1.25), Word("code", 1.25, 1.6), Word("is", 1.6, 2), Word("seven.", 5.001, 5.5)]
