@@ -15,6 +15,31 @@ Freeze the comparison at `ec5d583` or record a newer baseline before testing. Si
 | [Added translation names](https://github.com/saxlabdev/Captionarr/issues/337#issuecomment-8235038493) improved some names but missed two limits. [Infoboxes](https://github.com/saxlabdev/Captionarr/issues/386#issuecomment-8242485116) added 475 spellings and covered none of 96 missed names. | Hold vocabulary size fixed. Do not repeat the expansion or add wiki fields by default. |
 | [Four previously unused shows](https://github.com/saxlabdev/Captionarr/issues/292#issuecomment-8249779775) improved on names but missed the extra-name and presentation limits. | Vary one feature at a time. These shows are now used. Preserve a separate untouched set by franchise. |
 
+### What the 43-episode replay tells us
+
+Hermes reported [the full run](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8267652417)
+and [the run without names or translation](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8267745144)
+from the earlier #292 comparison. Both used the same 2,303 reference mentions and a caption-derived
+judging list. These historical results predate the fallback. They cannot isolate a wiki effect.
+
+| Finished output | Scorable | Exact | Case only | Different | Absent | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Without names or translation | 1,877 | 1,244 | 134 | 472 | 27 | 426 |
+| Full run | 1,929 | 1,704 | 96 | 103 | 26 | 374 |
+
+The difference of 460 exact mentions is not a count of fixes. At most 426 exact mentions in
+the full run could have been unresolved in the other run. That leaves at least 34 more exact
+mentions on shared scorable positions (1,704 − 426 − 1,244). The totals alone cannot identify
+which mentions improved or how many went backwards.
+
+- Show 4 accounts for 75 of 96 casing errors. Report #410 separately for this show and the
+  other three. A repeated spelling could dominate the result. Count distinct terms as well.
+- Show 2 accounts for 14 of 22 losses from reconstructed first hearing to final output in the
+  full run. Check repair decisions there before expanding vocabulary. This is a within-run
+  comparison. The saved evidence cannot establish which hints were sent to a second hearing.
+- Of 374 unresolved mentions in the full run, 336 fall in the combined tie or alignment limit
+  bucket. Keep these visible when comparing methods. Never force a match to raise coverage.
+
 ## First deliverable · an account of every occurrence
 
 [Issue #409](https://github.com/saxlabdev/Captionarr/issues/409) starts with made-up episodes, no network, no new hearing and no model calls. Inspect what the current code retains before proposing storage. Reuse the [omission reasons](https://github.com/saxlabdev/Captionarr/pull/405), alongside the first hearing, available name choices, actual prompt, correction decisions and emitted ASS. The aggregate trace alone cannot locate an individual word.
@@ -121,6 +146,24 @@ Optionally add `--first first.ass --first-style Default` for an earlier subtitle
 4. Join independently aligned first and final results by reference word position. The exact rate excludes unresolved mentions. Always inspect the denominator, unresolved reasons, ambiguous outputs and exclusions. A shifted cut can make even a unique match misleading.
 
 This measures agreement on a supplied list. Keep the diagnostic separate from official scores and the broader proxy.
+
+### Pair two finished outputs
+
+For the same episode, cut and time origin, supply both finished files and one frozen judging list.
+Use synthetic fixtures unless the comparison has been registered and authorized.
+
+```sh
+python3 -B tools/study_ass_terms.py candidate.ass withheld.ass names.json --baseline baseline.ass --style Dialogue --baseline-style Dialogue --reference-style Default
+```
+
+Each output aligns independently to the same reference stream. `coverage` partitions every
+listed reference mention into `both`, `baseline_only`, `candidate_only` or `neither`.
+Each side's `outcomes` includes its own unresolved mentions. Only `both` contributes to
+`transitions`, in baseline/candidate order, and to the paired exact rates. For instance,
+`different/exact` adds one gain and `exact/case_only` adds one loss. With no shared mentions
+the rates are null. Sum counts within each show before computing rates. Inspect unmatched
+and ambiguous outputs separately. This mode compares finished captions and cannot double
+as a reconstruction using `--first` or `--state`.
 
 ### Replay the saved first hearing and corrections
 

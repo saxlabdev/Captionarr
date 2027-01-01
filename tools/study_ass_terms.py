@@ -1,6 +1,6 @@
 """Compare listed terms in frozen ASS files. Only aggregate counts are printed.
 
-    python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json [--first first.ass | --state folder]
+    python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json [--first first.ass | --state folder | --baseline old.ass]
 
 See docs/GLOSSARY.md for exclusions and timing assumptions. Diagnostic only.
 """
@@ -224,28 +224,68 @@ def compare(final, reference, names, *, first=None, repaired=None, styles=None, 
     return result
 
 
+def paired(baseline, candidate, reference, names, *, baseline_styles=None, styles=None, reference_styles=None):
+    """Compare finished outputs by position in one reference, keeping uncertainty on both sides."""
+    forms, terms = vocabulary(names)
+    old, old_hidden = stream(baseline, baseline_styles, terms)
+    new, new_hidden = stream(candidate, styles, terms)
+    refs, hidden = stream(reference, reference_styles, terms)
+    slots = {i: forms[t.term] for i, t in enumerate(word for cue in refs for word in cue) if t.term}
+
+    def arm(output, excluded):
+        aligned, extra, ambiguous, reasons = extract(refs, output)
+        outcomes = {i: study.outcome(text, slots[i]) for i, text in aligned.items()}
+        totals = Counter(outcomes.values())
+        if len(outcomes) < len(slots):
+            totals["unresolved"] = len(slots) - len(outcomes)
+        return outcomes, dict(outcomes=totals, unmatched_output=extra, ambiguous_output=ambiguous,
+                              unresolved_by_reason=reasons, excluded=excluded)
+
+    left, before = arm(old, old_hidden)
+    right, after = arm(new, new_hidden)
+    shared = left.keys() & right.keys()
+    coverage = dict(both=len(shared), baseline_only=len(left) - len(shared),
+                    candidate_only=len(right) - len(shared), neither=len(slots.keys() - left.keys() - right.keys()))
+    transitions = Counter(f"{left[i]}/{right[i]}" for i in shared)
+    for report, outcomes in ((before, left), (after, right)):
+        exact = sum(outcomes[i] == "exact" for i in shared)
+        report["paired_exact"] = exact
+        report["paired_exact_rate"] = exact / len(shared) if shared else None
+    return dict(references=len(slots), reference_excluded=hidden, baseline=before, candidate=after,
+                coverage=coverage, transitions=transitions,
+                gained=sum(left[i] != "exact" and right[i] == "exact" for i in shared),
+                lost=sum(left[i] == "exact" and right[i] != "exact" for i in shared))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("final", "reference", "names"):
         parser.add_argument(name, type=Path)
     earlier = parser.add_mutually_exclusive_group()
+    earlier.add_argument("--baseline", type=Path, help="another finished output for paired comparison")
     earlier.add_argument("--first", type=Path)
     earlier.add_argument("--state", type=Path, help="closed snapshot folder containing state.db")
-    for name in ("style", "reference-style", "first-style"):
+    for name in ("style", "reference-style", "first-style", "baseline-style"):
         parser.add_argument("--" + name, action="append")
     args = parser.parse_args()
     try:
         names = json.loads(args.names.read_text(encoding="utf-8"))
         final = args.final.read_bytes()
         study.require(not args.first_style or args.first)
-        if args.state:
-            first, repaired = stored_stages(args.state, final)
+        study.require(not args.baseline_style or args.baseline)
+        if args.baseline:
+            result = paired(args.baseline.read_bytes(), final, args.reference.read_bytes(), names,
+                            baseline_styles=args.baseline_style, styles=args.style,
+                            reference_styles=args.reference_style)
         else:
-            first, repaired = args.first.read_bytes() if args.first else None, None
-        result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired,
-                         styles=args.style, first_styles=args.first_style, reference_styles=args.reference_style)
-        if args.state:
-            result["reconstructed"] = ["first", "repair"]
+            if args.state:
+                first, repaired = stored_stages(args.state, final)
+            else:
+                first, repaired = args.first.read_bytes() if args.first else None, None
+            result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired,
+                             styles=args.style, first_styles=args.first_style, reference_styles=args.reference_style)
+            if args.state:
+                result["reconstructed"] = ["first", "repair"]
     except (OSError, ValueError, RecursionError, sqlite3.Error, StoreError, render.RenderError, AttributeError,
             TypeError, KeyError, IndexError, OverflowError):
         print('{"error":"invalid_or_unreadable_input"}', file=sys.stderr)

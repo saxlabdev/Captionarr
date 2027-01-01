@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from tools.study_ass_terms import compare
+from tools.study_ass_terms import compare, paired
 
 
 def ass(*events):
@@ -238,3 +238,54 @@ class StoredStages(unittest.TestCase):
                 FROM delivery;
             """)
         self.assertEqual(self.run_study(self.final, self.altered(duplicate)).returncode, 2)
+
+
+class PairedOutputs(unittest.TestCase):
+    def test_equal_denominators_can_hide_disjoint_mentions(self):
+        ref = ass((1, 2, "Mira"), (3, 4, "Tavi"), (5, 6, "Mira"))
+        result = paired(ass((1, 2, "Mira")), ass((3, 4, "Tavi")), ref, TERMS)
+        self.assertEqual(result["coverage"], dict(both=0, baseline_only=1, candidate_only=1, neither=1))
+        self.assertEqual(result["references"], 3)
+        self.assertEqual(result["transitions"], {})
+        for arm in ("baseline", "candidate"):
+            self.assertIsNone(result[arm]["paired_exact_rate"])
+            self.assertEqual(result[arm]["outcomes"], {"exact": 1, "unresolved": 2})
+
+    def test_same_name_repeated_with_opposite_changes_and_a_deletion(self):
+        ref = ass((1, 2, "Mira"), (3, 4, "Mira"), (5, 6, "Find Tavi now."))
+        base = ass((1, 2, "Lady Mira"), (3, 4, "Mirror"), (5, 6, "Find now."))
+        trial = ass((1, 2, "mira"), (3, 4, "Mira"), (5, 6, "Find Tavi now."))
+        result = paired(base, trial, ref, TERMS)
+        self.assertEqual(result["transitions"], {"exact/case_only": 1, "different/exact": 1, "absent/exact": 1})
+        self.assertEqual((result["gained"], result["lost"]), (2, 1))
+        self.assertEqual(result["baseline"]["paired_exact_rate"], 1/3)
+        self.assertEqual(result["candidate"]["paired_exact_rate"], 2/3)
+        for arm, data in (("baseline", base), ("candidate", trial)):
+            self.assertEqual(result[arm]["outcomes"], compare(data, ref, TERMS)["outcomes"])
+
+    def test_tie_does_not_count_as_loss_or_fix(self):
+        ref = ass((1, 3, "Mira Mira"), (4, 5, "Find Tavi."))
+        trial = ass((1, 3, "Mira"), (4, 5, "Find Tavi."), (7, 8, "Mira"))
+        result = paired(ref, trial, ref, TERMS)
+        self.assertEqual(result["coverage"]["baseline_only"], 2)
+        self.assertEqual(result["candidate"]["ambiguous_output"], 2)
+        self.assertEqual(result["candidate"]["unresolved_by_reason"]["tie_or_limit"], 2)
+        self.assertEqual(result["transitions"], {"exact/exact": 1})
+        self.assertEqual(result["lost"], 0)
+
+    def test_cli_separate_styles_and_no_private_output(self):
+        tool = Path(__file__).resolve().parents[1] / "tools/study_ass_terms.py"
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / f"Private{i}" for i in range(4)]
+            for path, style in zip(paths, ("New", "Answer", "Old")):
+                path.write_bytes(ass((1, 2, "PrivateName", style), (3, 4, "PrivateName", "Sign")))
+            paths[3].write_text(json.dumps({"PrivateName": []}))
+            cmd = [sys.executable, tool, paths[0], paths[1], paths[3], "--style", "New",
+                   "--reference-style", "Answer", "--baseline-style", "Old"]
+            run = subprocess.run([*cmd, "--baseline", paths[2]], capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertNotIn(b"Private", run.stdout + run.stderr)
+            self.assertEqual(json.loads(run.stdout)["transitions"], {"exact/exact": 1})
+            bad = subprocess.run(cmd, capture_output=True)
+            self.assertEqual(bad.returncode, 2)
+            self.assertNotIn(b"Private", bad.stderr)
