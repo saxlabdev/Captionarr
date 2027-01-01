@@ -31,7 +31,7 @@ class ShotEdges(unittest.TestCase):
 
     def test_continuing_dialogue_and_fast_conflict(self):
         _, _, pts, cut = fixture(Fraction(24))
-        for span, reason in [((100, 240), "continuing"), ((155, 185), "review")]:
+        for span, reason in [((100, 230), "continuing"), ((100, 240), "review"), ((155, 185), "review")]:
             cue = render.Cue(140, 235, ("Look!",), (0,))
             result, counts = adjust([cue], [span], pts, [cut])
             self.assertEqual(result, [cue])
@@ -78,3 +78,35 @@ class ShotEdges(unittest.TestCase):
         self.assertEqual((grid["before_spill"], grid["after_spill"]), (42, 14))
         for key in ("fast", "bad_gap", "short"):
             self.assertEqual(grid["after_" + key], 0)
+
+    def test_continuing_speech_does_not_cancel_reveal(self):
+        for rate in RATES:
+            _, _, pts, cut = fixture(rate)
+            cue = render.Cue(78, 280, ("Wait.",), (0,))
+            out, counts = adjust([cue], [(100, 230)], pts, [cut], reveals={0})
+            self.assertEqual((out[0].start, out[0].end), (100, 280))
+            self.assertEqual(counts["changed"], 1)
+            self.assertEqual(counts["unresolved_reveals"], 0)
+
+    def test_reveal_can_wait_even_when_cut_conflicts_with_speech(self):
+        _, _, pts, cut = fixture(24)
+        cue = render.Cue(78, 224, ("Look!",), (0,))
+        out, counts = adjust([cue], [(100, 198)], pts, [cut], reveals={0})
+        self.assertEqual((out[0].start, out[0].end), (100, 224))
+        self.assertEqual(counts["review"], 1)
+        self.assertEqual(counts["unresolved_reveals"], 0)
+
+    def test_unreadable_reveal_needs_explicit_review(self):
+        _, _, pts, cut = fixture(24)
+        cue = render.Cue(146, 241, ("Look!",), (0,))
+        out, counts = adjust([cue], [(168, 231)], pts, [cut], reveals={0})
+        self.assertEqual(out, [cue])
+        self.assertEqual((counts["unresolved_reveals"], counts["review"]), (1, 1))
+
+    def test_already_aligned_end_can_still_clip_speech(self):
+        _, _, pts, cut = fixture(24)
+        cue = render.Cue(50, 191, ("Look!",), (0,))
+        out, counts = adjust([cue], [(50, 198)], pts, [cut])
+        self.assertEqual(out, [cue])
+        self.assertEqual(counts["review"], 1)
+        self.assertEqual(counts["early_end"], 1)

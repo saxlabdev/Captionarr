@@ -53,3 +53,17 @@ review. Findings can overlap. Late speech can leave too little room before a cut
 Do not infer that all remaining conflicts should be trimmed. These fixed exchanges
 cannot establish real cut accuracy, reading comfort or caption agreement. Keep
 production defaults unchanged pending reviewed per-show results and blind playback.
+
+## Reveal and speech conflicts
+
+A marked reveal now waits for speech even when the line continues across a cut,
+provided the shorter exposure is still readable. The outgoing edge of continuing
+speech stays in place. If the ending cannot meet the cut rule, the candidate can
+still delay a protected start independently. Such cues count under `review`, with
+`start_only` identifying that subset. `unresolved_reveals` counts cases where
+delaying the start is unsafe. Check these before interpreting the output.
+
+Timing an ending exactly two frames before the cut can still leave speech uncovered.
+The `early_end` subset of `review` identifies retained endings before the supplied
+speech end, including cases where the shot adjustment would otherwise be a no-op.
+This is a display timing conflict. The words are still in the subtitle.

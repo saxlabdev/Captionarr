@@ -38,7 +38,9 @@ def adjust(cues, speech, pts, cuts, *, reveals=()):
         index = bisect_right(cuts, bisect_right(pts, start*10)-1)
         previous = cuts[index-1] if index else None
         following = cuts[index] if index < len(cuts) else None
-        if following is not None and pts[following] < end*10:
+        continuing = following is not None and pts[following] < end*10
+        protect = i in reveals and cue.start < start
+        if continuing and not protect and cue.end >= end:
             counts["continuing"] += 1
             continue
         left, right = cue.start, cue.end
@@ -46,26 +48,34 @@ def adjust(cues, speech, pts, cuts, *, reveals=()):
             left = max(left, start)
         elif previous is not None and frame(left) < previous:
             left = pts[previous] // 10
-        if following is not None and abs(pts[following] - 10*right) < 500:
+        if not continuing and following is not None and abs(pts[following] - 10*right) < 500:
             right = pts[following-2] // 10
-        if following is not None and frame(right) > following-2:
-            counts["review"] += 1
-            continue
-        if (left, right) == (cue.start, cue.end):
-            counts["unchanged"] += 1
-        else:
-            length = right - left
+
+        def readable(stop):
+            length = stop - left
             chars = sum(map(len, cue.lines))
             speed = 17 if 100*chars <= 17*(cue.end-cue.start) else 20
-            fits = (84 <= length <= 700 and frame(right)-frame(left) >= 20 and speed*length >= 100*chars
+            return (84 <= length <= 700 and frame(stop)-frame(left) >= 20 and speed*length >= 100*chars
                     and (previous is None or frame(left) >= previous)
-                    and (following is None or frame(right) <= following-2)
-                    and (right == cue.end or right >= end and right-end <= 50)
                     and (i == 0 or frame(left)-frame(cues[i-1].end) >= 2)
-                    and (i+1 == len(cues) or frame(result[i+1].start)-frame(right) >= 2))
-            if fits:
-                cue = replace(cue, start=left, end=right)
-            counts["changed" if fits else "review"] += 1
+                    and (i+1 == len(cues) or frame(result[i+1].start)-frame(stop) >= 2))
+
+        safe_end = right >= end and (continuing or following is None or frame(right) <= following-2)
+        if safe_end and (left, right) == (cue.start, cue.end):
+            counts["unchanged"] += 1
+        elif safe_end and (right == cue.end or end <= right <= end+50) and readable(right):
+            cue = replace(cue, start=left, end=right)
+            counts["changed"] += 1
+        else:
+            # Even when the cut conflicts with speech, try protecting the reveal independently.
+            counts["review"] += 1
+            if cue.end < end:
+                counts["early_end"] += 1
+            if protect and readable(cue.end):
+                cue = replace(cue, start=left)
+                counts["start_only"] += 1
+            elif protect:
+                counts["unresolved_reveals"] += 1
         result[i] = cue
     return result, counts
 
