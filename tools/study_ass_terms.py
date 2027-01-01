@@ -210,7 +210,7 @@ class FrozenStore(Store):
         self.db.row_factory = sqlite3.Row
 
 
-def stored_stages(folder, data):
+def verified_run(folder, data):
     """Recover only the transcript and decisions attached to one verified export revision."""
     digest = publish.digest_bytes(data)
     with FrozenStore(folder) as store, store.reading():
@@ -227,7 +227,8 @@ def stored_stages(folder, data):
         transcript = int(number)
         run = recognition._run_of(store, transcript)
         study.require(store.fits(run["source"], run["position"], track["source"], track["position"]) == "same")
-        request = json.dumps(asdict(recognition.request_of(store, transcript)), sort_keys=True)
+        asked = recognition.request_of(store, transcript)
+        request = json.dumps(asdict(asked), sort_keys=True)
         study.require(hashlib.sha256(request.encode()).hexdigest()[:16] == identity)
         ids = () if correction == "as-heard" else tuple(map(int, correction.split(",")))
         study.require(len(set(ids)) == len(ids))
@@ -239,10 +240,42 @@ def stored_stages(folder, data):
     def replay(changes):
         return render.ass(render.cues(render.shown(words, readings=changes)))
 
-    return replay([]), replay(readings)
+    return replay([]), replay(readings), asked
 
 
-def compare(final, reference, names, *, first=None, repaired=None, styles=None, reference_styles=None, first_styles=None):
+def stored_stages(folder, data):
+    return verified_run(folder, data)[:2]
+
+
+def prompt_paths(request, evidence, answers):
+    """Compare full entries in the recorded first prompt. No span-level selection inference."""
+    entries = set()
+    status = "unknown"
+    if request.prompt == "":
+        status = "empty"
+    elif request.prompt and (request.settings or {}).get("prompt_as") in ("names", "hotwords"):
+        parts = request.prompt.split(", ")
+        if all(part.strip() and "," not in part for part in parts):
+            entries = {" ".join(re.sub("[‘’]", "'", unicodedata.normalize("NFKC", p)).split()) for p in parts}
+            status = "unlisted"
+    lower = {entry.lower() for entry in entries}
+    paths = {}
+    for row, answer in zip(evidence, answers, strict=True):
+        if row["final"] is None:
+            continue
+        forms = answer["forms"]
+        bucket = status
+        if entries.intersection(forms):
+            bucket = "listed"
+        elif any(form.lower() in lower for form in forms):
+            bucket = "case_variant"
+        path = "/".join(study.outcome(row[k], forms) for k in ("first", "repair", "final"))
+        paths.setdefault(bucket, Counter())[path] += 1
+    return paths
+
+
+def compare(final, reference, names, *, first=None, repaired=None, styles=None, reference_styles=None,
+            first_styles=None, first_request=None):
     forms, terms = vocabulary(names)
     output, hidden = stream(final, styles, terms)
     early, first_hidden = stream(first, first_styles, terms) if first is not None else ([], None)
@@ -263,6 +296,8 @@ def compare(final, reference, names, *, first=None, repaired=None, styles=None, 
                          [dict(episode="one", rows=answers)], "characters")["shows"][0]
     result.update(unmatched_output=extra, ambiguous_output=ambiguous, unresolved_by_reason=unresolved,
                   tie_or_limit_detail=detail, excluded=dict(final=hidden, reference=ref_hidden, first=first_hidden))
+    if first_request is not None:
+        result["first_prompt_paths"] = prompt_paths(first_request, evidence, answers)
     if repaired is not None:
         result["excluded"]["repair"] = repair_hidden
     return result
@@ -324,10 +359,11 @@ def main():
                             reference_styles=args.reference_style)
         else:
             if args.state:
-                first, repaired = stored_stages(args.state, final)
+                first, repaired, request = verified_run(args.state, final)
             else:
-                first, repaired = args.first.read_bytes() if args.first else None, None
-            result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired,
+                first = args.first.read_bytes() if args.first else None
+                repaired = request = None
+            result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired, first_request=request,
                              styles=args.style, first_styles=args.first_style, reference_styles=args.reference_style)
             if args.state:
                 result["reconstructed"] = ["first", "repair"]
