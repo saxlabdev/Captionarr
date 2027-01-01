@@ -53,3 +53,32 @@ class PictureCuts(unittest.TestCase):
         self.assertEqual(len(raw), len(frames)*size)
         result = detect((i*1000//24, raw[i*size:(i+1)*size]) for i in range(len(frames)))
         self.assertEqual(result.cuts, ((12, 500),))
+        spatial = detect(((i*1000//24, raw[i*size:(i+1)*size]) for i in range(len(frames))),
+                         context=2, spatial=True)
+        self.assertEqual(spatial.cuts, result.cuts)
+
+    def test_picture_change_comparison(self):
+        from tools.study_picture_cuts import comparison
+        result = comparison()
+        old, new = result["adjacent_context"], result["spatial"]
+        self.assertEqual(old["double_flash"]["false"], 14)
+        self.assertEqual(new["double_flash"]["false"], 0)
+        self.assertEqual(new["brief"]["hits"], 14)
+        self.assertEqual(new["hard"]["hits"], 7)
+        self.assertEqual(new["rapid"]["hits"], 21)
+        self.assertEqual(old["subtle_scene"]["missed"], 7)
+        self.assertEqual(new["subtle_scene"]["hits"], 7)
+        self.assertEqual(new["exposure"]["false"], 0)
+        self.assertEqual(new["low_contrast"]["missed"], 7)
+        self.assertEqual(new["flat_scene"]["hits"], 7)
+
+    def test_repeated_bright_picture_can_be_a_real_insert(self):
+        from tools.study_picture_cuts import comparison
+        self.assertEqual(comparison()["spatial"]["white_insert"]["missed"], 14)
+
+    def test_flash_timestamps_are_kept_for_review(self):
+        from tools.study_picture_cuts import examples
+        frames = next(frames for kind, frames, _ in examples() if kind == "double_flash")
+        result = detect(((i*41, f) for i, f in enumerate(frames)), context=2, spatial=True)
+        self.assertEqual(result.cuts, ())
+        self.assertEqual(result.ambiguous, ((10, 410), (12, 492)))
