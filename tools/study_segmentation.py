@@ -114,5 +114,91 @@ def benchmark():
     return totals
 
 
+def fit(cues, speech, fps, limit, *, reveals=(), cuts=()):
+    """Try fixed groups from segment(). Keep the whole original if any conflict remains."""
+    from dataclasses import replace
+
+    if not isinstance(fps, (float, int)) or not 1 <= fps <= 240:
+        raise ValueError("need a fixed frame rate")
+    cuts = sorted(cuts)
+    anchors = {w: i for i, unit in enumerate(speech) for w in unit.words}
+    reveals = set(reveals)
+    if not reveals <= set(range(len(speech))) or not cues:
+        raise ValueError("invalid timing plan")
+    gap = render.Layout(fps=fps).frames(2)
+    tolerance = 200 / fps
+    slots, bounds = [], []
+    for cue in cues:
+        first, last = anchors[cue.words[0]], anchors[cue.words[-1]]
+        if any(first < r <= last for r in reveals):
+            raise ValueError("reveal inside cue")
+        onset = speech[first].start * 100
+        offset = math.ceil(speech[last].end * 100 - 1e-8)
+        shot = bisect_right(cuts, cue.start)
+        low = max(cuts[shot-1] if shot else 0, math.ceil(onset - tolerance - 1e-8))
+        if first in reveals:
+            low = max(low, math.ceil(onset - 1e-8))
+        high = math.floor(onset + tolerance + 1e-8)
+        ceiling = cuts[shot] - gap if shot < len(cuts) else limit
+        chars = sum(map(len, cue.lines))
+        need = max(84, render.Layout(fps=fps).frames(20), 5 * chars)
+        if 100 * chars <= 17 * (cue.end - cue.start):
+            need = max(need, math.ceil(100 * chars / 17))
+        slots.append(range(low, min(ceiling, high) + 1))
+        bounds.append((need, offset, min(limit, ceiling)))
+
+    # A start determines the preceding cue's latest end. Retain the cheapest
+    # complete suffix per start, preferring fewer moved edges, then less travel.
+    costs = {limit + gap: (0, 0)}
+    choices = [{} for _ in cues]
+    for i in reversed(range(len(cues))):
+        cue = cues[i]
+        need, offset, ceiling = bounds[i]
+        current = {}
+        for start in slots[i]:
+            earliest = max(start + need, offset - gap)
+            latest = min(ceiling, start + 700, max(offset + 50, start + 84))
+            for following, (moves, distance) in costs.items():
+                stop = min(latest, following - gap)
+                if stop < earliest:
+                    continue
+                end = max(earliest, min(stop, cue.end))
+                cost = (moves + (start != cue.start) + (end != cue.end),
+                        distance + abs(start - cue.start) + abs(end - cue.end))
+                if start not in current or cost < current[start]:
+                    current[start] = cost
+                    choices[i][start] = (end, following)
+        if not current:
+            return list(cues)
+        costs = current
+    start = min(costs, key=costs.get)
+    result = []
+    for i, cue in enumerate(cues):
+        end, following = choices[i][start]
+        result.append(replace(cue, start=start, end=end))
+        start = following
+    return result
+
+
+def boundary_sweep():
+    """Original five spacings and a separate one-centisecond sweep around the speed limit."""
+    results = {}
+    for label, steps in (("original_grid", (30, 45, 60, 75, 90)), ("near_limit", range(45, 56))):
+        totals = Counter()
+        for fps in RATES:
+            for step in steps:
+                speech = dialogue(step / 100)
+                limit = 230 + 4 * step
+                before = segment(speech, fps, limit, reveals={4})
+                after = fit(before, speech, fps, limit, reveals={4})
+                left, right = review(before, fps), review(after, fps)
+                totals.update(exchanges=1, before=left["review"], after=right["review"],
+                              early=after[-1].start < limit - 130,
+                              moved_starts=sum(a.start != b.start for a, b in zip(before, after, strict=True)),
+                              regressions=not left["review"] and right["review"])
+        results[label] = totals
+    return results
+
+
 if __name__ == "__main__":
-    print(json.dumps(benchmark(), indent=2))
+    print(json.dumps(dict(benchmark(), timing=boundary_sweep()), indent=2))

@@ -64,3 +64,55 @@ class Conversation(unittest.TestCase):
             speech[1] = replace(speech[1], **change)
             with self.assertRaises(ValueError):
                 segment(speech, 24, 530)
+
+    def test_bounded_timing_rescues_a_close_call(self):
+        from tools.study_segmentation import fit, review
+        speech = dialogue(.51)
+        original = segment(speech, 24, 440, reveals={4})
+        self.assertEqual(review(original, 24)["fast"], 1)
+        tuned = fit(original, speech, 24, 440, reveals={4})
+        self.assertEqual(review(tuned, 24)["review"], 0)
+        self.assertGreaterEqual(tuned[-1].start, 304)
+        self.assertTrue(all(abs(a.start-b.start) <= 8 for a, b in zip(original, tuned)))
+        self.assertEqual([(c.words, c.lines) for c in original], [(c.words, c.lines) for c in tuned])
+
+    def test_unresolvable_run_keeps_original_and_review(self):
+        from tools.study_segmentation import fit, review
+        for step in (.30, .45):
+            speech = dialogue(step)
+            original = segment(speech, 24, 400, reveals={4})
+            self.assertEqual(fit(original, speech, 24, 400, reveals={4}), original)
+            self.assertEqual(review(original, 24)["review"], 1)
+
+    def test_cut_and_reveal_bound_the_search(self):
+        from tools.study_segmentation import fit
+        speech = dialogue(.49)
+        original = segment(speech, 24, 440, reveals={4})
+        self.assertNotEqual(fit(original, speech, 24, 440, reveals={4}), original)
+        for options in (dict(cuts=[100], reveals={4}), dict(reveals={0, 4}), dict(cuts=[296], reveals={4})):
+            self.assertEqual(fit(original, speech, 24, 440, **options), original)
+        with self.assertRaises(ValueError):
+            fit(original, speech, 24, 440, reveals={2})
+
+    def test_near_limit_grid_with_serialized_checks(self):
+        from tools.study_segmentation import fit, review
+        from tools.study_timing import RATES
+        rescued = 0
+        for fps in RATES:
+            for step in range(45, 56):
+                speech = dialogue(step/100)
+                limit = 230 + 4*step
+                original = segment(speech, fps, limit, reveals={4})
+                adjusted = fit(original, speech, fps, limit, reveals={4})
+                before, after = review(original, fps), review(adjusted, fps)
+                self.assertEqual(len(original), len(adjusted))
+                self.assertLessEqual(after["over_17"], before["over_17"])
+                self.assertGreaterEqual(adjusted[-1].start, limit-130)
+                self.assertLessEqual(adjusted[-1].end, limit)
+                for a, b in zip(original, adjusted, strict=True):
+                    self.assertEqual((a.lines, a.words), (b.lines, b.words))
+                    self.assertLessEqual(abs(b.start - speech[b.words[0]].start*100), 200/fps + 1e-8)
+                if adjusted != original:
+                    self.assertEqual((before["review"], after["review"]), (1, 0))
+                    rescued += 1
+        self.assertEqual(rescued, 21)
