@@ -23,6 +23,44 @@ TERMS = {"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}
 
 
 class Extraction(unittest.TestCase):
+    def test_line_rewrite_can_undo_a_word_fix(self):
+        from captionarr.recognition import Word
+        from captionarr.repair import Reading
+        from tools.study_ass_terms import replay_stages
+
+        words = [Word("Find", 1, 1.4), Word("Mirror.", 1.5, 2)]
+        changes = [Reading(1, 1, "Mira."), Reading(0, 1, "Find Mirror.", line=True)]
+        first, middle, repaired = replay_stages(words, changes)
+        report = compare(repaired, ass((1, 2, "Find Mira.")), TERMS, first=first, word_repaired=middle,
+                         repaired=repaired)
+        self.assertEqual(report["changes"], {"still_wrong": 1})
+        self.assertEqual(report["repair_paths"], {"different/exact/different/different": 1})
+        self.assertEqual(report["repair_steps"]["word"]["fixed"], 1)
+        self.assertEqual(report["repair_steps"]["line"]["damaged"], 1)
+        self.assertEqual(report["repair_steps"]["delivery"]["still_wrong"], 1)
+        self.assertNotIn("Mirror", json.dumps(report))
+
+    def test_line_can_rescue_a_damaged_name(self):
+        ref = ass((1, 3, "Find Mira."), (7, 9, "Call Tavi."))
+        mid = ass((1, 3, "Find Mirror."), (7, 9, "Call Tavi."))
+        report = compare(ref, ref, TERMS, first=ref, word_repaired=mid, repaired=ref)
+        self.assertEqual(report["repair_steps"]["word"], {"damaged": 1, "preserved": 1})
+        self.assertEqual(report["repair_steps"]["line"], {"fixed": 1, "preserved": 1})
+        self.assertEqual(report["repair_steps"]["delivery"], {"preserved": 2})
+        for counts in report["repair_steps"].values():
+            self.assertEqual(sum(counts.values()), report["scorable"])
+        self.assertEqual(sum(report["repair_paths"].values()), report["scorable"])
+
+    def test_unknown_middle_is_not_damage_and_unresolved_final_is_excluded(self):
+        ref = ass((1, 3, "Find Mira."), (7, 9, "Call Tavi."))
+        final = ass((1, 3, "Find Mirror."))
+        report = compare(final, ref, TERMS, first=ref, word_repaired=ass((7, 9, "Call Tavi.")), repaired=ref)
+        self.assertEqual(report["repair_paths"], {"exact/unknown/exact/different": 1})
+        self.assertEqual(report["repair_steps"]["word"], {"unknown": 1})
+        self.assertEqual(report["repair_steps"]["line"], {"unknown": 1})
+        self.assertEqual(report["repair_steps"]["delivery"], {"damaged": 1})
+        self.assertNotIn("repair_paths", compare(final, ref, TERMS))
+
     def test_first_prompt_paths_are_separate_from_selection(self):
         ref = ass((1, 3, "Find Mira."), (4, 6, "Visit North Vale."), (7, 9, "Call Tavi."))
         early = ass((1, 3, "Find Mirror."), (4, 6, "Visit North Vale."), (7, 9, "Call Tavi."))
@@ -203,6 +241,7 @@ class StoredStages(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
         self.assertEqual(report["first_prompt_paths"], {"unknown": {"different/exact/exact": 1}})
+        self.assertEqual(report["repair_paths"], {"different/exact/exact/exact": 1})
         self.assertEqual(report["changes"], {"fixed": 1})
         self.assertEqual(report["stages"]["first"], {"different": 1})
         self.assertEqual(report["stages"]["repair"], {"exact": 1})

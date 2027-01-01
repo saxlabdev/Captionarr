@@ -217,7 +217,23 @@ python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json --state
 
 The adapter checks the exact ASS bytes against the installed and intended digests of verified subtitle deliveries. A renamed copy can match. No match or multiple distinct matching revisions stops the comparison. It checks the recorded stream against the transcript, verifies the original recognition request fingerprint and reads only decisions named by the delivery. An edited file or invalid decision is an input error. It does not read the original video, call a speech service, migrate the database or write subtitles.
 
-Before opening the answer file, the adapter builds two temporary dialogue streams in memory. The first uses stored words. The second applies the recorded corrections to those words. Both use current default cue layout for alignment. The JSON marks these stages as reconstructed. They are estimates of earlier wording and timing. Neither reproduces the historical layout, voice mask or suppression filters. Compare the actual delivered file for final outcomes. A changed alignment can affect the apparent stage of a loss.
+Before opening the answer file, the adapter reconstructs three versions in memory using
+the current default cue layout. It starts with stored words, applies word replacements,
+then applies whole-line replacements. The JSON labels these `first`, `word_repair` and
+`repair`. These estimates omit historical layout, voice masks and suppression filters.
+The final stage uses the actual delivered file.
+
+Use `repair_paths` to follow each scorable mention through those four stages. For example,
+`different/exact/different/different` shows a word fix lost at the line step and still
+wrong on delivery. The earlier combined view can count that occurrence as unchanged.
+Conversely, `exact/different/exact/exact` shows a line rewrite recovering a word loss.
+
+`repair_steps` counts adjacent transitions under `word`, `line` and `delivery`. Each sums to
+`scorable`. A transition into exact is `fixed`, out of exact is `damaged`, and two exact
+readings are `preserved`. Two non-exact readings count as `still_wrong` even if the wording
+changed. A missing alignment on either side is `unknown`. Unresolved final mentions stay
+excluded throughout. A change in alignment can look like a wording change. Inspect the
+original audio before blaming a decision or a filter.
 
 With `--state`, `first_prompt_paths` groups scorable mentions by the verified **first**
 request. Each path gives first hearing, reconstructed repair and delivered outcome, in
