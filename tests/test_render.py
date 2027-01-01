@@ -345,6 +345,11 @@ class Times(unittest.TestCase):
             self.assertIn(b"0:00:05.01,0:00:05.85", ass(made))
             self.assertIn(b"00:00:05,010 --> 00:00:05,850", formats.srt(made))
 
+    def test_exact_pause_is_independent_of_clock_position(self):
+        for onset, count in ((2.279999, 1), (2.28, 2), (2.280001, 2)):
+            words = [Word("Wait", 0, .28), Word("stop.", onset, 2.8)]
+            self.assertEqual(len(render.finished(words)[0]), count)
+
     def test_pause_split_requires_room_and_confirmed_word_times(self):
         words = [Word("The code is", 1, 2), Word("seven.", 5, 5.5)]
         for trial, opts in [
