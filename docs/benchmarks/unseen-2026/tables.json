@@ -1,0 +1,3208 @@
+{
+ "cohort": "the #292 unseen cohort: forty-three episodes, four shows, one franchise each",
+ "occurrence_table": {
+  "columns": [
+   "scorable",
+   "exact",
+   "case_only",
+   "different",
+   "absent",
+   "unresolved",
+   "fixed",
+   "damaged",
+   "still_wrong",
+   "unknown",
+   "unmatched_output",
+   "ambiguous_output",
+   "changed_wrong"
+  ],
+  "conditions": [
+   "audio-only",
+   "translation",
+   "names",
+   "whole"
+  ],
+  "rows": {
+   "audio-only": {
+    "scorable": 1877,
+    "exact": 1244,
+    "case_only": 134,
+    "different": 472,
+    "absent": 27,
+    "unresolved": 426,
+    "fixed": 39,
+    "damaged": 11,
+    "still_wrong": 576,
+    "unknown": 13,
+    "unmatched_output": 11,
+    "ambiguous_output": 274,
+    "changed_wrong": 40
+   },
+   "translation": {
+    "scorable": 1874,
+    "exact": 1217,
+    "case_only": 170,
+    "different": 461,
+    "absent": 26,
+    "unresolved": 429,
+    "fixed": 0,
+    "damaged": 1,
+    "still_wrong": 653,
+    "unknown": 8,
+    "unmatched_output": 12,
+    "ambiguous_output": 277,
+    "changed_wrong": 0
+   },
+   "names": {
+    "scorable": 1913,
+    "exact": 1573,
+    "case_only": 176,
+    "different": 139,
+    "absent": 25,
+    "unresolved": 390,
+    "fixed": 325,
+    "damaged": 6,
+    "still_wrong": 321,
+    "unknown": 66,
+    "unmatched_output": 17,
+    "ambiguous_output": 329,
+    "changed_wrong": 5
+   },
+   "whole": {
+    "scorable": 1929,
+    "exact": 1704,
+    "case_only": 96,
+    "different": 103,
+    "absent": 26,
+    "unresolved": 374,
+    "fixed": 449,
+    "damaged": 22,
+    "still_wrong": 180,
+    "unknown": 93,
+    "unmatched_output": 19,
+    "ambiguous_output": 322,
+    "changed_wrong": 16
+   }
+  },
+  "source": "saxlabdev/Captionarr issue 403 result comment, 1 January 2027"
+ },
+ "per_episode": {
+  "u01": {
+   "audio-only": {
+    "scorable": 18,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 3,
+     "exact": 14,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 14,
+     "still_wrong": 4
+    }
+   },
+   "translation": {
+    "scorable": 18,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 3,
+     "exact": 13,
+     "unresolved": 8
+    },
+    "changes": {
+     "damaged": 1,
+     "preserved": 13,
+     "still_wrong": 4
+    }
+   },
+   "names": {
+    "scorable": 18,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 3,
+     "exact": 13,
+     "unresolved": 8
+    },
+    "changes": {
+     "damaged": 1,
+     "preserved": 13,
+     "still_wrong": 4
+    }
+   },
+   "whole": {
+    "scorable": 18,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 3,
+     "exact": 13,
+     "unresolved": 8
+    },
+    "changes": {
+     "damaged": 1,
+     "preserved": 13,
+     "still_wrong": 4
+    }
+   }
+  },
+  "u02": {
+   "audio-only": {
+    "scorable": 25,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "absent": 3,
+     "exact": 22,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 22,
+     "still_wrong": 3
+    }
+   },
+   "translation": {
+    "scorable": 25,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 3,
+     "exact": 22,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 22,
+     "still_wrong": 3
+    }
+   },
+   "names": {
+    "scorable": 23,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "absent": 2,
+     "exact": 21,
+     "unresolved": 10
+    },
+    "changes": {
+     "preserved": 21,
+     "still_wrong": 2
+    }
+   },
+   "whole": {
+    "scorable": 23,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "absent": 2,
+     "exact": 21,
+     "unresolved": 10
+    },
+    "changes": {
+     "preserved": 21,
+     "still_wrong": 2
+    }
+   }
+  },
+  "u03": {
+   "audio-only": {
+    "scorable": 28,
+    "references": 42,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "case_only": 1,
+     "different": 6,
+     "exact": 21,
+     "unresolved": 14
+    },
+    "changes": {
+     "changed_wrong": 4,
+     "preserved": 19,
+     "still_wrong": 3,
+     "unknown": 2
+    }
+   },
+   "translation": {
+    "scorable": 28,
+    "references": 42,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "case_only": 1,
+     "different": 6,
+     "exact": 21,
+     "unresolved": 14
+    },
+    "changes": {
+     "preserved": 19,
+     "still_wrong": 7,
+     "unknown": 2
+    }
+   },
+   "names": {
+    "scorable": 28,
+    "references": 42,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "case_only": 1,
+     "different": 6,
+     "exact": 21,
+     "unresolved": 14
+    },
+    "changes": {
+     "preserved": 19,
+     "still_wrong": 7,
+     "unknown": 2
+    }
+   },
+   "whole": {
+    "scorable": 28,
+    "references": 42,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "case_only": 1,
+     "different": 5,
+     "exact": 22,
+     "unresolved": 14
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "fixed": 1,
+     "preserved": 19,
+     "still_wrong": 4,
+     "unknown": 2
+    }
+   }
+  },
+  "u04": {
+   "audio-only": {
+    "scorable": 22,
+    "references": 40,
+    "unmatched_output": 1,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "different": 11,
+     "exact": 9,
+     "unresolved": 18
+    },
+    "changes": {
+     "preserved": 9,
+     "still_wrong": 13
+    }
+   },
+   "translation": {
+    "scorable": 24,
+    "references": 40,
+    "unmatched_output": 1,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "absent": 1,
+     "different": 11,
+     "exact": 12,
+     "unresolved": 16
+    },
+    "changes": {
+     "preserved": 11,
+     "still_wrong": 12,
+     "unknown": 1
+    }
+   },
+   "names": {
+    "scorable": 24,
+    "references": 40,
+    "unmatched_output": 1,
+    "ambiguous_output": 15,
+    "outcomes": {
+     "absent": 1,
+     "exact": 23,
+     "unresolved": 16
+    },
+    "changes": {
+     "fixed": 11,
+     "preserved": 11,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 26,
+    "references": 40,
+    "unmatched_output": 1,
+    "ambiguous_output": 14,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "exact": 24,
+     "unresolved": 14
+    },
+    "changes": {
+     "fixed": 11,
+     "preserved": 12,
+     "still_wrong": 2,
+     "unknown": 1
+    }
+   }
+  },
+  "u05": {
+   "audio-only": {
+    "scorable": 42,
+    "references": 58,
+    "unmatched_output": 0,
+    "ambiguous_output": 14,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "different": 6,
+     "exact": 34,
+     "unresolved": 16
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 34,
+     "still_wrong": 7
+    }
+   },
+   "translation": {
+    "scorable": 43,
+    "references": 58,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "different": 6,
+     "exact": 35,
+     "unresolved": 15
+    },
+    "changes": {
+     "preserved": 34,
+     "still_wrong": 8,
+     "unknown": 1
+    }
+   },
+   "names": {
+    "scorable": 43,
+    "references": 58,
+    "unmatched_output": 0,
+    "ambiguous_output": 14,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "exact": 41,
+     "unresolved": 15
+    },
+    "changes": {
+     "fixed": 6,
+     "preserved": 34,
+     "still_wrong": 2,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 44,
+    "references": 58,
+    "unmatched_output": 0,
+    "ambiguous_output": 14,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "exact": 42,
+     "unresolved": 14
+    },
+    "changes": {
+     "fixed": 6,
+     "preserved": 34,
+     "still_wrong": 2,
+     "unknown": 2
+    }
+   }
+  },
+  "u06": {
+   "audio-only": {
+    "scorable": 25,
+    "references": 29,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "different": 14,
+     "exact": 11,
+     "unresolved": 4
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 11,
+     "still_wrong": 12,
+     "unknown": 1
+    }
+   },
+   "translation": {
+    "scorable": 24,
+    "references": 29,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "different": 13,
+     "exact": 11,
+     "unresolved": 5
+    },
+    "changes": {
+     "preserved": 11,
+     "still_wrong": 12,
+     "unknown": 1
+    }
+   },
+   "names": {
+    "scorable": 23,
+    "references": 29,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "different": 6,
+     "exact": 17,
+     "unresolved": 6
+    },
+    "changes": {
+     "fixed": 6,
+     "preserved": 11,
+     "still_wrong": 6
+    }
+   },
+   "whole": {
+    "scorable": 23,
+    "references": 29,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "different": 1,
+     "exact": 22,
+     "unresolved": 6
+    },
+    "changes": {
+     "fixed": 11,
+     "preserved": 11,
+     "still_wrong": 1
+    }
+   }
+  },
+  "u07": {
+   "audio-only": {
+    "scorable": 15,
+    "references": 18,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "different": 5,
+     "exact": 10,
+     "unresolved": 3
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 10,
+     "still_wrong": 4
+    }
+   },
+   "translation": {
+    "scorable": 15,
+    "references": 18,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "different": 5,
+     "exact": 10,
+     "unresolved": 3
+    },
+    "changes": {
+     "preserved": 10,
+     "still_wrong": 5
+    }
+   },
+   "names": {
+    "scorable": 15,
+    "references": 18,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "different": 3,
+     "exact": 12,
+     "unresolved": 3
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 10,
+     "still_wrong": 3
+    }
+   },
+   "whole": {
+    "scorable": 14,
+    "references": 18,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "different": 3,
+     "exact": 11,
+     "unresolved": 4
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 10,
+     "still_wrong": 3
+    }
+   }
+  },
+  "u08": {
+   "audio-only": {
+    "scorable": 25,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 22,
+     "unresolved": 11
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 22,
+     "still_wrong": 2
+    }
+   },
+   "translation": {
+    "scorable": 25,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 22,
+     "unresolved": 11
+    },
+    "changes": {
+     "preserved": 22,
+     "still_wrong": 3
+    }
+   },
+   "names": {
+    "scorable": 25,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "case_only": 1,
+     "different": 1,
+     "exact": 23,
+     "unresolved": 11
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 22,
+     "still_wrong": 2
+    }
+   },
+   "whole": {
+    "scorable": 25,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "exact": 25,
+     "unresolved": 11
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 22
+    }
+   }
+  },
+  "u09": {
+   "audio-only": {
+    "scorable": 30,
+    "references": 35,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "different": 8,
+     "exact": 22,
+     "unresolved": 5
+    },
+    "changes": {
+     "damaged": 1,
+     "fixed": 1,
+     "preserved": 21,
+     "still_wrong": 7
+    }
+   },
+   "translation": {
+    "scorable": 30,
+    "references": 35,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "case_only": 1,
+     "different": 7,
+     "exact": 22,
+     "unresolved": 5
+    },
+    "changes": {
+     "preserved": 22,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 30,
+    "references": 35,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 27,
+     "unresolved": 5
+    },
+    "changes": {
+     "fixed": 5,
+     "preserved": 22,
+     "still_wrong": 3
+    }
+   },
+   "whole": {
+    "scorable": 30,
+    "references": 35,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "different": 3,
+     "exact": 27,
+     "unresolved": 5
+    },
+    "changes": {
+     "damaged": 1,
+     "fixed": 6,
+     "preserved": 21,
+     "still_wrong": 2
+    }
+   }
+  },
+  "u10": {
+   "audio-only": {
+    "scorable": 20,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "case_only": 3,
+     "different": 1,
+     "exact": 16,
+     "unresolved": 16
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 15,
+     "still_wrong": 4
+    }
+   },
+   "translation": {
+    "scorable": 18,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 12,
+    "outcomes": {
+     "case_only": 3,
+     "different": 1,
+     "exact": 14,
+     "unresolved": 18
+    },
+    "changes": {
+     "preserved": 14,
+     "still_wrong": 4
+    }
+   },
+   "names": {
+    "scorable": 18,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 12,
+    "outcomes": {
+     "case_only": 3,
+     "exact": 15,
+     "unresolved": 18
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 14,
+     "still_wrong": 3
+    }
+   },
+   "whole": {
+    "scorable": 21,
+    "references": 36,
+    "unmatched_output": 0,
+    "ambiguous_output": 13,
+    "outcomes": {
+     "case_only": 2,
+     "exact": 19,
+     "unresolved": 15
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 14,
+     "still_wrong": 2,
+     "unknown": 3
+    }
+   }
+  },
+  "u11": {
+   "audio-only": {
+    "scorable": 31,
+    "references": 40,
+    "unmatched_output": 0,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 3,
+     "different": 2,
+     "exact": 25,
+     "unresolved": 9
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 21,
+     "still_wrong": 6,
+     "unknown": 1
+    }
+   },
+   "translation": {
+    "scorable": 32,
+    "references": 40,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 6,
+     "different": 2,
+     "exact": 23,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 22,
+     "still_wrong": 9,
+     "unknown": 1
+    }
+   },
+   "names": {
+    "scorable": 32,
+    "references": 40,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 6,
+     "exact": 25,
+     "unresolved": 8
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 22,
+     "still_wrong": 7,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 32,
+    "references": 40,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "exact": 31,
+     "unresolved": 8
+    },
+    "changes": {
+     "fixed": 8,
+     "preserved": 22,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   }
+  },
+  "u12": {
+   "audio-only": {
+    "scorable": 32,
+    "references": 39,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "absent": 1,
+     "different": 11,
+     "exact": 20,
+     "unresolved": 7
+    },
+    "changes": {
+     "preserved": 20,
+     "still_wrong": 12
+    }
+   },
+   "translation": {
+    "scorable": 32,
+    "references": 39,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "absent": 1,
+     "different": 11,
+     "exact": 20,
+     "unresolved": 7
+    },
+    "changes": {
+     "preserved": 20,
+     "still_wrong": 12
+    }
+   },
+   "names": {
+    "scorable": 33,
+    "references": 39,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "absent": 1,
+     "different": 1,
+     "exact": 31,
+     "unresolved": 6
+    },
+    "changes": {
+     "fixed": 10,
+     "preserved": 20,
+     "still_wrong": 2,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 33,
+    "references": 39,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 1,
+     "exact": 32,
+     "unresolved": 6
+    },
+    "changes": {
+     "fixed": 11,
+     "preserved": 20,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   }
+  },
+  "u13": {
+   "audio-only": {
+    "scorable": 15,
+    "references": 21,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "absent": 1,
+     "different": 1,
+     "exact": 13,
+     "unresolved": 6
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 13,
+     "still_wrong": 1
+    }
+   },
+   "translation": {
+    "scorable": 19,
+    "references": 21,
+    "unmatched_output": 1,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "different": 2,
+     "exact": 15,
+     "unresolved": 2
+    },
+    "changes": {
+     "preserved": 15,
+     "still_wrong": 4
+    }
+   },
+   "names": {
+    "scorable": 19,
+    "references": 21,
+    "unmatched_output": 1,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "exact": 17,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 15,
+     "still_wrong": 2
+    }
+   },
+   "whole": {
+    "scorable": 19,
+    "references": 21,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 1,
+     "exact": 17,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 15,
+     "still_wrong": 2
+    }
+   }
+  },
+  "u14": {
+   "audio-only": {
+    "scorable": 23,
+    "references": 31,
+    "unmatched_output": 1,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "case_only": 1,
+     "different": 8,
+     "exact": 14,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 13,
+     "still_wrong": 9,
+     "unknown": 1
+    }
+   },
+   "translation": {
+    "scorable": 21,
+    "references": 31,
+    "unmatched_output": 1,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 1,
+     "different": 7,
+     "exact": 13,
+     "unresolved": 10
+    },
+    "changes": {
+     "preserved": 13,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 21,
+    "references": 31,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "case_only": 1,
+     "different": 1,
+     "exact": 19,
+     "unresolved": 10
+    },
+    "changes": {
+     "fixed": 6,
+     "preserved": 13,
+     "still_wrong": 2
+    }
+   },
+   "whole": {
+    "scorable": 21,
+    "references": 31,
+    "unmatched_output": 0,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "case_only": 1,
+     "different": 1,
+     "exact": 19,
+     "unresolved": 10
+    },
+    "changes": {
+     "damaged": 1,
+     "fixed": 7,
+     "preserved": 11,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   }
+  },
+  "u15": {
+   "audio-only": {
+    "scorable": 12,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "different": 2,
+     "exact": 10,
+     "unresolved": 14
+    },
+    "changes": {
+     "preserved": 10,
+     "still_wrong": 2
+    }
+   },
+   "translation": {
+    "scorable": 15,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "different": 2,
+     "exact": 13,
+     "unresolved": 11
+    },
+    "changes": {
+     "preserved": 13,
+     "still_wrong": 2
+    }
+   },
+   "names": {
+    "scorable": 15,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "different": 1,
+     "exact": 14,
+     "unresolved": 11
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 13,
+     "still_wrong": 1
+    }
+   },
+   "whole": {
+    "scorable": 17,
+    "references": 26,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "different": 1,
+     "exact": 16,
+     "unresolved": 9
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 13,
+     "still_wrong": 1,
+     "unknown": 2
+    }
+   }
+  },
+  "u16": {
+   "audio-only": {
+    "scorable": 18,
+    "references": 20,
+    "unmatched_output": 1,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "absent": 1,
+     "different": 2,
+     "exact": 15,
+     "unresolved": 2
+    },
+    "changes": {
+     "preserved": 15,
+     "still_wrong": 3
+    }
+   },
+   "translation": {
+    "scorable": 18,
+    "references": 20,
+    "unmatched_output": 1,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "absent": 1,
+     "different": 2,
+     "exact": 15,
+     "unresolved": 2
+    },
+    "changes": {
+     "preserved": 15,
+     "still_wrong": 3
+    }
+   },
+   "names": {
+    "scorable": 18,
+    "references": 20,
+    "unmatched_output": 1,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "absent": 1,
+     "exact": 17,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 15,
+     "still_wrong": 1
+    }
+   },
+   "whole": {
+    "scorable": 18,
+    "references": 20,
+    "unmatched_output": 1,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "absent": 1,
+     "exact": 17,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 15,
+     "still_wrong": 1
+    }
+   }
+  },
+  "u17": {
+   "audio-only": {
+    "scorable": 22,
+    "references": 50,
+    "unmatched_output": 0,
+    "ambiguous_output": 16,
+    "outcomes": {
+     "absent": 2,
+     "different": 3,
+     "exact": 17,
+     "unresolved": 28
+    },
+    "changes": {
+     "preserved": 17,
+     "still_wrong": 5
+    }
+   },
+   "translation": {
+    "scorable": 19,
+    "references": 50,
+    "unmatched_output": 0,
+    "ambiguous_output": 20,
+    "outcomes": {
+     "different": 4,
+     "exact": 15,
+     "unresolved": 31
+    },
+    "changes": {
+     "preserved": 15,
+     "still_wrong": 3,
+     "unknown": 1
+    }
+   },
+   "names": {
+    "scorable": 25,
+    "references": 50,
+    "unmatched_output": 1,
+    "ambiguous_output": 22,
+    "outcomes": {
+     "exact": 25,
+     "unresolved": 25
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 15,
+     "unknown": 7
+    }
+   },
+   "whole": {
+    "scorable": 25,
+    "references": 50,
+    "unmatched_output": 1,
+    "ambiguous_output": 21,
+    "outcomes": {
+     "exact": 25,
+     "unresolved": 25
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 15,
+     "unknown": 7
+    }
+   }
+  },
+  "u18": {
+   "audio-only": {
+    "scorable": 34,
+    "references": 45,
+    "unmatched_output": 0,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "case_only": 1,
+     "different": 15,
+     "exact": 18,
+     "unresolved": 11
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "damaged": 2,
+     "fixed": 2,
+     "preserved": 16,
+     "still_wrong": 13
+    }
+   },
+   "translation": {
+    "scorable": 34,
+    "references": 45,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "case_only": 1,
+     "different": 15,
+     "exact": 18,
+     "unresolved": 11
+    },
+    "changes": {
+     "preserved": 18,
+     "still_wrong": 16
+    }
+   },
+   "names": {
+    "scorable": 36,
+    "references": 45,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 33,
+     "unresolved": 9
+    },
+    "changes": {
+     "fixed": 13,
+     "preserved": 18,
+     "still_wrong": 3,
+     "unknown": 2
+    }
+   },
+   "whole": {
+    "scorable": 36,
+    "references": 45,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "different": 3,
+     "exact": 33,
+     "unresolved": 9
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "damaged": 2,
+     "fixed": 15,
+     "preserved": 16,
+     "unknown": 2
+    }
+   }
+  },
+  "u19": {
+   "audio-only": {
+    "scorable": 39,
+    "references": 52,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "different": 8,
+     "exact": 30,
+     "unresolved": 13
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 2,
+     "preserved": 28,
+     "still_wrong": 8
+    }
+   },
+   "translation": {
+    "scorable": 39,
+    "references": 52,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "different": 10,
+     "exact": 28,
+     "unresolved": 13
+    },
+    "changes": {
+     "preserved": 28,
+     "still_wrong": 11
+    }
+   },
+   "names": {
+    "scorable": 40,
+    "references": 52,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "absent": 1,
+     "different": 1,
+     "exact": 38,
+     "unresolved": 12
+    },
+    "changes": {
+     "fixed": 9,
+     "preserved": 28,
+     "still_wrong": 2,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 41,
+    "references": 52,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "absent": 1,
+     "exact": 40,
+     "unresolved": 11
+    },
+    "changes": {
+     "fixed": 10,
+     "preserved": 28,
+     "still_wrong": 1,
+     "unknown": 2
+    }
+   }
+  },
+  "u20": {
+   "audio-only": {
+    "scorable": 54,
+    "references": 60,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "case_only": 6,
+     "different": 9,
+     "exact": 39,
+     "unresolved": 6
+    },
+    "changes": {
+     "changed_wrong": 3,
+     "preserved": 39,
+     "still_wrong": 12
+    }
+   },
+   "translation": {
+    "scorable": 54,
+    "references": 60,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "case_only": 7,
+     "different": 8,
+     "exact": 39,
+     "unresolved": 6
+    },
+    "changes": {
+     "preserved": 39,
+     "still_wrong": 15
+    }
+   },
+   "names": {
+    "scorable": 55,
+    "references": 60,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 7,
+     "different": 2,
+     "exact": 46,
+     "unresolved": 5
+    },
+    "changes": {
+     "fixed": 6,
+     "preserved": 39,
+     "still_wrong": 9,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 55,
+    "references": 60,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 1,
+     "different": 12,
+     "exact": 42,
+     "unresolved": 5
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "damaged": 10,
+     "fixed": 12,
+     "preserved": 29,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   }
+  },
+  "u21": {
+   "audio-only": {
+    "scorable": 39,
+    "references": 46,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 1,
+     "different": 10,
+     "exact": 28,
+     "unresolved": 7
+    },
+    "changes": {
+     "damaged": 1,
+     "fixed": 1,
+     "preserved": 27,
+     "still_wrong": 10
+    }
+   },
+   "translation": {
+    "scorable": 39,
+    "references": 46,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 1,
+     "different": 10,
+     "exact": 28,
+     "unresolved": 7
+    },
+    "changes": {
+     "preserved": 28,
+     "still_wrong": 11
+    }
+   },
+   "names": {
+    "scorable": 39,
+    "references": 46,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "case_only": 1,
+     "different": 3,
+     "exact": 35,
+     "unresolved": 7
+    },
+    "changes": {
+     "fixed": 7,
+     "preserved": 28,
+     "still_wrong": 4
+    }
+   },
+   "whole": {
+    "scorable": 38,
+    "references": 46,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 35,
+     "unresolved": 8
+    },
+    "changes": {
+     "damaged": 2,
+     "fixed": 9,
+     "preserved": 26,
+     "still_wrong": 1
+    }
+   }
+  },
+  "u22": {
+   "audio-only": {
+    "scorable": 30,
+    "references": 32,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 27,
+     "unresolved": 2
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 26,
+     "still_wrong": 2,
+     "unknown": 1
+    }
+   },
+   "translation": {
+    "scorable": 29,
+    "references": 32,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "different": 3,
+     "exact": 26,
+     "unresolved": 3
+    },
+    "changes": {
+     "preserved": 26,
+     "still_wrong": 3
+    }
+   },
+   "names": {
+    "scorable": 30,
+    "references": 32,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "different": 1,
+     "exact": 29,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 26,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 31,
+    "references": 32,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "exact": 31,
+     "unresolved": 1
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 26,
+     "unknown": 3
+    }
+   }
+  },
+  "u23": {
+   "audio-only": {
+    "scorable": 8,
+    "references": 11,
+    "unmatched_output": 5,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "different": 6,
+     "exact": 2,
+     "unresolved": 3
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 2,
+     "still_wrong": 5
+    }
+   },
+   "translation": {
+    "scorable": 8,
+    "references": 11,
+    "unmatched_output": 5,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "different": 6,
+     "exact": 2,
+     "unresolved": 3
+    },
+    "changes": {
+     "preserved": 2,
+     "still_wrong": 6
+    }
+   },
+   "names": {
+    "scorable": 8,
+    "references": 11,
+    "unmatched_output": 7,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "different": 4,
+     "exact": 4,
+     "unresolved": 3
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 2,
+     "still_wrong": 4
+    }
+   },
+   "whole": {
+    "scorable": 8,
+    "references": 11,
+    "unmatched_output": 7,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "different": 2,
+     "exact": 6,
+     "unresolved": 3
+    },
+    "changes": {
+     "fixed": 4,
+     "preserved": 2,
+     "still_wrong": 2
+    }
+   }
+  },
+  "u24": {
+   "audio-only": {
+    "scorable": 43,
+    "references": 62,
+    "unmatched_output": 0,
+    "ambiguous_output": 13,
+    "outcomes": {
+     "absent": 1,
+     "different": 5,
+     "exact": 37,
+     "unresolved": 19
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 34,
+     "still_wrong": 6
+    }
+   },
+   "translation": {
+    "scorable": 43,
+    "references": 62,
+    "unmatched_output": 0,
+    "ambiguous_output": 13,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 3,
+     "different": 5,
+     "exact": 34,
+     "unresolved": 19
+    },
+    "changes": {
+     "preserved": 34,
+     "still_wrong": 9
+    }
+   },
+   "names": {
+    "scorable": 37,
+    "references": 62,
+    "unmatched_output": 0,
+    "ambiguous_output": 17,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 3,
+     "different": 1,
+     "exact": 32,
+     "unresolved": 25
+    },
+    "changes": {
+     "fixed": 4,
+     "preserved": 28,
+     "still_wrong": 5
+    }
+   },
+   "whole": {
+    "scorable": 40,
+    "references": 62,
+    "unmatched_output": 0,
+    "ambiguous_output": 16,
+    "outcomes": {
+     "absent": 1,
+     "different": 1,
+     "exact": 38,
+     "unresolved": 22
+    },
+    "changes": {
+     "fixed": 7,
+     "preserved": 28,
+     "still_wrong": 2,
+     "unknown": 3
+    }
+   }
+  },
+  "u25": {
+   "audio-only": {
+    "scorable": 27,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "different": 7,
+     "exact": 20,
+     "unresolved": 6
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 18,
+     "still_wrong": 7
+    }
+   },
+   "translation": {
+    "scorable": 27,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "case_only": 1,
+     "different": 8,
+     "exact": 18,
+     "unresolved": 6
+    },
+    "changes": {
+     "preserved": 18,
+     "still_wrong": 9
+    }
+   },
+   "names": {
+    "scorable": 30,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 1,
+     "exact": 29,
+     "unresolved": 3
+    },
+    "changes": {
+     "fixed": 8,
+     "preserved": 18,
+     "still_wrong": 1,
+     "unknown": 3
+    }
+   },
+   "whole": {
+    "scorable": 28,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "exact": 28,
+     "unresolved": 5
+    },
+    "changes": {
+     "fixed": 9,
+     "preserved": 16,
+     "unknown": 3
+    }
+   }
+  },
+  "u26": {
+   "audio-only": {
+    "scorable": 35,
+    "references": 47,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "case_only": 2,
+     "different": 7,
+     "exact": 26,
+     "unresolved": 12
+    },
+    "changes": {
+     "damaged": 2,
+     "preserved": 26,
+     "still_wrong": 7
+    }
+   },
+   "translation": {
+    "scorable": 36,
+    "references": 47,
+    "unmatched_output": 0,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "case_only": 3,
+     "different": 5,
+     "exact": 28,
+     "unresolved": 11
+    },
+    "changes": {
+     "preserved": 28,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 36,
+    "references": 47,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "case_only": 3,
+     "exact": 33,
+     "unresolved": 11
+    },
+    "changes": {
+     "fixed": 5,
+     "preserved": 28,
+     "still_wrong": 3
+    }
+   },
+   "whole": {
+    "scorable": 36,
+    "references": 47,
+    "unmatched_output": 0,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "exact": 36,
+     "unresolved": 11
+    },
+    "changes": {
+     "fixed": 8,
+     "preserved": 28
+    }
+   }
+  },
+  "u27": {
+   "audio-only": {
+    "scorable": 29,
+    "references": 73,
+    "unmatched_output": 0,
+    "ambiguous_output": 32,
+    "outcomes": {
+     "case_only": 1,
+     "different": 3,
+     "exact": 25,
+     "unresolved": 44
+    },
+    "changes": {
+     "preserved": 25,
+     "still_wrong": 4
+    }
+   },
+   "translation": {
+    "scorable": 29,
+    "references": 73,
+    "unmatched_output": 0,
+    "ambiguous_output": 33,
+    "outcomes": {
+     "case_only": 1,
+     "different": 3,
+     "exact": 25,
+     "unresolved": 44
+    },
+    "changes": {
+     "preserved": 25,
+     "still_wrong": 4
+    }
+   },
+   "names": {
+    "scorable": 26,
+    "references": 73,
+    "unmatched_output": 0,
+    "ambiguous_output": 31,
+    "outcomes": {
+     "case_only": 1,
+     "different": 1,
+     "exact": 24,
+     "unresolved": 47
+    },
+    "changes": {
+     "preserved": 17,
+     "still_wrong": 2,
+     "unknown": 7
+    }
+   },
+   "whole": {
+    "scorable": 26,
+    "references": 73,
+    "unmatched_output": 0,
+    "ambiguous_output": 33,
+    "outcomes": {
+     "case_only": 1,
+     "different": 2,
+     "exact": 23,
+     "unresolved": 47
+    },
+    "changes": {
+     "preserved": 17,
+     "still_wrong": 2,
+     "unknown": 7
+    }
+   }
+  },
+  "u28": {
+   "audio-only": {
+    "scorable": 18,
+    "references": 22,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 1,
+     "exact": 15,
+     "unresolved": 4
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 14,
+     "still_wrong": 3
+    }
+   },
+   "translation": {
+    "scorable": 18,
+    "references": 22,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 2,
+     "exact": 14,
+     "unresolved": 4
+    },
+    "changes": {
+     "preserved": 14,
+     "still_wrong": 4
+    }
+   },
+   "names": {
+    "scorable": 18,
+    "references": 22,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 2,
+     "exact": 14,
+     "unresolved": 4
+    },
+    "changes": {
+     "preserved": 14,
+     "still_wrong": 4
+    }
+   },
+   "whole": {
+    "scorable": 18,
+    "references": 22,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 2,
+     "case_only": 1,
+     "exact": 15,
+     "unresolved": 4
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 14,
+     "still_wrong": 3
+    }
+   }
+  },
+  "u29": {
+   "audio-only": {
+    "scorable": 45,
+    "references": 59,
+    "unmatched_output": 0,
+    "ambiguous_output": 12,
+    "outcomes": {
+     "case_only": 3,
+     "different": 3,
+     "exact": 39,
+     "unresolved": 14
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 2,
+     "preserved": 37,
+     "still_wrong": 5
+    }
+   },
+   "translation": {
+    "scorable": 44,
+    "references": 59,
+    "unmatched_output": 0,
+    "ambiguous_output": 13,
+    "outcomes": {
+     "case_only": 4,
+     "different": 4,
+     "exact": 36,
+     "unresolved": 15
+    },
+    "changes": {
+     "preserved": 36,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 42,
+    "references": 59,
+    "unmatched_output": 0,
+    "ambiguous_output": 14,
+    "outcomes": {
+     "case_only": 4,
+     "different": 1,
+     "exact": 37,
+     "unresolved": 17
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 34,
+     "still_wrong": 5
+    }
+   },
+   "whole": {
+    "scorable": 42,
+    "references": 59,
+    "unmatched_output": 0,
+    "ambiguous_output": 14,
+    "outcomes": {
+     "case_only": 1,
+     "different": 1,
+     "exact": 40,
+     "unresolved": 17
+    },
+    "changes": {
+     "fixed": 6,
+     "preserved": 34,
+     "still_wrong": 2
+    }
+   }
+  },
+  "u30": {
+   "audio-only": {
+    "scorable": 11,
+    "references": 14,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "case_only": 2,
+     "different": 2,
+     "exact": 7,
+     "unresolved": 3
+    },
+    "changes": {
+     "preserved": 7,
+     "still_wrong": 4
+    }
+   },
+   "translation": {
+    "scorable": 12,
+    "references": 14,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 2,
+     "different": 2,
+     "exact": 8,
+     "unresolved": 2
+    },
+    "changes": {
+     "preserved": 8,
+     "still_wrong": 4
+    }
+   },
+   "names": {
+    "scorable": 12,
+    "references": 14,
+    "unmatched_output": 2,
+    "ambiguous_output": 8,
+    "outcomes": {
+     "case_only": 2,
+     "exact": 10,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 8,
+     "still_wrong": 2
+    }
+   },
+   "whole": {
+    "scorable": 11,
+    "references": 14,
+    "unmatched_output": 2,
+    "ambiguous_output": 9,
+    "outcomes": {
+     "exact": 11,
+     "unresolved": 3
+    },
+    "changes": {
+     "fixed": 4,
+     "preserved": 7
+    }
+   }
+  },
+  "u31": {
+   "audio-only": {
+    "scorable": 31,
+    "references": 38,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "case_only": 3,
+     "different": 3,
+     "exact": 25,
+     "unresolved": 7
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 3,
+     "preserved": 22,
+     "still_wrong": 5
+    }
+   },
+   "translation": {
+    "scorable": 31,
+    "references": 38,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "case_only": 6,
+     "different": 3,
+     "exact": 22,
+     "unresolved": 7
+    },
+    "changes": {
+     "preserved": 22,
+     "still_wrong": 9
+    }
+   },
+   "names": {
+    "scorable": 34,
+    "references": 38,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "case_only": 7,
+     "different": 3,
+     "exact": 24,
+     "unresolved": 4
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 22,
+     "still_wrong": 8,
+     "unknown": 3
+    }
+   },
+   "whole": {
+    "scorable": 34,
+    "references": 38,
+    "unmatched_output": 1,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "case_only": 2,
+     "different": 1,
+     "exact": 31,
+     "unresolved": 4
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 7,
+     "preserved": 22,
+     "unknown": 4
+    }
+   }
+  },
+  "u32": {
+   "audio-only": {
+    "scorable": 25,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "case_only": 4,
+     "different": 5,
+     "exact": 16,
+     "unresolved": 2
+    },
+    "changes": {
+     "preserved": 16,
+     "still_wrong": 9
+    }
+   },
+   "translation": {
+    "scorable": 24,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 0,
+    "outcomes": {
+     "case_only": 4,
+     "different": 4,
+     "exact": 16,
+     "unresolved": 3
+    },
+    "changes": {
+     "preserved": 16,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 25,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "case_only": 4,
+     "different": 4,
+     "exact": 17,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 16,
+     "still_wrong": 8
+    }
+   },
+   "whole": {
+    "scorable": 26,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 3,
+     "different": 5,
+     "exact": 18,
+     "unresolved": 1
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 16,
+     "still_wrong": 8
+    }
+   }
+  },
+  "u33": {
+   "audio-only": {
+    "scorable": 13,
+    "references": 21,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 3,
+     "different": 4,
+     "exact": 6,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 6,
+     "still_wrong": 5,
+     "unknown": 2
+    }
+   },
+   "translation": {
+    "scorable": 11,
+    "references": 21,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 3,
+     "different": 2,
+     "exact": 6,
+     "unresolved": 10
+    },
+    "changes": {
+     "preserved": 6,
+     "still_wrong": 5
+    }
+   },
+   "names": {
+    "scorable": 16,
+    "references": 21,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 4,
+     "exact": 12,
+     "unresolved": 5
+    },
+    "changes": {
+     "fixed": 2,
+     "preserved": 6,
+     "still_wrong": 3,
+     "unknown": 5
+    }
+   },
+   "whole": {
+    "scorable": 18,
+    "references": 21,
+    "unmatched_output": 1,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "exact": 18,
+     "unresolved": 3
+    },
+    "changes": {
+     "fixed": 5,
+     "preserved": 6,
+     "unknown": 7
+    }
+   }
+  },
+  "u34": {
+   "audio-only": {
+    "scorable": 23,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "absent": 4,
+     "different": 4,
+     "exact": 15,
+     "unresolved": 10
+    },
+    "changes": {
+     "damaged": 2,
+     "fixed": 2,
+     "preserved": 13,
+     "still_wrong": 6
+    }
+   },
+   "translation": {
+    "scorable": 22,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 4,
+     "case_only": 2,
+     "different": 2,
+     "exact": 14,
+     "unresolved": 11
+    },
+    "changes": {
+     "preserved": 14,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 23,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 4,
+     "case_only": 2,
+     "different": 1,
+     "exact": 16,
+     "unresolved": 10
+    },
+    "changes": {
+     "fixed": 1,
+     "preserved": 14,
+     "still_wrong": 7,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 28,
+    "references": 33,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "absent": 4,
+     "different": 1,
+     "exact": 23,
+     "unresolved": 5
+    },
+    "changes": {
+     "fixed": 4,
+     "preserved": 14,
+     "still_wrong": 4,
+     "unknown": 6
+    }
+   }
+  },
+  "u35": {
+   "audio-only": {
+    "scorable": 24,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "case_only": 3,
+     "different": 4,
+     "exact": 17,
+     "unresolved": 3
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "fixed": 1,
+     "preserved": 16,
+     "still_wrong": 5
+    }
+   },
+   "translation": {
+    "scorable": 24,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 4,
+     "different": 4,
+     "exact": 16,
+     "unresolved": 3
+    },
+    "changes": {
+     "preserved": 16,
+     "still_wrong": 8
+    }
+   },
+   "names": {
+    "scorable": 25,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 4,
+     "different": 1,
+     "exact": 20,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 3,
+     "preserved": 16,
+     "still_wrong": 5,
+     "unknown": 1
+    }
+   },
+   "whole": {
+    "scorable": 25,
+    "references": 27,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 1,
+     "exact": 24,
+     "unresolved": 2
+    },
+    "changes": {
+     "fixed": 7,
+     "preserved": 16,
+     "still_wrong": 1,
+     "unknown": 1
+    }
+   }
+  },
+  "u36": {
+   "audio-only": {
+    "scorable": 122,
+    "references": 138,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 15,
+     "different": 28,
+     "exact": 78,
+     "unresolved": 16
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 4,
+     "preserved": 74,
+     "still_wrong": 43
+    }
+   },
+   "translation": {
+    "scorable": 122,
+    "references": 138,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 19,
+     "different": 28,
+     "exact": 74,
+     "unresolved": 16
+    },
+    "changes": {
+     "preserved": 74,
+     "still_wrong": 48
+    }
+   },
+   "names": {
+    "scorable": 130,
+    "references": 138,
+    "unmatched_output": 0,
+    "ambiguous_output": 10,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 21,
+     "different": 19,
+     "exact": 89,
+     "unresolved": 8
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "damaged": 1,
+     "fixed": 11,
+     "preserved": 73,
+     "still_wrong": 36,
+     "unknown": 8
+    }
+   },
+   "whole": {
+    "scorable": 132,
+    "references": 138,
+    "unmatched_output": 0,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 14,
+     "different": 12,
+     "exact": 105,
+     "unresolved": 6
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "damaged": 1,
+     "fixed": 23,
+     "preserved": 73,
+     "still_wrong": 22,
+     "unknown": 11
+    }
+   }
+  },
+  "u37": {
+   "audio-only": {
+    "scorable": 104,
+    "references": 114,
+    "unmatched_output": 1,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 17,
+     "different": 29,
+     "exact": 57,
+     "unresolved": 10
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "fixed": 1,
+     "preserved": 56,
+     "still_wrong": 45
+    }
+   },
+   "translation": {
+    "scorable": 105,
+    "references": 114,
+    "unmatched_output": 1,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 19,
+     "different": 29,
+     "exact": 56,
+     "unresolved": 9
+    },
+    "changes": {
+     "preserved": 56,
+     "still_wrong": 49
+    }
+   },
+   "names": {
+    "scorable": 107,
+    "references": 114,
+    "unmatched_output": 1,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 20,
+     "different": 11,
+     "exact": 75,
+     "unresolved": 7
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "fixed": 17,
+     "preserved": 56,
+     "still_wrong": 30,
+     "unknown": 2
+    }
+   },
+   "whole": {
+    "scorable": 105,
+    "references": 114,
+    "unmatched_output": 1,
+    "ambiguous_output": 7,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 8,
+     "different": 8,
+     "exact": 88,
+     "unresolved": 9
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 30,
+     "preserved": 55,
+     "still_wrong": 16,
+     "unknown": 3
+    }
+   }
+  },
+  "u38": {
+   "audio-only": {
+    "scorable": 142,
+    "references": 149,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 12,
+     "different": 38,
+     "exact": 91,
+     "unresolved": 7
+    },
+    "changes": {
+     "changed_wrong": 5,
+     "fixed": 3,
+     "preserved": 88,
+     "still_wrong": 46
+    }
+   },
+   "translation": {
+    "scorable": 142,
+    "references": 149,
+    "unmatched_output": 0,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 19,
+     "different": 34,
+     "exact": 88,
+     "unresolved": 7
+    },
+    "changes": {
+     "preserved": 88,
+     "still_wrong": 54
+    }
+   },
+   "names": {
+    "scorable": 144,
+    "references": 149,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 19,
+     "different": 18,
+     "exact": 106,
+     "unresolved": 5
+    },
+    "changes": {
+     "damaged": 3,
+     "fixed": 19,
+     "preserved": 85,
+     "still_wrong": 35,
+     "unknown": 2
+    }
+   },
+   "whole": {
+    "scorable": 142,
+    "references": 149,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 10,
+     "different": 15,
+     "exact": 116,
+     "unresolved": 7
+    },
+    "changes": {
+     "damaged": 3,
+     "fixed": 30,
+     "preserved": 84,
+     "still_wrong": 23,
+     "unknown": 2
+    }
+   }
+  },
+  "u39": {
+   "audio-only": {
+    "scorable": 110,
+    "references": 118,
+    "unmatched_output": 0,
+    "ambiguous_output": 11,
+    "outcomes": {
+     "absent": 3,
+     "case_only": 5,
+     "different": 35,
+     "exact": 67,
+     "unresolved": 8
+    },
+    "changes": {
+     "changed_wrong": 3,
+     "fixed": 6,
+     "preserved": 60,
+     "still_wrong": 39,
+     "unknown": 2
+    }
+   },
+   "translation": {
+    "scorable": 109,
+    "references": 118,
+    "unmatched_output": 0,
+    "ambiguous_output": 13,
+    "outcomes": {
+     "absent": 3,
+     "case_only": 6,
+     "different": 40,
+     "exact": 60,
+     "unresolved": 9
+    },
+    "changes": {
+     "preserved": 60,
+     "still_wrong": 48,
+     "unknown": 1
+    }
+   },
+   "names": {
+    "scorable": 112,
+    "references": 118,
+    "unmatched_output": 0,
+    "ambiguous_output": 13,
+    "outcomes": {
+     "absent": 3,
+     "case_only": 7,
+     "different": 6,
+     "exact": 96,
+     "unresolved": 6
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 33,
+     "preserved": 60,
+     "still_wrong": 14,
+     "unknown": 4
+    }
+   },
+   "whole": {
+    "scorable": 114,
+    "references": 118,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "absent": 4,
+     "case_only": 7,
+     "different": 4,
+     "exact": 99,
+     "unresolved": 4
+    },
+    "changes": {
+     "changed_wrong": 3,
+     "fixed": 33,
+     "preserved": 60,
+     "still_wrong": 12,
+     "unknown": 6
+    }
+   }
+  },
+  "u40": {
+   "audio-only": {
+    "scorable": 125,
+    "references": 141,
+    "unmatched_output": 1,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "case_only": 8,
+     "different": 39,
+     "exact": 78,
+     "unresolved": 16
+    },
+    "changes": {
+     "changed_wrong": 5,
+     "preserved": 78,
+     "still_wrong": 42
+    }
+   },
+   "translation": {
+    "scorable": 125,
+    "references": 141,
+    "unmatched_output": 1,
+    "ambiguous_output": 6,
+    "outcomes": {
+     "case_only": 11,
+     "different": 36,
+     "exact": 78,
+     "unresolved": 16
+    },
+    "changes": {
+     "preserved": 78,
+     "still_wrong": 47
+    }
+   },
+   "names": {
+    "scorable": 133,
+    "references": 141,
+    "unmatched_output": 1,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "case_only": 11,
+     "different": 14,
+     "exact": 108,
+     "unresolved": 8
+    },
+    "changes": {
+     "fixed": 23,
+     "preserved": 78,
+     "still_wrong": 24,
+     "unknown": 8
+    }
+   },
+   "whole": {
+    "scorable": 131,
+    "references": 141,
+    "unmatched_output": 1,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 9,
+     "different": 7,
+     "exact": 115,
+     "unresolved": 10
+    },
+    "changes": {
+     "fixed": 32,
+     "preserved": 78,
+     "still_wrong": 15,
+     "unknown": 6
+    }
+   }
+  },
+  "u41": {
+   "audio-only": {
+    "scorable": 133,
+    "references": 138,
+    "unmatched_output": 1,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 16,
+     "different": 47,
+     "exact": 69,
+     "unresolved": 5
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "damaged": 3,
+     "preserved": 68,
+     "still_wrong": 58,
+     "unknown": 3
+    }
+   },
+   "translation": {
+    "scorable": 130,
+    "references": 138,
+    "unmatched_output": 1,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 16,
+     "different": 42,
+     "exact": 71,
+     "unresolved": 8
+    },
+    "changes": {
+     "preserved": 71,
+     "still_wrong": 59
+    }
+   },
+   "names": {
+    "scorable": 134,
+    "references": 138,
+    "unmatched_output": 2,
+    "ambiguous_output": 3,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 16,
+     "different": 5,
+     "exact": 112,
+     "unresolved": 4
+    },
+    "changes": {
+     "damaged": 1,
+     "fixed": 38,
+     "preserved": 70,
+     "still_wrong": 21,
+     "unknown": 4
+    }
+   },
+   "whole": {
+    "scorable": 136,
+    "references": 138,
+    "unmatched_output": 2,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "absent": 1,
+     "case_only": 11,
+     "different": 3,
+     "exact": 121,
+     "unresolved": 2
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "damaged": 1,
+     "fixed": 45,
+     "preserved": 70,
+     "still_wrong": 13,
+     "unknown": 6
+    }
+   }
+  },
+  "u42": {
+   "audio-only": {
+    "scorable": 108,
+    "references": 115,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 4,
+     "different": 46,
+     "exact": 58,
+     "unresolved": 7
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "preserved": 58,
+     "still_wrong": 49
+    }
+   },
+   "translation": {
+    "scorable": 108,
+    "references": 115,
+    "unmatched_output": 0,
+    "ambiguous_output": 4,
+    "outcomes": {
+     "case_only": 4,
+     "different": 46,
+     "exact": 58,
+     "unresolved": 7
+    },
+    "changes": {
+     "preserved": 58,
+     "still_wrong": 50
+    }
+   },
+   "names": {
+    "scorable": 108,
+    "references": 115,
+    "unmatched_output": 0,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 4,
+     "different": 12,
+     "exact": 92,
+     "unresolved": 7
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 34,
+     "preserved": 58,
+     "still_wrong": 15
+    }
+   },
+   "whole": {
+    "scorable": 108,
+    "references": 115,
+    "unmatched_output": 1,
+    "ambiguous_output": 5,
+    "outcomes": {
+     "case_only": 5,
+     "different": 5,
+     "exact": 98,
+     "unresolved": 7
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "fixed": 40,
+     "preserved": 58,
+     "still_wrong": 8
+    }
+   }
+  },
+  "u43": {
+   "audio-only": {
+    "scorable": 102,
+    "references": 108,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "case_only": 12,
+     "different": 31,
+     "exact": 59,
+     "unresolved": 6
+    },
+    "changes": {
+     "changed_wrong": 2,
+     "fixed": 1,
+     "preserved": 58,
+     "still_wrong": 41
+    }
+   },
+   "translation": {
+    "scorable": 103,
+    "references": 108,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "case_only": 14,
+     "different": 31,
+     "exact": 58,
+     "unresolved": 5
+    },
+    "changes": {
+     "preserved": 58,
+     "still_wrong": 45
+    }
+   },
+   "names": {
+    "scorable": 103,
+    "references": 108,
+    "unmatched_output": 0,
+    "ambiguous_output": 1,
+    "outcomes": {
+     "case_only": 14,
+     "different": 8,
+     "exact": 81,
+     "unresolved": 5
+    },
+    "changes": {
+     "fixed": 23,
+     "preserved": 58,
+     "still_wrong": 22
+    }
+   },
+   "whole": {
+    "scorable": 103,
+    "references": 108,
+    "unmatched_output": 0,
+    "ambiguous_output": 2,
+    "outcomes": {
+     "case_only": 11,
+     "different": 5,
+     "exact": 87,
+     "unresolved": 5
+    },
+    "changes": {
+     "changed_wrong": 1,
+     "fixed": 29,
+     "preserved": 58,
+     "still_wrong": 15
+    }
+   }
+  }
+ },
+ "builds": {
+  "audio-only_whole_arms": "ea84497",
+  "translation_names_arms": "bbb55b5",
+  "occurrence_scoring": "bbb55b5",
+  "recogniser": "whisper large-v3-turbo (faster-whisper 1.2.1)"
+ },
+ "limits_292": {
+  "comparison": "whole against audio-only",
+  "limits": [
+   {
+    "n": 1,
+    "limit": "names right at least 3 points higher over all, and not lower in any show",
+    "outcome": "hold",
+    "detail": "62.31 -> 85.66; all four shows higher"
+   },
+   {
+    "n": 2,
+    "limit": "word errors no higher over all, and in no show more than 0.5 points higher",
+    "outcome": "hold",
+    "detail": "all shows lower"
+   },
+   {
+    "n": 3,
+    "limit": "missing words at most 0.3 points more",
+    "outcome": "hold",
+    "detail": "3.39 -> 3.39"
+   },
+   {
+    "n": 4,
+    "limit": "at most 20 more names that nobody said",
+    "outcome": "missed",
+    "detail": "46 against 25, 21 more"
+   },
+   {
+    "n": 5,
+    "limit": "starts, ends, sentence ends, commas and breaks each at most 0.5 points lower",
+    "outcome": "missed",
+    "detail": "starts -0.60, ends -0.80, breaks -1.48 (sentence -0.09, commas -0.13)"
+   }
+  ],
+  "headline": {
+   "word_error": [
+    7.49,
+    6.63
+   ],
+   "missing": [
+    3.39,
+    3.39
+   ],
+   "extra": [
+    1.64,
+    1.42
+   ],
+   "wrong": [
+    2.47,
+    1.82
+   ],
+   "names_right": [
+    62.31,
+    85.66
+   ],
+   "sentence_ends": [
+    85.0,
+    84.91
+   ],
+   "commas": [
+    79.83,
+    79.7
+   ],
+   "starts": [
+    75.01,
+    74.41
+   ],
+   "ends": [
+    65.1,
+    64.3
+   ],
+   "breaks": [
+    84.75,
+    83.27
+   ],
+   "fast_subtitles": [
+    5.9,
+    5.21
+   ],
+   "names_nobody_said": [
+    25,
+    46
+   ],
+   "_order": [
+    "audio-only",
+    "whole"
+   ]
+  },
+  "owner_decision": "the fallback stands: lookup names stay on the show page for review only; only personal spellings take part; the translation no longer chooses between hearings (decisions 0016/0017, landed by PR 406)",
+  "cost_usd_of_cap": [
+   0.1991,
+   0.35
+  ]
+ }
+}
