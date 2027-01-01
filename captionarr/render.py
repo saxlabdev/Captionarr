@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 8  # raise it when the same words and layout give another file
+VERSION = 9  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -32,6 +32,7 @@ LINGER = 30  # it stays this long after its last word,
 SECOND = 100  # for at least a second where there is room,
 HOLD = 80  # and up to this long after its last word when it could not be read otherwise
 DELAY = 50  # the most a start moves later so that a short one before it can be seen
+FLICKER = 50  # display gaps shorter than half a second, at any picture rate
 LONGEST = 700
 VISIBLE = 5  # crowded words get at least this
 READ = 20  # characters a second
@@ -422,7 +423,15 @@ def cues(
     minimum = max(84, layout.frames(20))  # at least 5/6 second on the ASS clock
     for i in range(len(made) - 1):
         left, right = made[i], made[i + 1]
-        if right.start - left.end != gap:
+        space = right.start - left.end
+        if gap < space < FLICKER:
+            # Twelve frames can be only 200 ms. Close the remaining short gaps
+            # without delaying the next cue or exceeding the speech tail budget.
+            target = right.start - gap
+            offset = max(word.end for word in parts[i])
+            if target <= left.start + LONGEST and (target - HOLD) / 100 <= offset:
+                made[i] = replace(left, end=target)
+        if space != gap:
             continue
         # Only borrow from the next cue's lead. Both edges must move toward speech.
         needed = max(minimum, math.ceil(100 * sum(map(len, left.lines)) / READ))

@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-8-f743bcc6b4369cf9")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-9-9feae071c99a511c")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -326,6 +326,26 @@ class Times(unittest.TestCase):
             with self.subTest(wait=wait):
                 made = self.one(Word("Stop right there.", 5, 6), Word("Why?", 6 + wait, 6.3 + wait))
                 self.assertEqual(made[1][0] - made[0][1], gap)
+
+    def test_flicker_uses_elapsed_time_but_keeps_two_picture_frames(self):
+        for fps in (24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60):
+            layout = Layout(fps=fps)
+            for space in (38, 49, 50, 51):
+                with self.subTest(fps=fps, space=space):
+                    # Speech ends at 6 s. The initial tail lasts 300 ms.
+                    next_start = 630 + space
+                    made = self.one(Word("Stop right there.", 5, 6),
+                                    Word("Why?", (next_start + 22) / 100, 7.5), layout=layout)
+                    self.assertEqual(made[0][0], 478)
+                    self.assertEqual(made[1][0], next_start)
+                    gap = layout.frames(2) if space < max(50, layout.frames(12)) else space
+                    self.assertEqual(made[1][0] - made[0][1], gap)
+
+    def test_flicker_does_not_overextend_an_already_long_tail(self):
+        layout = Layout(fps=60)
+        first, second = self.one(Word("Stop right there.", 5, 5.1), Word("Why?", 6.38, 6.8), layout=layout)
+        self.assertEqual(first, (478, 578))
+        self.assertEqual(second[0], 616)
 
     def test_a_short_one_before_quick_speech_is_still_seen(self):
         first, then = self.one(Word("No!", 5.0, 5.1), Word("Get away from her this instant.", 5.5, 7.0))

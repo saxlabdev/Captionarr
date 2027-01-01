@@ -14,7 +14,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from captionarr.render import Layout, Shown, cues
+from captionarr.render import FLICKER, Layout, Shown, cues
 
 RATES = (23.976, 24, 25, 29.97, 30, 50, 60)
 DEFAULT_RATE = 23.976  # Layout() without fps
@@ -53,12 +53,12 @@ def sweep() -> dict:
     for rate in RATES:
         layout = Layout(fps=rate)
         out["rates"][str(rate)] = dict(
-            gap=layout.frames(2), least=layout.frames(20), near=layout.frames(12),
+            gap=layout.frames(2), least=layout.frames(20), near=layout.frames(12), flicker=FLICKER,
             **{name: measure(text, layout, duration=9.8 if name == "crowded_end" else None)
                for name, text in scenarios().items()})
     layout = Layout()  # no fps given: the default rate
     out["default"] = dict(fps=layout.fps, gap=layout.frames(2), least=layout.frames(20),
-                          near=layout.frames(12), **{name: measure(text, layout) for name, text in scenarios().items()})
+                          near=layout.frames(12), flicker=FLICKER, **{name: measure(text, layout) for name, text in scenarios().items()})
     return out
 
 
