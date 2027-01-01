@@ -350,6 +350,38 @@ one correct word. Review such false positives per show. Both WER fields share on
 verifying identical normalized word sequences. Stop on any structural or word change, damage to a
 protected choice or a failed check. No subtitle is written and no score enables a production rule.
 
+#### Measure what one review helps in later episodes
+
+Use the same command and withheld format with a chronological plan for one show and dub.
+Freeze all choices independently of the answer file. Put only spellings known before the first
+episode in `approved`. Use `approve_after` for explicit viewer decisions and `withdraw_after`
+to remove an active decision by its exact spelling. Neither list is inferred from subtitles.
+
+```json
+{
+  "chronological": true,
+  "approved": ["Tavi"],
+  "excluded": [],
+  "ambiguous": [],
+  "episodes": [
+    {"episode": 1, "file": "one.ass", "sha256": "<digest one>", "approve_after": ["Mira"]},
+    {"episode": 2, "file": "two.ass", "sha256": "<digest two>", "withdraw_after": ["Mira"]},
+    {"episode": 3, "file": "three.ass", "sha256": "<digest three>"}
+  ]
+}
+```
+
+Here Mira can change only in episode 2. Positive episode numbers must increase. Use one playback
+order across seasons. Exclusions and ambiguous words apply throughout. A new approval sharing a
+word with a fixed approval is refused because a longer match could suppress an existing edit.
+Withdrawals apply only to later additions. The experiment cannot verify who supplied the choices.
+
+The usual counts compare original output with all eligible edits. `after_review` compares the
+fixed approvals alone with the same approvals plus earlier viewer decisions. Both versions are
+frozen before opening the answer key. An episode with a corrected word and a damaged word
+counts in both `episodes_helped` and `episodes_harmed`, and once in `episodes_both`.
+Report both directions even when the net result looks favorable.
+
 ## What a series should remember
 
 Extend `glossary`, `shownames`, `lookup` and `names.hint` only where a measured need remains. Keep three things separate. The sketch for [#411](https://github.com/saxlabdev/Captionarr/issues/411) is in [VOCABULARY.md](VOCABULARY.md).
