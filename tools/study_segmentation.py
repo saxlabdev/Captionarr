@@ -114,7 +114,7 @@ def benchmark():
     return totals
 
 
-def fit(cues, speech, fps, limit, *, reveals=(), cuts=()):
+def fit(cues, speech, fps, limit, *, reveals=(), cuts=(), comfort=False):
     """Try fixed groups from segment(). Keep the whole original if any conflict remains."""
     from dataclasses import replace
 
@@ -127,6 +127,10 @@ def fit(cues, speech, fps, limit, *, reveals=(), cuts=()):
         raise ValueError("invalid timing plan")
     gap = render.Layout(fps=fps).frames(2)
     tolerance = 200 / fps
+    if comfort:
+        # Start with the ordinary hard-limit solution. Extra reading time
+        # must never advance a start or increase an existing speed deficit.
+        cues = fit(cues, speech, fps, limit, reveals=reveals, cuts=cuts)
     slots, bounds = [], []
     for cue in cues:
         first, last = anchors[cue.words[0]], anchors[cue.words[-1]]
@@ -144,26 +148,35 @@ def fit(cues, speech, fps, limit, *, reveals=(), cuts=()):
         need = max(84, render.Layout(fps=fps).frames(20), 5 * chars)
         if 100 * chars <= 17 * (cue.end - cue.start):
             need = max(need, math.ceil(100 * chars / 17))
+        target = math.ceil(100 * chars / 17) if comfort else 0
+        if comfort:
+            low = max(low, cue.start)
+            need = max(need, min(target, cue.end - cue.start))
         slots.append(range(low, min(ceiling, high) + 1))
-        bounds.append((need, offset, min(limit, ceiling)))
+        bounds.append((need, offset, min(limit, ceiling), target))
 
     # A start determines the preceding cue's latest end. Retain the cheapest
-    # complete suffix per start, preferring fewer moved edges, then less travel.
-    costs = {limit + gap: (0, 0)}
+    # complete suffix per start. Break speed-count ties by edge count then travel.
+    costs = {limit + gap: (0, 0, 0)}
     choices = [{} for _ in cues]
     for i in reversed(range(len(cues))):
         cue = cues[i]
-        need, offset, ceiling = bounds[i]
+        need, offset, ceiling, target = bounds[i]
         current = {}
         for start in slots[i]:
             earliest = max(start + need, offset - gap)
             latest = min(ceiling, start + 700, max(offset + 50, start + 84))
-            for following, (moves, distance) in costs.items():
+            for following, (quick, moves, distance) in costs.items():
                 stop = min(latest, following - gap)
                 if stop < earliest:
                     continue
-                end = max(earliest, min(stop, cue.end))
-                cost = (moves + (start != cue.start) + (end != cue.end),
+                if start + target <= stop:
+                    earliest_end = max(earliest, start + target)
+                else:
+                    earliest_end = earliest
+                end = max(earliest_end, min(stop, cue.end))
+                cost = (quick + (end - start < target),
+                        moves + (start != cue.start) + (end != cue.end),
                         distance + abs(start - cue.start) + abs(end - cue.end))
                 if start not in current or cost < current[start]:
                     current[start] = cost

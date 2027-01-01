@@ -98,6 +98,8 @@ python3 tools/score_captions.py pool-names --cohort COHORT.json --max-show-loss 
 - [Run accounting v1](run-v1.md) compares what was asked for with what was made, on a [made-up run](examples/run-v1.json).
 - [Two DubTitlerr versions on made-up episodes](predecessor-replay.md) show a known fault and its safe result.
 
+[Reading time with fixed groups](comfort.md) compares two timing passes.
+
 ## Registered examples
 
 Made-up, to test the tools only.
