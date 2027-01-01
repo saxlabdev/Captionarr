@@ -145,6 +145,23 @@ Optionally add `--first first.ass --first-style Default` for an earlier subtitle
 3. Leave a whole window unresolved if it has no counterpart, overlapping cues on either side, tied best alignments or more than 250,000 word pairs. Count listed outputs there as ambiguous. In resolved windows count a name replacing an ordinary word or inserted separately as unmatched. A name replacing another name is one substitution.
 4. Join independently aligned first and final results by reference word position. The exact rate excludes unresolved mentions. Always inspect the denominator, unresolved reasons, ambiguous outputs and exclusions. A shifted cut can make even a unique match misleading.
 
+The four counts in `tie_or_limit_detail` sum to `unresolved_by_reason.tie_or_limit`.
+Missing counts mean zero. In a paired report, inspect each output separately.
+
+| Count | What happened to a listed reference mention |
+| --- | --- |
+| `size_limit` | The window exceeded 250,000 word pairs. No alignment was attempted. |
+| `same_position` | All minimum-cost alignments paired it with the same output position. |
+| `always_deleted` | Every minimum-cost alignment left it without an output word. |
+| `ambiguous_position` | Optimal paths differed on the output position or whether a match existed. |
+
+For example, aligning “Wait wait Mira” with “Wait Mira” leaves two ways to drop a word.
+Both place Mira at the same position. Conversely, aligning one Mira with two copies leaves
+two possible positions even though both spellings agree. The [synthetic checks](../tests/test_study_alignment.py)
+enumerate short paths independently. All four groups stay unresolved. Agreement on a position
+does not establish that the words match or that the speech was correctly timed. The earlier
+336 combined cases cannot be split from the published totals alone.
+
 This measures agreement on a supplied list. Keep the diagnostic separate from official scores and the broader proxy.
 
 ### Pair two finished outputs

@@ -99,36 +99,79 @@ def windows(reference, candidate):
         yield group
 
 
-def unique_alignment(left, right):
+DELETE, INSERT, PAIR = 1, 2, 4
+
+
+def _describe_ties(left, back, detail):
+    """Walk every optimal predecessor edge once, without enumerating complete paths."""
+    width = len(back[-1])
+    reachable = bytearray(width)
+    reachable[-1] = 1
+    for token, steps in zip(reversed(left), reversed(back), strict=True):
+        previous = bytearray(width)
+        positions = 0
+        deleted = False
+        # Insertions stay on this row, so visit larger columns first.
+        for j in range(width - 1, -1, -1):
+            if not reachable[j]:
+                continue
+            if steps[j] & INSERT:
+                reachable[j - 1] = 1
+            if steps[j] & DELETE:
+                previous[j] = 1
+                deleted = True
+            if steps[j] & PAIR:
+                previous[j - 1] = 1
+                positions += 1
+        if token.term:
+            if positions == 0:
+                detail["always_deleted"] += 1
+            elif positions == 1 and not deleted:
+                detail["same_position"] += 1
+            else:
+                detail["ambiguous_position"] += 1
+        reachable = previous
+
+
+def unique_alignment(left, right, *, detail=None):
     """Unit edit costs, allowing a diagonal only across overlapping times. Reject any tied best path."""
     if len(left) * len(right) > 250_000:
+        if detail is not None:
+            detail["size_limit"] += sum(t.term is not None for t in left)
         return None
     costs = list(range(len(right) + 1))
     back = []
     for i, a in enumerate(left, 1):
-        row, steps = [i], bytearray([1])
+        row, steps = [i], bytearray([DELETE])
         for j, b in enumerate(right, 1):
             options = [costs[j] + 1, row[-1] + 1]
             if a.start < b.end and b.start < a.end:
                 options.append(costs[j - 1] + (a.key() != b.key()))
             best = min(options)
-            steps.append(0 if options.count(best) > 1 else options.index(best) + 1)
+            mask = DELETE if options[0] == best else 0
+            if options[1] == best:
+                mask |= INSERT
+            if len(options) == 3 and options[2] == best:
+                mask |= PAIR
+            steps.append(mask)
             row.append(best)
         costs = row
         back.append(steps)
     i, j = len(left), len(right)
     pairs = []
     while i or j:
-        step = back[i - 1][j] if i else 2
-        if not step:
+        step = back[i - 1][j] if i else INSERT
+        if step & (step - 1):
+            if detail is not None:
+                _describe_ties(left, back, detail)
             return None
-        pairs.append((i - 1 if step != 2 else None, j - 1 if step != 1 else None))
-        i -= step != 2
-        j -= step != 1
+        pairs.append((i - 1 if step != INSERT else None, j - 1 if step != DELETE else None))
+        i -= step != INSERT
+        j -= step != DELETE
     return pairs[::-1]
 
 
-def extract(reference, candidate):
+def extract(reference, candidate, *, detail=None):
     """Index by position in the frozen reference token stream. A missing key is unresolved."""
     aligned, excluded = {}, Counter()
     extra = ambiguous = offset = 0
@@ -139,7 +182,7 @@ def extract(reference, candidate):
             reason = "unpaired"
         elif any(a[0].end > b[0].start for cards in group for a, b in zip(cards, cards[1:])):
             reason = "overlap"
-        elif (pairs := unique_alignment(left, right)) is None:
+        elif (pairs := unique_alignment(left, right, detail=detail)) is None:
             reason = "tie_or_limit"
         if reason:
             excluded[reason] += sum(t.term is not None for t in left)
@@ -205,7 +248,8 @@ def compare(final, reference, names, *, first=None, repaired=None, styles=None, 
     early, first_hidden = stream(first, first_styles, terms) if first is not None else ([], None)
     corrected, repair_hidden = stream(repaired, None, terms) if repaired is not None else ([], None)
     refs, ref_hidden = stream(reference, reference_styles, terms)
-    observed, extra, ambiguous, unresolved = extract(refs, output)
+    detail = Counter()
+    observed, extra, ambiguous, unresolved = extract(refs, output, detail=detail)
     baseline = extract(refs, early)[0] if first is not None else {}
     after = extract(refs, corrected)[0] if repaired is not None else {}
     evidence, answers = [], []
@@ -218,7 +262,7 @@ def compare(final, reference, names, *, first=None, repaired=None, styles=None, 
     result = study.study([[dict(episode="one", state="delivered", rows=evidence)]],
                          [dict(episode="one", rows=answers)], "characters")["shows"][0]
     result.update(unmatched_output=extra, ambiguous_output=ambiguous, unresolved_by_reason=unresolved,
-                  excluded=dict(final=hidden, reference=ref_hidden, first=first_hidden))
+                  tie_or_limit_detail=detail, excluded=dict(final=hidden, reference=ref_hidden, first=first_hidden))
     if repaired is not None:
         result["excluded"]["repair"] = repair_hidden
     return result
@@ -233,13 +277,14 @@ def paired(baseline, candidate, reference, names, *, baseline_styles=None, style
     slots = {i: forms[t.term] for i, t in enumerate(word for cue in refs for word in cue) if t.term}
 
     def arm(output, excluded):
-        aligned, extra, ambiguous, reasons = extract(refs, output)
+        detail = Counter()
+        aligned, extra, ambiguous, reasons = extract(refs, output, detail=detail)
         outcomes = {i: study.outcome(text, slots[i]) for i, text in aligned.items()}
         totals = Counter(outcomes.values())
         if len(outcomes) < len(slots):
             totals["unresolved"] = len(slots) - len(outcomes)
         return outcomes, dict(outcomes=totals, unmatched_output=extra, ambiguous_output=ambiguous,
-                              unresolved_by_reason=reasons, excluded=excluded)
+                              unresolved_by_reason=reasons, tie_or_limit_detail=detail, excluded=excluded)
 
     left, before = arm(old, old_hidden)
     right, after = arm(new, new_hidden)
