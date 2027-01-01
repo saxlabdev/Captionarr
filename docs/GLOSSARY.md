@@ -158,6 +158,24 @@ For each category, `distinct` counts judging identities after combining accepted
 `singletons` counts identities affected once. `recurring_across_episodes` counts those affected in
 at least two episodes. Only aggregate numbers leave the tool. Ordinary uses can still count.
 
+To test whether a review could have preceded a repeated mistake, add `"chronological": true`
+to the plan and a strictly increasing positive integer `episode` to every episode entry.
+Candidate order determines playback order. References join by digest in any order.
+The optional `case_timing` counts partition all scorable case-only errors.
+
+| Count | Meaning |
+| --- | --- |
+| `first_episode` | All errors in the first episode with a casing error for that identity |
+| `new_form` | A later episode has an error on a spelling with no earlier casing error |
+| `repeated_form` | A previous episode had a casing error on the same spelling, ignoring case |
+
+For example, two errors on Mira in episode 1 and two on Lady Mira in episode 2 give
+two first-episode errors and two new-form errors. One error on each in episode 3 gives
+two repeated forms. Exact or unresolved mentions do not start an error history.
+The repeated count is a ceiling for the narrow strategy of reviewing a spelling only
+after its first casing error. A repeated form may still be ambiguous, excluded or unsafe
+to edit. Never use these reference-derived groups to generate approvals.
+
 A damaged mention was exact in the reconstructed first hearing and wrong in the finished output.
 The damage rate uses only scorable mentions with an exact first hearing. A missing denominator
 gives null. `case_and_damaged` measures overlap, so never sum the two categories without accounting

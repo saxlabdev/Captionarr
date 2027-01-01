@@ -80,3 +80,49 @@ class Concentration(unittest.TestCase):
         r = summarize(TERMS, [(final, ref, first, None)])
         self.assertEqual((r["first_exact"], r["damaged"]["mentions"], r["damage_rate"]), (2, 1, 0.5))
         self.assertEqual(r["case_and_damaged"], 0)
+
+    def test_prior_error_must_be_the_same_form_in_an_earlier_episode(self):
+        def pair(actual, expected):
+            return ass((1, 2, actual)), ass((1, 2, expected)), None, None
+
+        episodes = [pair("mira mira", "Mira Mira"), pair("lady mira lady mira", "Lady Mira Lady Mira"),
+                    pair("MIRA lady mira", "Mira Lady Mira")]
+        report = summarize(TERMS, episodes, chronological=True)
+        self.assertEqual(report["case_timing"], dict(first_episode=2, new_form=2, repeated_form=2))
+        self.assertEqual(sum(report["case_timing"].values()), report["case_only"]["mentions"])
+        self.assertNotIn("case_timing", summarize(TERMS, episodes))
+
+    def test_exact_and_unresolved_mentions_do_not_start_error_history(self):
+        exact = ass((1, 2, "Mira"))
+        lower = ass((1, 2, "mira"))
+        tie = ass((1, 2, "Mira Mira"))
+        episodes = [(exact, exact, None, None), (lower, tie, None, None), (lower, exact, None, None)]
+        report = summarize(TERMS, episodes, chronological=True)
+        self.assertEqual(report["unresolved"], 2)
+        self.assertEqual(report["case_timing"], dict(first_episode=1, new_form=0, repeated_form=0))
+
+    def test_plan_order_controls_timing_even_when_answer_order_is_reversed(self):
+        from tools.study_concentration import run
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            outputs, answers = [], []
+            for n, name in enumerate(("Mira Mira", "Mira"), 1):
+                data = ass((1, 2, name.lower()))
+                digest = hashlib.sha256(data).hexdigest()
+                outputs.append(dict(file=f"in{n}", sha256=digest, episode=n))
+                answers.append(dict(file=f"ref{n}", sha256=digest))
+                (root / f"in{n}").write_bytes(data)
+                (root / f"ref{n}").write_bytes(ass((1, 2, name)))
+            plan, key = root / "plan", root / "answers"
+            key.write_text(json.dumps(dict(references=answers[::-1])))
+
+            def trial(items):
+                plan.write_text(json.dumps(dict(episodes=items, names=TERMS, chronological=True)))
+                return run(plan, key)
+
+            self.assertEqual(trial(outputs)["case_timing"]["repeated_form"], 1)
+            for invalid in (outputs[::-1], [outputs[0], dict(outputs[1], episode=1)],
+                            [dict(outputs[0], episode=True), outputs[1]]):
+                with self.assertRaises(ValueError):
+                    trial(invalid)

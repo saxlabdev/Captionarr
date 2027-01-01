@@ -32,10 +32,12 @@ def _distribution(counts, episodes):
                 recurring_across_episodes=sum(n > 1 for n in episodes.values()))
 
 
-def summarize(names, episodes, *, styles=None):
+def summarize(names, episodes, *, styles=None, chronological=False):
     """Each episode supplies final, reference, first and repair bytes in that order."""
     forms, terms = ass.vocabulary(names)
     cases, losses, case_episodes, loss_episodes = Counter(), Counter(), Counter(), Counter()
+    previous_forms = set()
+    timing = dict(first_episode=0, new_form=0, repeated_form=0)
     repair_outcomes, loss_outcomes = Counter(), Counter()
     references = unresolved = unknown = first_exact = both = count = 0
     for count, (final, reference, first, repaired) in enumerate(episodes, 1):
@@ -49,7 +51,7 @@ def summarize(names, episodes, *, styles=None):
 
         observed = aligned(final, output_style)
         early, corrected = aligned(first), aligned(repaired)
-        here_case, here_loss = set(), set()
+        here_case, here_loss, here_forms = set(), set(), set()
         for i, token in enumerate(word for cue in refs for word in cue):
             identity = token.term
             if identity is None:
@@ -65,41 +67,66 @@ def summarize(names, episodes, *, styles=None):
             if last == "case_only":
                 cases[identity] += 1
                 here_case.add(identity)
+                if chronological:
+                    form = (identity, observed[i].lower())
+                    if identity not in case_episodes:
+                        timing["first_episode"] += 1
+                    elif form not in previous_forms:
+                        timing["new_form"] += 1
+                    else:
+                        timing["repeated_form"] += 1
+                    here_forms.add(form)
             if initial == "exact" and last != "exact":
                 losses[identity] += 1
                 here_loss.add(identity)
                 both += last == "case_only"
                 loss_outcomes[last] += 1
                 repair_outcomes[outcome(corrected.get(i), forms[identity])] += 1
+        # Review can only happen after all mentions in this episode.
+        previous_forms.update(here_forms)
         case_episodes.update(here_case)
         loss_episodes.update(here_loss)
     require(count)
-    return dict(episodes=count, references=references, scorable=references - unresolved,
+    report = dict(episodes=count, references=references, scorable=references - unresolved,
                 unresolved=unresolved, first_unknown=unknown, first_exact=first_exact, case_and_damaged=both,
                 damage_rate=sum(losses.values()) / first_exact if first_exact else None,
                 case_only=_distribution(cases, case_episodes), damaged=_distribution(losses, loss_episodes),
                 final_when_damaged=loss_outcomes, repair_when_damaged=repair_outcomes)
+    if chronological:
+        report["case_timing"] = timing
+    return report
 
 
 def run(plan_path, key_path, state=None):
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     ass.vocabulary(plan["names"])
-    frozen = {}
+    chronological = plan.get("chronological", False)
+    require(type(chronological) is bool)
+    frozen, previous = {}, 0
     for item in sequence(plan["episodes"]):
+        if chronological:
+            require(type(item["episode"]) is int and item["episode"] > previous)
+            previous = item["episode"]
         data = (plan_path.parent / item["file"]).read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         require(digest == item["sha256"] and digest not in frozen)
         first, repair = ass.stored_stages(state, data) if state else (None, None)
         frozen[digest] = data, first, repair, read_styles(item)
     key = json.loads(key_path.read_text(encoding="utf-8"))
-    episodes, styles = [], []
+    answers = {}
     for item in sequence(key["references"]):
-        data, first, repair, selected = frozen.pop(item["sha256"])
+        digest = item["sha256"]
+        require(digest in frozen and digest not in answers)
+        answers[digest] = item
+    require(answers.keys() == frozen.keys())
+    episodes, styles = [], []
+    for digest, (data, first, repair, selected) in frozen.items():
+        item = answers[digest]
         reference = (key_path.parent / item["file"]).read_bytes()
         episodes.append((data, reference, first, repair))
         styles.append((selected, read_styles(item)))
-    require(not frozen)
-    return dict(summarize(plan["names"], episodes, styles=styles), reconstructed=state is not None)
+    report = summarize(plan["names"], episodes, styles=styles, chronological=chronological)
+    return dict(report, reconstructed=state is not None)
 
 
 def main():
