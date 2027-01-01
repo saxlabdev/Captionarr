@@ -164,8 +164,15 @@ def evaluate(data, trial, reference, names, styles=None, reference_styles=None):
     require(not changes["unknown"])
     counts.update(terms_scored=report["scorable"], terms_unresolved=report["outcomes"]["unresolved"],
                   terms_fixed=changes["fixed"], terms_damaged=changes["damaged"],
+                  terms_changed_wrong=changes["changed_wrong"],
                   exact_before=report["stages"]["first"]["exact"], exact_after=report["outcomes"]["exact"],
                   extra_mentions=report["unmatched_output"], ambiguous_mentions=report["ambiguous_output"])
+    helped = counts["words_fixed"] > 0
+    harmed = counts["words_damaged"] > 0
+    uncertain = any(counts[k] for k in ("changed_unaligned", "changed_still_wrong", "terms_changed_wrong"))
+    counts.update(episodes_helped=int(helped), episodes_harmed=int(harmed), episodes_both=int(helped and harmed),
+                  episodes_with_damage=int(harmed or counts["terms_damaged"] > 0),
+                  episodes_with_uncertain_edits=int(uncertain))
     return counts
 
 
@@ -196,7 +203,8 @@ def run(plan_path, key_path):
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     chronological = plan.get("chronological", False)
     require(type(chronological) is bool)
-    active, previous, delta = [], 0, Counter()
+    active, previous = [], 0
+    starting, delta = Counter(), Counter()
     fixed = {word for spelling in rules(plan)[0] for word in spelling}
     frozen, counts = {}, Counter()
     for item in sequence(plan["episodes"]):
@@ -210,6 +218,8 @@ def run(plan_path, key_path):
         else:
             require("approve_after" not in item and "withdraw_after" not in item)
         baseline, decisions = replay(data, plan, styles)
+        if chronological:
+            starting.update(decisions)
         trial = baseline
         if active:
             trial, decisions = replay(data, dict(plan, approved=plan["approved"] + active), styles)
@@ -224,17 +234,14 @@ def run(plan_path, key_path):
     for item in sequence(key["references"]):
         data, baseline, trial, styles = frozen.pop(item["sha256"])
         reference = (key_path.parent / item["file"]).read_bytes()
-        counts.update(evaluate(data, trial, reference, key["names"], styles, read_styles(item)))
+        scoring = (reference, key["names"], styles, read_styles(item))
+        overall = evaluate(data, trial, *scoring)
+        counts.update(overall)
         if chronological:
-            paired = evaluate(baseline, trial, reference, key["names"], styles, read_styles(item))
-            for metric in ("words_fixed", "words_damaged", "terms_fixed", "terms_damaged",
-                           "changed_unaligned", "changed_still_wrong"):
-                delta[metric] += paired[metric]
-            helped = paired["words_fixed"] > 0
-            harmed = paired["words_damaged"] > 0
-            delta["episodes_helped"] += helped
-            delta["episodes_harmed"] += harmed
-            delta["episodes_both"] += helped and harmed
+            # A multiword term can be partially corrected at the first step.
+            # Its intermediate outcome cannot be inferred by subtracting totals.
+            starting.update(overall if baseline == trial else evaluate(data, baseline, *scoring))
+            delta.update(overall if baseline == data else evaluate(baseline, trial, *scoring))
     require(not frozen)
 
     def rate(n, d):
@@ -248,6 +255,7 @@ def run(plan_path, key_path):
     }
 
     if chronological:
+        report["starting_choices"] = starting
         report["after_review"] = delta
     return report
 
