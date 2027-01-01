@@ -2,6 +2,7 @@
 
 [Reading time between consecutive cues](reading-time.md) compares two offline timing changes on synthetic dialogue.
 [Keeping phrases together](phrase-wrap.md) compares line breaks on invented dialogue.
+[Where reading time runs out](capacity.md) tests alternative word groups.
 
 What was tested here, and what came out. Each link opens the full record as it was on 29 December 2026. How a test is made is in [the plan](../PLAN.md#how-a-change-is-tested). What DubTitlerr tested before is in [its own page](predecessor-results.md): read that first, so that nothing is tested twice.
 
@@ -99,6 +100,8 @@ python3 tools/score_captions.py pool-names --cohort COHORT.json --max-show-loss 
 - [Run accounting v1](run-v1.md) compares what was asked for with what was made, on a [made-up run](examples/run-v1.json).
 - [Two DubTitlerr versions on made-up episodes](predecessor-replay.md) show a known fault and its safe result.
 
+[Reading time with fixed groups](comfort.md) compares two timing passes.
+
 ## Registered examples
 
 Made-up, to test the tools only.
@@ -107,3 +110,5 @@ Made-up, to test the tools only.
 - [Synthetic example v1](examples/synthetic-v1.json) · `synthetic-001` · SHA-256 `061178da4041975736df2f5531c20412ad63b39aa82b0d4c3e0d300b5c1e74ec`
 
 [Caption agreement v1](caption-agreement-v1.md) and [name lens v1](name-lens-v1.md) say how timing, breaks and names are counted.
+
+[Watch and measure a synthetic cut](playback.md) across seven frame rates.
