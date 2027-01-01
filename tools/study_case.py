@@ -38,6 +38,12 @@ def words(text):
     return tuple(key(m[0]) for m in terms.WORD.finditer(text))
 
 
+def contains_acronym(name):
+    # Keep the original whole-token guard for forms like A-B and R2.
+    return any(len(part) > 1 and part.isupper()
+               for token in name.split() for part in (token, *re.findall(r"[^\W_]+", token)))
+
+
 def rules(plan):
     approved = defaultdict(list)
     blocked = set(COMMON)
@@ -49,7 +55,7 @@ def rules(plan):
             else:
                 blocked.update(words(name))
     for spelling, forms in approved.items():
-        if len(forms) != 1 or any(w.isupper() and len(w) > 1 for w in forms[0].split()):
+        if len(forms) != 1 or contains_acronym(forms[0]):
             blocked.update(spelling)
     return {k: v[0] for k, v in approved.items()}, blocked
 
@@ -199,12 +205,12 @@ def _review(item, active, fixed):
         active.append(name)
 
 
-def run(plan_path, key_path):
+def freeze(plan_path):
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     chronological = plan.get("chronological", False)
     require(type(chronological) is bool)
     active, previous = [], 0
-    starting, delta = Counter(), Counter()
+    starting = Counter()
     fixed = {word for spelling in rules(plan)[0] for word in spelling}
     frozen, counts = {}, Counter()
     for item in sequence(plan["episodes"]):
@@ -229,6 +235,11 @@ def run(plan_path, key_path):
         counts.update(decisions)
     require(frozen)
 
+    return frozen, counts, starting, chronological
+
+
+def score(key_path, frozen, counts, starting, chronological):
+    delta = Counter()
     # Nothing in the withheld file participates in choosing spellings.
     key = json.loads(key_path.read_text(encoding="utf-8"))
     for item in sequence(key["references"]):
@@ -260,13 +271,47 @@ def run(plan_path, key_path):
     return report
 
 
+def run(plan_path, key_path):
+    return score(key_path, *freeze(plan_path))
+
+
+def pooled(reports):
+    totals = {}
+    for section in ("counts", "starting_choices", "after_review"):
+        total = Counter()
+        for report in reports:
+            row = report[section]
+            total.update(row)
+            total["shows_with_net_exact_gain"] += row["exact_after"] > row["exact_before"]
+        totals[section] = total
+    return totals
+
+
+def four_shows(paths):
+    """Freeze every show before opening any answer key. Input order fixes show 4."""
+    require(len(paths) == 8)
+    seen, trials = set(), []
+    for plan in paths[::2]:
+        trial = freeze(plan)
+        frozen, _, _, chronological = trial
+        require(chronological and seen.isdisjoint(frozen))
+        seen.update(frozen)
+        trials.append(trial)
+    reports = [score(key, *trial) for key, trial in zip(paths[1::2], trials, strict=True)]
+    return {"shows": reports, "all_shows": pooled(reports), "without_show_4": pooled(reports[:3])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("plan", type=Path)
-    parser.add_argument("withheld", type=Path)
+    parser.add_argument("--four-shows", action="store_true", help="supply four chronological plan/key pairs in order")
+    parser.add_argument("paths", nargs="*", type=Path, metavar="FILE")
     args = parser.parse_args()
     try:
-        report = run(args.plan, args.withheld)
+        if args.four_shows:
+            report = four_shows(args.paths)
+        else:
+            require(len(args.paths) == 2)
+            report = run(*args.paths)
     except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError):
         print('{"error":"invalid_or_unreadable_trial"}', file=sys.stderr)
         return 2

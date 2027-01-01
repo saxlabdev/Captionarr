@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 
+from captionarr.recognition import Request
 from tools.study_ass_terms import compare, paired
 
 
@@ -22,6 +23,75 @@ TERMS = {"Mira": ["Lady Mira"], "North Vale": [], "Tavi": []}
 
 
 class Extraction(unittest.TestCase):
+    def test_line_rewrite_can_undo_a_word_fix(self):
+        from captionarr.recognition import Word
+        from captionarr.repair import Reading
+        from tools.study_ass_terms import replay_stages
+
+        words = [Word("Find", 1, 1.4), Word("Mirror.", 1.5, 2)]
+        changes = [Reading(1, 1, "Mira."), Reading(0, 1, "Find Mirror.", line=True)]
+        first, middle, repaired = replay_stages(words, changes)
+        report = compare(repaired, ass((1, 2, "Find Mira.")), TERMS, first=first, word_repaired=middle,
+                         repaired=repaired)
+        self.assertEqual(report["changes"], {"still_wrong": 1})
+        self.assertEqual(report["repair_paths"], {"different/exact/different/different": 1})
+        self.assertEqual(report["repair_steps"]["word"]["fixed"], 1)
+        self.assertEqual(report["repair_steps"]["line"]["damaged"], 1)
+        self.assertEqual(report["repair_steps"]["delivery"]["still_wrong"], 1)
+        self.assertNotIn("Mirror", json.dumps(report))
+
+    def test_line_can_rescue_a_damaged_name(self):
+        ref = ass((1, 3, "Find Mira."), (7, 9, "Call Tavi."))
+        mid = ass((1, 3, "Find Mirror."), (7, 9, "Call Tavi."))
+        report = compare(ref, ref, TERMS, first=ref, word_repaired=mid, repaired=ref)
+        self.assertEqual(report["repair_steps"]["word"], {"damaged": 1, "preserved": 1})
+        self.assertEqual(report["repair_steps"]["line"], {"fixed": 1, "preserved": 1})
+        self.assertEqual(report["repair_steps"]["delivery"], {"preserved": 2})
+        for counts in report["repair_steps"].values():
+            self.assertEqual(sum(counts.values()), report["scorable"])
+        self.assertEqual(sum(report["repair_paths"].values()), report["scorable"])
+
+    def test_unknown_middle_is_not_damage_and_unresolved_final_is_excluded(self):
+        ref = ass((1, 3, "Find Mira."), (7, 9, "Call Tavi."))
+        final = ass((1, 3, "Find Mirror."))
+        report = compare(final, ref, TERMS, first=ref, word_repaired=ass((7, 9, "Call Tavi.")), repaired=ref)
+        self.assertEqual(report["repair_paths"], {"exact/unknown/exact/different": 1})
+        self.assertEqual(report["repair_steps"]["word"], {"unknown": 1})
+        self.assertEqual(report["repair_steps"]["line"], {"unknown": 1})
+        self.assertEqual(report["repair_steps"]["delivery"], {"damaged": 1})
+        self.assertNotIn("repair_paths", compare(final, ref, TERMS))
+
+    def test_first_prompt_paths_are_separate_from_selection(self):
+        ref = ass((1, 3, "Find Mira."), (4, 6, "Visit North Vale."), (7, 9, "Call Tavi."))
+        early = ass((1, 3, "Find Mirror."), (4, 6, "Visit North Vale."), (7, 9, "Call Tavi."))
+        final = ass((1, 3, "Find Mira."), (4, 6, "Visit north vale."), (7, 9, "Call Toby."))
+        request = Request("engine", "whisper", "1", "en", "Private, Lady Mira, north vale, Tavian",
+                          {}, {"prompt_as": "names"})
+        report = compare(final, ref, TERMS, first=early, repaired=ref, first_request=request)
+        self.assertEqual(report["first_prompt_paths"], {
+            "listed": {"different/exact/exact": 1},
+            "case_variant": {"exact/exact/case_only": 1},
+            "unlisted": {"exact/exact/different": 1}})
+        self.assertEqual(set(report["by_selection"]), {"unknown"})
+        self.assertNotIn("Private", json.dumps(report))
+        self.assertNotIn("first_prompt_paths", compare(final, ref, TERMS))
+
+    def test_empty_prompt_is_distinct_from_missing_and_hotwords_are_recognized(self):
+        ref = ass((1, 3, "Find Mira."))
+        for prompt, bucket in [("", "empty"), ("Mira", "listed"), ("Mira Bay", "unlisted")]:
+            request = Request("engine", "whisper", "1", "en", prompt, {}, {"prompt_as": "hotwords"})
+            report = compare(ref, ref, TERMS, first_request=request)
+            self.assertEqual(report["first_prompt_paths"], {bucket: {"unknown/unknown/exact": 1}})
+
+    def test_unknown_prompt_and_unresolved_are_not_negative_evidence(self):
+        ref = ass((1, 3, "Find Mira."), (7, 9, "Call Tavi."))
+        final = ass((1, 3, "Find Mira."))
+        for prompt, settings in [(None, {}), ("Mira", {}), ("Mira, ", {"prompt_as": "names"})]:
+            request = Request("engine", "whisper", "1", "en", prompt, {}, settings)
+            report = compare(final, ref, TERMS, first_request=request)
+            self.assertEqual(report["first_prompt_paths"], {"unknown": {"unknown/unknown/exact": 1}})
+            self.assertEqual(report["scorable"], 1)
+
     def test_case_alias_repair_and_extra(self):
         ref = ass((1, 3, "Meet Mira."), (4, 6, "Visit North Vale."), (7, 9, "We wait."))
         out = ass((1, 3, "Meet Lady Mira."), (4, 6, r"Visit north\Nvale."), (7, 9, "We wait, Tavi."))
@@ -170,6 +240,8 @@ class StoredStages(unittest.TestCase):
         result = self.run_study(copy, self.state)
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
+        self.assertEqual(report["first_prompt_paths"], {"unknown": {"different/exact/exact": 1}})
+        self.assertEqual(report["repair_paths"], {"different/exact/exact/exact": 1})
         self.assertEqual(report["changes"], {"fixed": 1})
         self.assertEqual(report["stages"]["first"], {"different": 1})
         self.assertEqual(report["stages"]["repair"], {"exact": 1})

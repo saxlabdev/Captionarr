@@ -111,6 +111,46 @@ def _signals(local, nearby, lookup, show, dub, episode, relations, appearances, 
     return prioritize(related), prioritize(present)
 
 
+def _phrase_hits(spans, spellings, corrections, lookup):
+    """Match verified multiword mistakes inside a span, never across sentence punctuation."""
+    def tokens(text):
+        return tuple(text.casefold().lstrip('“"(').rstrip('.,?!;:”)"').split())
+
+    protected = {tokens(s.text) for s in spellings}
+    mistakes = {}
+    for fix in corrections:
+        phrase = tokens(fix.heard)
+        if (len(phrase) >= 2 and all(word.isalpha() for word in phrase)
+                and fix.identity in lookup(fix.heard, (fix,))):
+            mistakes.setdefault(phrase, set()).add(fix.identity)
+    if not mistakes:
+        return set()
+
+    sizes = {len(p) for p in protected | mistakes.keys() if p}
+    hits = set()
+    for span in spans:
+        words = span.text.casefold().split()
+        blocked, matches = set(), []
+        for start in range(len(words)):
+            for size in sizes:
+                end = start + size
+                if end > len(words):
+                    continue
+                key = tokens(" ".join(words[start:end]))
+                positions = range(start, end)
+                if key in protected:
+                    blocked.update(positions)
+                if key in mistakes:
+                    matches.append((positions, mistakes[key]))
+        for positions, ids in matches:
+            if len(ids) == 1 and blocked.isdisjoint(positions) and all(
+                ids == other or positions.stop <= other_span.start or other_span.stop <= positions.start
+                for other_span, other in matches
+            ):
+                hits.update(ids)
+    return hits
+
+
 def replay(*, show, dub, episode, terms, lines, hearing, window, corrections, live, transcripts, budget, count,
            relations=(), appearances=(), fact_sources=frozenset()):
     """Compare orders for one half-open window, restricted to the episode's approved whole names."""
@@ -139,11 +179,11 @@ def replay(*, show, dub, episode, terms, lines, hearing, window, corrections, li
     nearby = {s.text for s in local_hint.names if len(lookup(s.text)) == 1}
     local = sorted(order, key=lambda text: text not in nearby)
     verified = set()
-    for span in hearing:
-        if inside(span):
-            hits = lookup(span.text, corrections)
-            if len(hits) == 1 and not lookup(span.text):
-                verified.update(hits)
+    contained = [span for span in hearing if inside(span)]
+    for span in contained:
+        hits = lookup(span.text, corrections)
+        if len(hits) == 1 and not lookup(span.text):
+            verified.update(hits)
 
     def promote(text):
         ids = lookup(text)
@@ -151,7 +191,10 @@ def replay(*, show, dub, episode, terms, lines, hearing, window, corrections, li
 
     history = sorted(local, key=lambda text: not promote(text))
     related, present = _signals(local, nearby, lookup, show, dub, episode, relations, appearances, fact_sources)
-    orders = dict(episode=order, local=local, history=history, relationship=related, appearance=present)
+    matched = _phrase_hits(contained, spellings, corrections, lookup)
+    phrase = sorted(local, key=lambda text: text not in nearby or not (lookup(text) & matched))
+    orders = dict(episode=order, local=local, history=history, relationship=related, appearance=present,
+                  phrase=phrase)
     return {label: _fit(sequence, budget, count) for label, sequence in orders.items()}
 
 
@@ -169,7 +212,7 @@ class _Window:
     orders: tuple[tuple[str, ...], ...]
 
 
-_ARMS = ("episode", "local", "history", "relationship", "appearance")
+_ARMS = ("episode", "local", "history", "relationship", "appearance", "phrase")
 
 
 def freeze(plans, *, budget, count):

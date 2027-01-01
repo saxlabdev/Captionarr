@@ -171,3 +171,51 @@ class Coverage(unittest.TestCase):
         self.assertEqual(report["local"]["gained"], 2)
         with self.assertRaises(ValueError):
             coverage(frozen + frozen, [])
+
+
+class PhraseHints(unittest.TestCase):
+    def setUp(self):
+        source = Source("catalog", "1", "v1")
+        self.a = Term(1, "S", "en", 1, 12, "Alden", 1, "approved", source)
+        self.b = replace(self.a, identity=2, preferred="Miravale")
+        self.fix = Correction(2, "mirror veil", 2, 3, "take", 0, 2, "Miravale", "verified")
+        self.plan = dict(show="S", dub="en", episode=4, terms=[self.a, self.b],
+                         lines=[Span(0, 10, "Alden Alden Miravale")],
+                         hearing=[Span(1, 9, "Find Mirror veil, please.")], windows=[(0, 10)],
+                         corrections=[self.fix], live={source},
+                         transcripts={("S", "en", 2): ("take", ("mirror", "veil"))})
+
+    def trial(self, **changes):
+        return freeze([self.plan | changes], budget=1, count=lambda prompt: len(prompt.split()))
+
+    def test_embedded_phrase_can_help_or_displace_a_correct_hint(self):
+        frozen = self.trial()
+        for relevant, gained, displaced in (("Miravale", 1, 0), ("Alden", 0, 1)):
+            report, = coverage(frozen, [(("S", "en", 4, 0, 10), {relevant})])
+            self.assertEqual(report["history"]["gained"], 0)
+            self.assertEqual(report["phrase"]["gained"], gained)
+            self.assertEqual(report["phrase"]["displaced"], displaced)
+            self.assertEqual(report["phrase"]["unrelated"], displaced)
+
+    def test_phrase_requires_local_support_and_uncontested_earlier_evidence(self):
+        for text in ("Find mirror veillet.", "Find mirror. Veil.", "Find anti-mirror veil.", "Find mirror veil's."):
+            self.check_abstains(dict(hearing=[Span(1, 9, text)]))
+        for changes in (
+            dict(hearing=[Span(1, 3, "mirror"), Span(3, 8, "veil")]),
+            dict(hearing=[Span(1, 11, "mirror veil")]),
+            dict(lines=[Span(1, 4, "Alden Alden"), Span(11, 14, "Miravale")]),
+            dict(corrections=[replace(self.fix, verified_at=4)]),
+            dict(corrections=[replace(self.fix, transcript="old")]),
+            dict(corrections=[self.fix, replace(self.fix, identity=1, after="Alden")]),
+            dict(terms=[self.a, self.b, replace(self.a, identity=3, preferred="Veil")]),
+        ):
+            self.check_abstains(changes)
+
+    def check_abstains(self, changes):
+        report, = coverage(self.trial(**changes), [(("S", "en", 4, 0, 10), {"Alden"})])
+        self.assertEqual(report["phrase"]["coverage"], 1, changes)
+
+    def test_overlapping_verified_phrases_do_not_choose_an_identity(self):
+        other = replace(self.fix, heard="find mirror", identity=1, after="Alden", transcript="two", episode=3)
+        transcripts = self.plan["transcripts"] | {("S", "en", 3): ("two", ("find", "mirror"))}
+        self.check_abstains(dict(corrections=[self.fix, other], transcripts=transcripts))

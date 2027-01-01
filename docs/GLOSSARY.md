@@ -217,9 +217,76 @@ python3 -B tools/study_ass_terms.py finished.ass withheld.ass names.json --state
 
 The adapter checks the exact ASS bytes against the installed and intended digests of verified subtitle deliveries. A renamed copy can match. No match or multiple distinct matching revisions stops the comparison. It checks the recorded stream against the transcript, verifies the original recognition request fingerprint and reads only decisions named by the delivery. An edited file or invalid decision is an input error. It does not read the original video, call a speech service, migrate the database or write subtitles.
 
-Before opening the answer file, the adapter builds two temporary dialogue streams in memory. The first uses stored words. The second applies the recorded corrections to those words. Both use current default cue layout for alignment. The JSON marks these stages as reconstructed. They are estimates of earlier wording and timing. Neither reproduces the historical layout, voice mask or suppression filters. Compare the actual delivered file for final outcomes. A changed alignment can affect the apparent stage of a loss.
+Before opening the answer file, the adapter reconstructs three versions in memory using
+the current default cue layout. It starts with stored words, applies word replacements,
+then applies whole-line replacements. The JSON labels these `first`, `word_repair` and
+`repair`. These estimates omit historical layout, voice masks and suppression filters.
+The final stage uses the actual delivered file.
+
+Use `repair_paths` to follow each scorable mention through those four stages. For example,
+`different/exact/different/different` shows a word fix lost at the line step and still
+wrong on delivery. The earlier combined view can count that occurrence as unchanged.
+Conversely, `exact/different/exact/exact` shows a line rewrite recovering a word loss.
+
+`repair_steps` counts adjacent transitions under `word`, `line` and `delivery`. Each sums to
+`scorable`. A transition into exact is `fixed`, out of exact is `damaged`, and two exact
+readings are `preserved`. Two non-exact readings count as `still_wrong` even if the wording
+changed. A missing alignment on either side is `unknown`. Unresolved final mentions stay
+excluded throughout. A change in alignment can look like a wording change. Inspect the
+original audio before blaming a decision or a filter.
+
+With `--state`, `first_prompt_paths` groups scorable mentions by the verified **first**
+request. Each path gives first hearing, reconstructed repair and delivered outcome, in
+that order. For example, `listed` with `different/exact/exact` means an accepted spelling
+was in the request, the first hearing differed and the repair survived delivery.
+An `exact/different/different` path flags a possible repair regression for listening.
+Sum all paths across buckets to recover `scorable`. Unresolved mentions stay out.
+
+- `listed` matches a full comma-space-delimited entry against the judging list including
+  aliases. `case_variant` matches only after lowercasing. Both use the scorer's normalization.
+- `unlisted` means no matching entry in a recognized names or hotwords list. It does not
+  distinguish unavailable vocabulary, exclusions and budget truncation.
+- `empty` means the saved prompt was empty. `unknown` includes missing prompts, free text
+  and malformed lists. The delimiter cannot distinguish a comma inside a name from a separator.
+
+A prompt describes the request as a whole. It cannot establish that a particular span
+received that context. In a two-hearing run the first prompt may be empty by design.
+Do not count those rows as failed name retrieval. No prompt text is printed.
 
 The saved first request does not prove which names reached a second hearing. Second hearing, selection and omission causes stay unknown in this mode. Only separately verified evidence can fill them in the snapshot contract. Keep database copies private.
+
+### Test protecting one name during a line rewrite
+
+The [historical replay](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8267652417)
+reported 22 initially exact mentions damaged by delivery. Of the 22 tracked losses, 21
+were already visible at combined repair and one appeared later. The
+[concentration report](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8268797599)
+puts 14 damaged mentions across two identities in show 2. Therefore at least 13 of those
+14 were wrong by combined repair. The totals cannot distinguish word decisions from line
+rewrites. They also show 58 fixes in that show, so disabling all repair risks losing gains.
+
+Run `python3 -B -m unittest tests.test_study_line_guard` for a
+[synthetic comparison](../tools/study_line_guard.py). Freeze invented accepted rewrites
+with a separate list of preferred and suspect spelling pairs for one show and dub.
+Use only disjoint single words. The experiment requires one matching substitution with
+unchanged word count, unique forms, spaces on both sides and unchanged immediate neighbours.
+Otherwise all three alternatives keep the rewrite. The experiment trusts the supplied
+pairs. It cannot verify their source, dates, scope or meaning.
+
+Given “Tell Mira we need the blue boat.” rewritten to “Tell Mirror we need the blue coat.”,
+compare keeping the rewrite, vetoing it entirely and restoring only Mira. Score against
+each possible answer separately after freezing.
+
+| Intended words | Rewrite errors | Veto errors | Selective errors |
+| --- | ---: | ---: | ---: |
+| Mira, coat | 1 | 1 | 0 |
+| Mirror, coat | 0 | 2 | 1 |
+
+These are alternate labels on one example. Equal weighting hides one gain and one loss.
+Report improved and worsened lines separately. Word errors ignore case and punctuation,
+while exact lines require identical text. No rule runs on delivered subtitles. Before
+testing on episodes, verify actual line-stage losses and independently dated choices.
+Check ordinary-word negatives and unrelated dialogue changes by ear.
 
 ### Count repeated errors across episodes
 
@@ -280,9 +347,9 @@ cannot establish when a change happened.
 ### Compare vocabulary order on synthetic windows (#412)
 
 Run `python3 -B -m unittest tests.test_study_local_hints`. The [replay](../tools/study_local_hints.py)
-uses one show, dub and episode per call. All five orders start with the same approved, permitted
+uses one show, dub and episode per call. All six orders start with the same approved, permitted
 whole spellings. Use the same time unit for the window, translation and unchanged first hearing.
-Only fully contained spans count as local. With no translation all five lists stay empty.
+Only fully contained spans count as local. With no translation all six lists stay empty.
 
 1. **Episode** uses `names.hint` on the episode translation. The fixture supplies no other episodes'
    translations, partial names or aliases. This is a controlled comparison of ordering.
@@ -296,6 +363,18 @@ Only fully contained spans count as local. With no translation all five lists st
    episode name after the direct matches. No second hop is allowed.
 5. **Appearance** also starts from local order. Promote an eligible episode name after the direct
    matches when the current episode is inside its documented appearance range.
+6. **Phrase** starts from local order. Look for a previously verified mishearing of two or
+   more alphabetic words inside one first-hearing span. Require a unique approved target
+   already present in the local translation hints. Ignore case and selected punctuation at
+   the edges. Never join spans or skip punctuation between words. Abstain on overlapping
+   preferred names or conflicting verified matches. Keep the same prompt limit.
+
+For example, with one slot and both Alden and Miravale in the scene, the episode ranking
+may favor Alden. A verified correction of “mirror veil” can promote Miravale when the
+first hearing says “Find mirror veil, please.” Whole-span history misses this match. If
+the relevant name was Alden, the same promotion costs a correct hint. Compare both
+`gained` and `displaced` against local order. The synthetic example demonstrates how a
+choice changes. Only a separate listening test can establish what was said.
 
 For the [synthetic wiki tests](../tests/test_study_wiki_signals.py), supply `relations` and
 `appearances` with show, dub, identity numbers, availability episode and source revision.
@@ -380,6 +459,7 @@ Paths are relative to the containing manifest. Keep both manifests and all capti
 
 The replay only raises lowercase letters with reversible one-character mappings inside plain dialogue.
 It skips line and sentence starts, markup, speaker labels and conflicting or acronym approvals.
+An uppercase acronym inside a compound such as NASA-Xray also blocks the approval.
 Every component of an excluded or ambiguous phrase is protected everywhere, so even standalone Mira
 is blocked in this example. Rose, Hope, King and Light are always blocked. Supply other ordinary uses
 and conflicting identities explicitly. The tool cannot infer meaning from context.
@@ -518,6 +598,23 @@ They are development material. The #292 results cannot serve as the current base
    and at least one additional exact term in each of two shows before proposing a broader test.
    A gain confined to one show warrants a show-specific investigation. Missing evidence or no
    eligible changes is inconclusive. These are proposed screening criteria, not release thresholds.
+
+For a synthetic rehearsal, or after approval for the private trial, supply one chronological
+plan and withheld key per show for the same dub. Fix the show order before looking at results.
+Use the original show 4 in the last position regardless of its current score.
+
+```sh
+python3 -B tools/study_case.py --four-shows \
+  plan1.json key1.json plan2.json key2.json plan3.json key3.json plan4.json key4.json
+```
+
+The tool freezes all four replays before opening any key and refuses repeated candidate
+digests across shows. Verify show identities and decision dates separately. Different files
+can describe the same episode. The `shows` array preserves input order. `all_shows` and
+`without_show_4` sum counts for each comparison. Divide summed exact counts by summed
+scorable terms for a pooled rate when the denominator is positive. In each comparison,
+`shows_with_net_exact_gain` counts shows where exact mentions increased. Check damage and
+uncertainty separately even when that count is high. The report makes no approval decision.
 
 Record independent agreement and owner approval of regression limits under the
 [testing rules](PLAN.md#how-a-change-is-tested) before testing. Even a successful screen

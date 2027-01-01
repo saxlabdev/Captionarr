@@ -1,5 +1,7 @@
 # Results
 
+[Reading time between consecutive cues](reading-time.md) compares two offline timing changes on synthetic dialogue.
+
 What was tested here, and what came out. Each link opens the full record as it was on 29 December 2026. How a test is made is in [the plan](../PLAN.md#how-a-change-is-tested). What DubTitlerr tested before is in [its own page](predecessor-results.md): read that first, so that nothing is tested twice.
 
 Numbers compare with hidden captions of the dub unless a row says otherwise. No test was registered under [protocol v2](2026-12-23-v2.md) with approved limits, and no word error by ear exists.
