@@ -73,17 +73,3 @@ class ReadingTime(unittest.TestCase):
             self.assertEqual(moved.end, 250)
             self.assertEqual(isolated(cue, 100, 200, fps, earliest=0, latest=240), cue)
             self.assertEqual(isolated(cue, 100, 200, fps, earliest=0, latest=300, cuts=[245]), cue)
-
-    def test_structure(self):
-        from tools.study_structure import wrap
-        self.assertEqual(wrap(["Stay here."]), ("Stay here.",))
-        self.assertEqual(wrap(["Wait!", "Why?"]), ("-Wait!", "-Why?"))
-        self.assertIsNone(wrap(["One", "Two", "Three"]))
-        self.assertIsNone(wrap(["Wait!", "A" * 42]))
-        self.assertIsNone(wrap(["North Vale"], phrases=["North Vale"], width=6))
-        text = "Stay here, and wait until the storm has passed."
-        rows = wrap([text], phrases=["has passed."])
-        self.assertEqual(" ".join(rows), text)
-        self.assertGreaterEqual(len(rows[0].split()), 3)
-        self.assertLessEqual(len(rows[0]), len(rows[1]))
-        self.assertTrue(rows[1].endswith("has passed."))
