@@ -9,7 +9,7 @@ from tools.study_timing import RATES
 class ReadingTime(unittest.TestCase):
     def test_exchange_preserves_content_and_improves_both_speech_edges(self):
         spoken = exchange(2.2, 1.4)
-        original = render.cues(spoken)
+        original, _ = render._initial_cues(spoken, render.Layout())
         changed = adjust(original, spoken, 23.976)
         self.assertEqual([(c.start, c.end) for c in original], [(18, 199), (208, 390)])
         self.assertEqual([(c.start, c.end) for c in changed], [(18, 208), (217, 390)])
@@ -22,7 +22,7 @@ class ReadingTime(unittest.TestCase):
         for fps in (None, "variable"):
             self.assertEqual(adjust([], [], fps), [])
         spoken = exchange(2.2, 1.4)
-        original = render.cues(spoken)
+        original, _ = render._initial_cues(spoken, render.Layout())
         for fps in (None, "variable"):
             self.assertEqual(adjust(original, spoken, fps), original)
         self.assertEqual(adjust(original, spoken, 24, cuts=[212]), original)
@@ -49,7 +49,7 @@ class ReadingTime(unittest.TestCase):
         from tools.study_reading_time import mixed
         for fps in RATES:
             for speech in mixed():
-                original = render.cues(speech, render.Layout(fps=fps))
+                original, _ = render._initial_cues(speech, render.Layout(fps=fps))
                 adjusted = adjust(original, speech, fps)
                 self.assertEqual(len(original), len(adjusted))
                 for a, b in zip(original, adjusted, strict=True):
@@ -63,6 +63,37 @@ class ReadingTime(unittest.TestCase):
                     for key in before:
                         self.assertLessEqual(after[key], before[key])
                 self.assertEqual(measure(adjusted, fps)["bad_gap"], 0)
+
+    def test_production_timing_on_mixed_exchanges(self):
+        from tools.study_reading_time import mixed
+
+        rescued = 0
+        for fps in RATES:
+            layout = render.Layout(fps=fps)
+            for speech in mixed():
+                before, groups = render._initial_cues(speech, layout)
+                after = render.cues(speech, layout)
+                if before == after:
+                    continue
+                left, right = measure(before, fps), measure(after, fps)
+                for key in left:
+                    self.assertLessEqual(right[key], left[key])
+                rescued += left["fast"] - right["fast"]
+                self.assertEqual(before[-1].end, after[-1].end)
+                self.assertEqual(before[0].start, after[0].start)
+                for i, (a, b) in enumerate(zip(before, after, strict=True)):
+                    self.assertEqual((a.lines, a.words), (b.lines, b.words))
+                    if i:
+                        self.assertEqual(a.start - before[i-1].end, b.start - after[i-1].end)
+                    if a.start != b.start:
+                        self.assertLess(a.start, b.start)
+                        self.assertLessEqual(b.start / 100, min(w.start for w in groups[i]))
+                        self.assertEqual(measure([b], fps)["over_17"], 0)
+                    if a.end != b.end:
+                        self.assertLess(a.end, b.end)
+                        self.assertLessEqual(b.end / 100, max(w.end for w in groups[i]))
+                        self.assertEqual(measure([b], fps)["fast"], 0)
+        self.assertEqual(rescued, 48)
 
     def test_isolated_speech_and_cut(self):
         from tools.study_reading_time import isolated

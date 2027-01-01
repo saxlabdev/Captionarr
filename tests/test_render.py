@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-6-daf83c2a7611c274")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-7-2c83ad6b434970f3")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -251,6 +251,22 @@ class Voices(unittest.TestCase):
 class Times(unittest.TestCase):
     def one(self, *words, **options):
         return [(cue.start, cue.end) for cue in cues(shown(words), **options)]
+
+    def test_recover_reading_time_without_moving_past_speech(self):
+        words = [Word("We need to reach the bridge by sunset.", .4, 2.1), Word("Okay.", 2.2, 3.6)]
+        result, gone = render.finished(words)
+        self.assertFalse(gone)
+        self.assertEqual([(c.start, c.end, c.words) for c in result], [(18, 208, (0,)), (217, 390, (1,))])
+        self.assertIn(b"0:00:00.18,0:00:02.08", ass(result))
+        self.assertIn(b"0:00:02.17,0:00:03.90", ass(result))
+
+    def test_no_partial_recovery_or_starving_a_following_cue(self):
+        first = Word("We need to reach the bridge by sunset.", .4, 2.1)
+        following = Word("Okay.", 2.2, 3.6)
+        unchanged = [(18, 199), (208, 390)]
+        self.assertEqual(self.one(replace(first, end=2.079), following), unchanged)
+        self.assertEqual(self.one(first, following, duration=3), [(18, 199), (208, 300)])
+        self.assertEqual(self.one(first, replace(following, text="We have to stick together now.")), unchanged)
 
     def test_picture_end_keeps_whole_hundredths_after_subtraction(self):
         for start, end, expected in ((0, 4.35, 435), (0.021, 263.931, 26391)):

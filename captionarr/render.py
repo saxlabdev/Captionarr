@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 6  # raise it when the same words and layout give another file
+VERSION = 7  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -379,15 +379,12 @@ def _times(spans: list[tuple[int, int]], sizes: list[int], layout: Layout, end_o
     return list(zip(starts, ends, strict=True))
 
 
-def cues(
-    text: Sequence[Shown], layout: Layout = Layout(), duration: float | None = None,
-    together: Sequence[tuple[float, float]] = (),
-) -> list[Cue]:  # fmt: skip
-    """``duration`` is the length of the video in seconds; nothing is shown after it. ``together`` is what
-    :func:`together` gave for the translation."""
+def _initial_cues(text: Sequence[Shown], layout: Layout, duration: float | None = None,
+                  together: Sequence[tuple[float, float]] = ()):
+    """Return the initial display plan and its original speech groups in parallel."""
     text = _whole([one for one in text if one.text], layout.width)
     if not text:
-        return []
+        return [], []
 
     def fits(i, j):
         spoken = max(one.end for one in text[i:j]) - text[i].start
@@ -401,10 +398,41 @@ def cues(
     laid = [_lines(part, layout, final=True) or (part[0].text,) for part in parts]
     spans = [(round(p[0].start * 100), round(max(one.end for one in p) * 100)) for p in parts]
     times = _times(spans, [len(" ".join(x)) for x in laid], layout, None if duration is None else picture_end(duration))
-    return [
+    made = [
         Cue(start, end, rows, tuple(n for one in part for n in one.words))
         for (start, end), rows, part in zip(times, laid, parts, strict=True)
     ]
+    return made, parts
+
+
+def cues(
+    text: Sequence[Shown], layout: Layout = Layout(), duration: float | None = None,
+    together: Sequence[tuple[float, float]] = (),
+) -> list[Cue]:  # fmt: skip
+    """``duration`` is the length of the video in seconds; nothing is shown after it. ``together`` is what
+    :func:`together` gave for the translation."""
+    made, parts = _initial_cues(text, layout, duration, together)
+    gap = layout.frames(2)
+    minimum = max(84, layout.frames(20))  # at least 5/6 second on the ASS clock
+    for i in range(len(made) - 1):
+        left, right = made[i], made[i + 1]
+        if right.start - left.end != gap:
+            continue
+        # Only borrow from the next cue's lead. Both edges must move toward speech.
+        needed = max(minimum, math.ceil(100 * sum(map(len, left.lines)) / READ))
+        shift = needed - (left.end - left.start)
+        if not 0 < shift <= LATE or needed > LONGEST:
+            continue
+        reserve = max(minimum, math.ceil(100 * sum(map(len, right.lines)) / 17))
+        if right.end - right.start - shift < reserve:
+            continue
+        offset = max(word.end for word in parts[i])
+        onset = min(word.start for word in parts[i + 1])
+        if offset > onset or (left.end + shift) / 100 > offset or (right.start + shift) / 100 > onset:
+            continue
+        made[i] = replace(left, end=left.end + shift)
+        made[i + 1] = replace(right, start=right.start + shift)
+    return made
 
 
 def finished(
