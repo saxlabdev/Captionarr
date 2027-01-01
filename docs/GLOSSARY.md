@@ -219,6 +219,24 @@ The adapter checks the exact ASS bytes against the installed and intended digest
 
 Before opening the answer file, the adapter builds two temporary dialogue streams in memory. The first uses stored words. The second applies the recorded corrections to those words. Both use current default cue layout for alignment. The JSON marks these stages as reconstructed. They are estimates of earlier wording and timing. Neither reproduces the historical layout, voice mask or suppression filters. Compare the actual delivered file for final outcomes. A changed alignment can affect the apparent stage of a loss.
 
+With `--state`, `first_prompt_paths` groups scorable mentions by the verified **first**
+request. Each path gives first hearing, reconstructed repair and delivered outcome, in
+that order. For example, `listed` with `different/exact/exact` means an accepted spelling
+was in the request, the first hearing differed and the repair survived delivery.
+An `exact/different/different` path flags a possible repair regression for listening.
+Sum all paths across buckets to recover `scorable`. Unresolved mentions stay out.
+
+- `listed` matches a full comma-space-delimited entry against the judging list including
+  aliases. `case_variant` matches only after lowercasing. Both use the scorer's normalization.
+- `unlisted` means no matching entry in a recognized names or hotwords list. It does not
+  distinguish unavailable vocabulary, exclusions and budget truncation.
+- `empty` means the saved prompt was empty. `unknown` includes missing prompts, free text
+  and malformed lists. The delimiter cannot distinguish a comma inside a name from a separator.
+
+A prompt describes the request as a whole. It cannot establish that a particular span
+received that context. In a two-hearing run the first prompt may be empty by design.
+Do not count those rows as failed name retrieval. No prompt text is printed.
+
 The saved first request does not prove which names reached a second hearing. Second hearing, selection and omission causes stay unknown in this mode. Only separately verified evidence can fill them in the snapshot contract. Keep database copies private.
 
 ### Count repeated errors across episodes
