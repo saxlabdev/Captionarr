@@ -419,11 +419,26 @@ order across seasons. Exclusions and ambiguous words apply throughout. A new app
 word with a fixed approval is refused because a longer match could suppress an existing edit.
 Withdrawals apply only to later additions. The experiment cannot verify who supplied the choices.
 
-The usual counts compare original output with all eligible edits. `after_review` compares the
-fixed approvals alone with the same approvals plus earlier viewer decisions. Both versions are
-frozen before opening the answer key. An episode with a corrected word and a damaged word
-counts in both `episodes_helped` and `episodes_harmed`, and once in `episodes_both`.
-Report both directions even when the net result looks favorable.
+Freeze both versions before opening the answer key. A chronological report gives three
+comparisons against the same references.
+
+| Section | Before | After |
+| --- | --- | --- |
+| `counts` | Original output | All eligible choices |
+| `starting_choices` | Original output | Fixed choices only |
+| `after_review` | Fixed choices only | Fixed choices plus earlier viewer decisions |
+
+Check each comparison directly. If “north vale” becomes “North vale” and then “North Vale”,
+the first step fixes a word but leaves a changed, incorrect term. It counts under
+`terms_changed_wrong` in `starting_choices`. The second step earns the term fix.
+Subtracting the overall and incremental term gains would miss that partial edit.
+
+An episode with a corrected word and a damaged word counts in both `episodes_helped` and
+`episodes_harmed`, and once in `episodes_both`. Use `episodes_with_damage` to include damage
+to a listed term even when the reference word improves. `episodes_with_uncertain_edits` counts
+episodes with at least one unaligned changed word, still-wrong changed word or changed term
+that remains incorrect. The groups can overlap. Review the underlying counts separately.
+A static plan returns only the overall comparison. No report authorizes a production change.
 
 ## What a series should remember
 
