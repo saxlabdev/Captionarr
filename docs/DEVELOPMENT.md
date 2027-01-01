@@ -6,6 +6,8 @@ The owner controls main and stable releases. The integration branch is `next`. D
 
 Every substantial ticket should have an outcome, starting context, dependencies, approach, exclusions, acceptance tests, documentation and migration effects, risk, lead and independent reviewer. Use a short reproduction and expected result for small fixes. Keep issue state on GitHub and decisions in [one page](DECISIONS.md). Use milestone summaries for scope and schedule changes.
 
+For local subtitle diagnostics, [build a playback review](playback-review.md) from an ASS or SRT file.
+
 ## Run the pull request checks
 
 Use Python 3.12 or newer with numpy (the version in `requirements-speech.txt`), and FFmpeg and FFprobe on the path. From the repository root run the following command.

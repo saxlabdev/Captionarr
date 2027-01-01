@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Captionarr · Playback review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,4vw,48px);max-width:1240px;background:#0d151c;color:#f6f7f8;font:16px/1.5 system-ui}
+header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #354553;padding-bottom:16px}
+strong{color:#80e3ce;letter-spacing:.1em;font-size:.85rem}
+h1{font-size:clamp(1.6rem,4vw,2.5rem);margin:24px 0 0;letter-spacing:-.04em}
+p,small{color:#b9c9d4;margin:6px 0 18px}
+main{display:grid;grid-template-columns:minmax(275px,2fr) minmax(0,3fr);gap:24px;margin-top:24px}
+button,select,input{font:inherit;color:inherit;background:#1b2a36;border:1px solid #526776;border-radius:8px;padding:10px;max-width:100%}
+button,select{cursor:pointer}
+button:hover{border-color:#80e3ce}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #ffc677;outline-offset:2px}
+#list{max-height:59vh;overflow:auto;padding:5px;margin:12px -5px}
+#list button{display:block;text-align:left;margin-bottom:8px;width:100%;padding:13px}
+#list button[aria-pressed=true]{background:#173e40;border-color:#80e3ce}
+b{font-variant-numeric:tabular-nums}
+#list span{display:block;font-size:.9rem;color:#ffd197;margin-top:4px}
+video{width:100%;aspect-ratio:16/9;background:#05090c;border-radius:10px}
+#play{background:#80e3ce;color:#092926;font-weight:700}
+h2{font-size:1.1rem;margin:8px 0}
+#stats{font-variant-numeric:tabular-nums}
+@media(max-width:760px){main{display:flex;flex-direction:column-reverse}#list{max-height:40vh}}
+</style>
+<header><strong>CAPTIONARR &nbsp; / &nbsp; LOCAL REVIEW</strong><span id="summary"></span></header>
+<h1>Playback review</h1>
+<p id="note"></p>
+<main>
+<section aria-label="Findings">
+<nav><select aria-label="Filter findings" id="filter"><option value="">All findings</option></select>
+<select aria-label="Order" id="order"><option>Priority</option><option>Time</option></select></nav>
+<div id="list"></div>
+</section>
+<section aria-label="Replay">
+<label>Choose local video <input type="file" accept="video/*" id="file"></label>
+<p>Use a matching video with visible subtitles to check layout. The report contains no dialogue or video.</p>
+<video controls playsinline id="video"></video>
+<h2 id="title" aria-live="polite"></h2>
+<p id="stats"></p>
+<nav><button id="play" disabled>Replay</button>
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select>
+<button id="prev">Previous</button><button id="next">Next</button></nav>
+<p role="status" id="status"></p>
+</section>
+</main>
+<script>
+const data=/*REPORT*/;
+const el=id=>document.getElementById(id);
+const video=el('video');
+let rows=[], current=0, stop=null, url;
+function clock(ms){
+ const pad=n=>String(Math.floor(n)).padStart(2,'0');
+ return [pad(ms/3600000),pad(ms/60000%60),pad(ms/1000%60)].join(':')+'.'+String(ms%1000).padStart(3,'0');
+}
+el('summary').textContent=data.items.length+' flagged · '+data.total+' cues · '+data.excluded+' excluded';
+el('note').textContent=(data.fps ? data.fps+' fps' : 'Frame checks off')+' · Timing and layout estimates. Replay includes one second on each side.';
+for(const reason of new Set(data.items.flatMap(x=>x.reasons))) el('filter').add(new Option(reason,reason));
+function select(i){
+ video.pause();stop=null;
+ const list=el('list');
+ if(list.children[current]) list.children[current].setAttribute('aria-pressed','false');
+ current=i;
+ const x=rows[i];
+ el('prev').disabled=i<=0;
+ el('next').disabled=i>=rows.length-1;
+ el('play').disabled=!x||video.readyState<1||x.start>=video.duration*1000;
+ el('title').textContent=x?'Cue '+x.cue+' · '+x.reasons.join(' · '):'No findings in this view';
+ el('stats').textContent='';
+ el('status').textContent='';
+ if(!x)return;
+ const btn=list.children[i];
+ btn.setAttribute('aria-pressed','true');
+ if(btn.offsetTop-list.offsetTop<list.scrollTop||btn.offsetTop-list.offsetTop+btn.offsetHeight>list.scrollTop+list.clientHeight)
+   list.scrollTop=btn.offsetTop-list.offsetTop;
+ el('stats').textContent=clock(x.start)+' – '+clock(x.end)+' · '+(x.end-x.start)+' ms · '+x.lines+(x.lines===1?' line · ':' lines · ')+x.width+' chars max'+
+   (x.cps===null?'':' · '+x.cps+' CPS')+(x.gap===null?'':' · '+x.gap+' ms gap')+
+   (x.missing?' · Needs '+x.missing+' ms more at 20 CPS':'');
+ if(video.readyState>=1){
+   if(x.start>=video.duration*1000)el('status').textContent='Cue outside this video.';
+   else video.currentTime=x.start/1000;
+ }
+}
+function draw(){
+ rows=data.items.filter(x=>!el('filter').value||x.reasons.includes(el('filter').value));
+ if(el('order').selectedIndex) rows.sort((a,b)=>a.start-b.start||a.cue-b.cue);
+ el('list').replaceChildren();
+ rows.forEach((x,i)=>{
+  const btn=document.createElement('button'),time=document.createElement('b'),why=document.createElement('span');
+  time.textContent=clock(x.start)+'  ·  Cue '+x.cue;
+  why.textContent=x.reasons.join(' · ');
+  btn.append(time,why);btn.onclick=()=>select(i);el('list').append(btn);
+ });
+ select(0);
+}
+el('filter').onchange=el('order').onchange=draw;
+el('prev').onclick=()=>select(current-1);
+el('next').onclick=()=>select(current+1);
+el('file').onchange=()=>{
+ const file=el('file').files[0];if(!file)return;
+ stop=null;el('play').disabled=true;
+ if(url) URL.revokeObjectURL(url);
+ video.src=url=URL.createObjectURL(file);
+};
+video.onloadedmetadata=()=>select(current);
+video.onerror=()=>{el('play').disabled=true;el('status').textContent='Cannot play this file. Try a browser-compatible video.'};
+el('speed').onchange=()=>video.playbackRate=Number(el('speed').value);
+el('play').onclick=()=>{
+ const x=rows[current];
+ video.currentTime=Math.max(0,x.start/1000-1);
+ stop=Math.max(x.start,x.end)/1000+1;
+ video.playbackRate=Number(el('speed').value);
+ video.play().catch(()=>el('status').textContent='Playback interrupted.');
+};
+video.ontimeupdate=()=>{if(stop!==null&&video.currentTime>=stop){stop=null;video.pause()}};
+video.onended=()=>{stop=null};
+draw();
+</script>
+</html>
