@@ -27,18 +27,44 @@ judging list. These historical results predate the fallback. They cannot isolate
 | Without names or translation | 1,877 | 1,244 | 134 | 472 | 27 | 426 |
 | Full run | 1,929 | 1,704 | 96 | 103 | 26 | 374 |
 
-The difference of 460 exact mentions is not a count of fixes. At most 426 exact mentions in
-the full run could have been unresolved in the other run. That leaves at least 34 more exact
-mentions on shared scorable positions (1,704 − 426 − 1,244). The totals alone cannot identify
-which mentions improved or how many went backwards.
+The [paired replay](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8268719610)
+aligned both finished outputs at **1,832 of 2,303 mentions**. On that shared set, exact agreement
+rose from 1,214 (66.3%) to 1,615 (88.2%). Of the 422 gains, 369 had different words and 53
+differed only in case. Of the 21 losses, 19 became different words, one changed case and one
+became absent. The following table reconstructs the reported transitions.
+
+| Without names or translation ↓ / Full run → | Exact | Case only | Different | Absent | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exact | 1,193 | 1 | 19 | 1 | 1,214 |
+| Case only | 53 | 79 | 1 | 0 | 133 |
+| Different | 369 | 12 | 79 | 1 | 461 |
+| Absent | 0 | 0 | 0 | 24 | 24 |
+| Total | 1,615 | 92 | 99 | 26 | 1,832 |
+
+Another 45 mentions aligned only without names or translation, 97 only in the full run and
+329 in neither. The raw increase of 460 exact matches includes **401 net gains on shared
+mentions** and a difference of 59 among one-sided matches (89 versus 30). No gain or loss
+can be assigned to an individual one-sided match. Unmatched output increased from 11 to 19
+and ambiguous output from 274 to 322. The stricter alignment here has different denominators
+from the [original scorecard](PLAN.md#now-the-subtitles). Its results do not replace the release checks.
+
+**Next decisions.** All 24 shared omissions in the comparison run remained absent in the full
+run. Check speech and filtering evidence under #399 before attributing omissions to vocabulary.
+Of the 92 shared casing errors left in the full run, 79 were already casing errors. Test a
+narrow casing intervention before expanding the wiki. The paired totals do not identify which
+show contains those 79 mentions.
 
 - Show 4 accounts for 75 of 96 casing errors. Report #410 separately for this show and the
   other three. A repeated spelling could dominate the result. Count distinct terms as well.
 - Show 2 accounts for 14 of 22 losses from reconstructed first hearing to final output in the
   full run. Check repair decisions there before expanding vocabulary. This is a within-run
   comparison. The saved evidence cannot establish which hints were sent to a second hearing.
-- Of 374 unresolved mentions in the full run, 336 fall in the combined tie or alignment limit
-  bucket. Keep these visible when comparing methods. Never force a match to raise coverage.
+- The [alignment follow-up](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8270131743)
+  at `bbb55b5` split the 336 tied mentions in the full run. All optimal paths agreed on a
+  position for 275, disagreed for 58 and always deleted three. None hit the size limit.
+  The other 38 unresolved mentions had no paired window. Raising the size limit would recover
+  none of these cases. Keep all 374 excluded. Before considering any scoring change, audit
+  whether the stable positions actually correspond to the same speech, separately by show.
 
 ## First deliverable · an account of every occurrence
 
@@ -159,8 +185,7 @@ For example, aligning “Wait wait Mira” with “Wait Mira” leaves two ways 
 Both place Mira at the same position. Conversely, aligning one Mira with two copies leaves
 two possible positions even though both spellings agree. The [synthetic checks](../tests/test_study_alignment.py)
 enumerate short paths independently. All four groups stay unresolved. Agreement on a position
-does not establish that the words match or that the speech was correctly timed. The earlier
-336 combined cases cannot be split from the published totals alone.
+does not establish that the words match or that the speech was correctly timed. The [43-episode replay](#what-the-43-episode-replay-tells-us) reports the observed split.
 
 This measures agreement on a supplied list. Keep the diagnostic separate from official scores and the broader proxy.
 
@@ -321,12 +346,13 @@ relevant hits by total relevant spellings across labelled windows. With a zero d
 unavailable. A spelling counts once per window. Local compares with episode order. Each extra signal compares with local order, so
 history can displace a hit gained by local ranking even when history matches the episode result.
 
-Keep the experiment synthetic until the #409 baseline, approved cohort and independent review
+Keep the experiment synthetic until a current post-fallback baseline, approved cohort and independent review
 of the limits are in place. No recognition pass, provider calls or production changes.
 
 ### Replay approved capitalization offline (#410)
 
-Use synthetic fixtures until the #409 baseline and independent review of the study limits are complete.
+Use synthetic fixtures until the [proposed trial](#proposed-case-trial-for-independent-review)
+has an authorized cohort, a frozen baseline and independent agreement on limits.
 Run `python3 -B tools/study_case.py plan.json withheld.json` once per show and dub.
 Freeze the candidate files and approvals before consulting any answers. A reviewer must verify scope,
 source, dialogue styles and exclusions. A digest binds the candidate bytes but cannot establish their provenance.
@@ -393,11 +419,26 @@ order across seasons. Exclusions and ambiguous words apply throughout. A new app
 word with a fixed approval is refused because a longer match could suppress an existing edit.
 Withdrawals apply only to later additions. The experiment cannot verify who supplied the choices.
 
-The usual counts compare original output with all eligible edits. `after_review` compares the
-fixed approvals alone with the same approvals plus earlier viewer decisions. Both versions are
-frozen before opening the answer key. An episode with a corrected word and a damaged word
-counts in both `episodes_helped` and `episodes_harmed`, and once in `episodes_both`.
-Report both directions even when the net result looks favorable.
+Freeze both versions before opening the answer key. A chronological report gives three
+comparisons against the same references.
+
+| Section | Before | After |
+| --- | --- | --- |
+| `counts` | Original output | All eligible choices |
+| `starting_choices` | Original output | Fixed choices only |
+| `after_review` | Fixed choices only | Fixed choices plus earlier viewer decisions |
+
+Check each comparison directly. If “north vale” becomes “North vale” and then “North Vale”,
+the first step fixes a word but leaves a changed, incorrect term. It counts under
+`terms_changed_wrong` in `starting_choices`. The second step earns the term fix.
+Subtracting the overall and incremental term gains would miss that partial edit.
+
+An episode with a corrected word and a damaged word counts in both `episodes_helped` and
+`episodes_harmed`, and once in `episodes_both`. Use `episodes_with_damage` to include damage
+to a listed term even when the reference word improves. `episodes_with_uncertain_edits` counts
+episodes with at least one unaligned changed word, still-wrong changed word or changed term
+that remains incorrect. The groups can overlap. Review the underlying counts separately.
+A static plan returns only the overall comparison. No report authorizes a production change.
 
 ## What a series should remember
 
@@ -448,6 +489,39 @@ and 42 it checks every cue against its source positions, reads back the serializ
 compares the complete bytes after undo with the original render at each width. The fixture trusts
 the supplied transcript key for timing identity. Persistent history, larger groups, the editor
 and undo against externally edited files still need separate verification.
+
+## Proposed case trial for independent review
+
+**Question.** Can a spelling approved after an episode improve exact matches in later episodes
+without changing an already correct word? The historical 43 episodes informed this question.
+They are development material. The #292 results cannot serve as the current baseline.
+
+1. **Before scoring**, record the exact post-fallback build, renderer and scorer versions,
+   authorized episode list in playback order, cut, dub, styles, file digests and independent
+   reviewer under #410. Keep identifying details local. Use all eligible episodes of the four
+   development shows with a frozen current output. Record omissions and reasons. If only
+   historical output exists, report the missing baseline and stop. Budget zero paid calls,
+   no new recognition, no provider requests and no installed file writes.
+2. **Freeze the intervention.** Leave out answer captions while preparing inputs. Use only
+   documented personal choices with known scope and decision time. Keep exclusions and ambiguous
+   words fixed. Compare unchanged output, spellings known at the start, and the same list plus
+   decisions effective after each episode. Without a dated decision history, the last comparison
+   is unavailable. Never reconstruct approvals from the error list.
+3. **Score once** against the same held-out references and independent judging list. The primary
+   comparison is later decisions versus starting choices. Report word and term fixes and damage,
+   unaligned edits, edits still wrong, abstentions and unresolved mentions for every show and dub.
+   Report episodes helped, harmed and both. Show the total with and without show 4 to check
+   whether a single show accounts for the improvement.
+4. **Proposed limits.** Stop on any non-case edit, changed word sequence, timing or wrapping,
+   protected edit, or damage to a previously correct word or term in either comparison.
+   Treat any changed unaligned or still-wrong word as unresolved risk. Require zero such edits
+   and at least one additional exact term in each of two shows before proposing a broader test.
+   A gain confined to one show warrants a show-specific investigation. Missing evidence or no
+   eligible changes is inconclusive. These are proposed screening criteria, not release thresholds.
+
+Record independent agreement and owner approval of regression limits under the
+[testing rules](PLAN.md#how-a-change-is-tested) before testing. Even a successful screen
+requires separate validation on untouched shows and an owner decision before changing defaults.
 
 ## Review and release
 

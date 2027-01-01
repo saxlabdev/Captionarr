@@ -63,7 +63,16 @@ class Capitalization(unittest.TestCase):
         self.assertEqual((report["terms_fixed"], report["terms_damaged"]), (1, 1))
         self.assertEqual((report["words_fixed"], report["words_damaged"], report["changed_unaligned"]), (1, 1, 1))
         self.assertEqual(report["word_errors"], 1)
+        self.assertEqual(report["episodes_with_uncertain_edits"], 1)
         self.assertEqual(report["case_before"], report["case_after"])
+
+    def test_term_damage_is_visible_even_when_reference_word_improves(self):
+        data = subtitle("Use atlas.")
+        trial = subtitle("Use Atlas.")
+        report = evaluate(data, trial, trial, {"atlas": []})
+        self.assertEqual((report["words_fixed"], report["words_damaged"]), (1, 0))
+        self.assertEqual((report["terms_damaged"], report["episodes_with_damage"]), (1, 1))
+        self.assertEqual(report["episodes_harmed"], 0)
 
     def test_reject_even_one_noncase_edit(self):
         data = subtitle("Meet mira.")
@@ -177,3 +186,44 @@ class LaterEpisodes(unittest.TestCase):
                          dict(approve_after=["MIRA", "Mira"]), dict(approve_after=["Tavi Vale"])):
             with self.assertRaises(ValueError):
                 self.study(episodes=[self.inputs[0] | decision, *self.inputs[1:]])
+
+    def test_later_gain_cannot_hide_a_bad_starting_choice(self):
+        self.inputs[0]["approve_after"] = ["Mira"]
+        report = self.study(approved=["Atlas"])
+        start = report["starting_choices"]
+        self.assertEqual((start["words_damaged"], start["terms_damaged"]), (4, 4))
+        self.assertEqual(start["episodes_harmed"], 4)
+        self.assertEqual(report["after_review"]["words_damaged"], 0)
+        self.assertEqual(report["after_review"]["terms_fixed"], 3)
+        self.assertEqual(report["counts"]["episodes_both"], 3)
+        self.assertEqual(report["counts"]["episodes_with_damage"], 4)
+
+    def test_partial_term_edit_is_visible_before_later_approval(self):
+        self.inputs[0]["approve_after"] = ["Vale"]
+        raw = subtitle("Visit north vale.")
+        digest = hashlib.sha256(raw).hexdigest()
+        self.inputs[1]["sha256"] = digest
+        (self.base / "in2").write_bytes(raw)
+        (self.base / "ref2").write_bytes(subtitle("Visit North Vale."))
+        key = json.loads(self.key.read_text())
+        key["names"]["North Vale"] = []
+        for item in key["references"]:
+            if item["file"] == "ref2":
+                item["sha256"] = digest
+        self.key.write_text(json.dumps(key))
+        report = self.study(approved=["North"])
+        start, later = report["starting_choices"], report["after_review"]
+        self.assertEqual(start["terms_changed_wrong"], 1)
+        self.assertEqual(start["words_fixed"], 1)
+        self.assertEqual(start["episodes_with_uncertain_edits"], 1)
+        self.assertEqual(later["terms_fixed"], 1)
+        self.assertEqual(later["terms_changed_wrong"], 0)
+        self.assertEqual(report["counts"]["terms_changed_wrong"], 0)
+        self.assertEqual(start["exact_after"], later["exact_before"])
+        self.assertEqual(report["counts"]["exact_after"], later["exact_after"])
+
+    def test_static_run_has_no_review_comparisons(self):
+        result = self.study(chronological=False)
+        self.assertNotIn("starting_choices", result)
+        self.assertNotIn("after_review", result)
+        self.assertEqual(result["counts"]["episodes_helped"], 4)
