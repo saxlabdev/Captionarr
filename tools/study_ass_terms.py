@@ -236,15 +236,23 @@ def verified_run(folder, data):
         readings = repair.readings(store, transcript, ids)
         study.require(words and all(0 <= r.first <= r.last < len(words) for r in readings))
 
+    return (*replay_stages(words, readings), asked)
+
+
+def replay_stages(words, readings):
     # Reflow for alignment only. No voice mask, song suppression, or new decisions.
     def replay(changes):
         return render.ass(render.cues(render.shown(words, readings=changes)))
 
-    return replay([]), replay(readings), asked
+    first = replay([])
+    changes = [r for r in readings if not r.line]
+    middle = replay(changes) if changes else first
+    return first, middle, replay(readings) if len(changes) != len(readings) else middle
 
 
 def stored_stages(folder, data):
-    return verified_run(folder, data)[:2]
+    first, _, repaired, _ = verified_run(folder, data)
+    return first, repaired
 
 
 def prompt_paths(request, evidence, answers):
@@ -274,8 +282,29 @@ def prompt_paths(request, evidence, answers):
     return paths
 
 
+def repair_paths(evidence, answers, middle):
+    """Keep each transition paired on the same final-scorable reference slot."""
+    paths = Counter()
+    steps = {key: Counter() for key in ("word", "line", "delivery")}
+    for row, answer in zip(evidence, answers, strict=True):
+        if row["final"] is None:
+            continue
+        texts = (row["first"], middle.get(row["words"][0]), row["repair"], row["final"])
+        outcomes = [study.outcome(text, answer["forms"]) for text in texts]
+        paths["/".join(outcomes)] += 1
+        for counts, before, after in zip(steps.values(), outcomes[:-1], outcomes[1:], strict=True):
+            if "unknown" in (before, after):
+                result = "unknown"
+            elif before == "exact":
+                result = "preserved" if after == "exact" else "damaged"
+            else:
+                result = "fixed" if after == "exact" else "still_wrong"
+            counts[result] += 1
+    return paths, steps
+
+
 def compare(final, reference, names, *, first=None, repaired=None, styles=None, reference_styles=None,
-            first_styles=None, first_request=None):
+            first_styles=None, first_request=None, word_repaired=None):
     forms, terms = vocabulary(names)
     output, hidden = stream(final, styles, terms)
     early, first_hidden = stream(first, first_styles, terms) if first is not None else ([], None)
@@ -296,6 +325,15 @@ def compare(final, reference, names, *, first=None, repaired=None, styles=None, 
                          [dict(episode="one", rows=answers)], "characters")["shows"][0]
     result.update(unmatched_output=extra, ambiguous_output=ambiguous, unresolved_by_reason=unresolved,
                   tie_or_limit_detail=detail, excluded=dict(final=hidden, reference=ref_hidden, first=first_hidden))
+    if word_repaired is not None:
+        study.require(first is not None and repaired is not None)
+        if word_repaired == repaired:
+            middle = after
+        elif word_repaired == first and not first_styles:
+            middle = baseline
+        else:
+            middle = extract(refs, stream(word_repaired, None, terms)[0])[0]
+        result["repair_paths"], result["repair_steps"] = repair_paths(evidence, answers, middle)
     if first_request is not None:
         result["first_prompt_paths"] = prompt_paths(first_request, evidence, answers)
     if repaired is not None:
@@ -359,14 +397,15 @@ def main():
                             reference_styles=args.reference_style)
         else:
             if args.state:
-                first, repaired, request = verified_run(args.state, final)
+                first, middle, repaired, request = verified_run(args.state, final)
             else:
                 first = args.first.read_bytes() if args.first else None
-                repaired = request = None
-            result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired, first_request=request,
+                middle = repaired = request = None
+            result = compare(final, args.reference.read_bytes(), names, first=first, repaired=repaired,
+                             first_request=request, word_repaired=middle,
                              styles=args.style, first_styles=args.first_style, reference_styles=args.reference_style)
             if args.state:
-                result["reconstructed"] = ["first", "repair"]
+                result["reconstructed"] = ["first", "word_repair", "repair"]
     except (OSError, ValueError, RecursionError, sqlite3.Error, StoreError, render.RenderError, AttributeError,
             TypeError, KeyError, IndexError, OverflowError):
         print('{"error":"invalid_or_unreadable_input"}', file=sys.stderr)
