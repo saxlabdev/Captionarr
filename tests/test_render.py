@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-7-2c83ad6b434970f3")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-8-f743bcc6b4369cf9")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -212,6 +212,27 @@ class Layouts(unittest.TestCase):
     def test_a_title_does_not_end_a_sentence(self):
         self.assertFalse(breaks.ends_sentence("Mr."))
         self.assertTrue(breaks.ends_sentence('over."'))
+
+    def test_overwide_repair_wraps_inside_one_timed_unit(self):
+        text = "We need to reach the old bridge before the storm arrives."
+        words = [Word("Broken", 1, 2), Word("reading.", 2, 4)]
+        for line in (False, True):
+            with self.subTest(line=line):
+                made, gone = render.finished(words, [Reading(0, 1, text, line=line)])
+                self.assertFalse(gone)
+                self.assertEqual(len(made), 1)
+                cue = made[0]
+                self.assertEqual((cue.start, cue.end, cue.words), (78, 430, (0, 1)))
+                self.assertEqual(" ".join(cue.lines), text)
+                self.assertEqual(len(cue.lines), 2)
+                self.assertLessEqual(max(map(len, cue.lines)), 42)
+                self.assertEqual(ass(made).count(rb"\N"), 1)
+
+    def test_overwide_unit_respects_custom_width_and_impossible_wrap(self):
+        unit = Shown("Stay here until dark.", 1, 2, (0,))
+        self.assertEqual(cues([unit], Layout(width=12))[0].lines, ("Stay here", "until dark."))
+        self.assertEqual(cues([unit], Layout(width=8))[0].lines, (unit.text,))
+        self.assertEqual(cues([unit])[0].lines, (unit.text,))
 
     def test_a_word_longer_than_a_line_is_kept(self):
         scream = "N" + "o" * 60 + "!"

@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 7  # raise it when the same words and layout give another file
+VERSION = 8  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -345,6 +345,12 @@ def _lines(part: Sequence[Shown], layout: Layout, *, final: bool = False) -> tup
         voice = voice if one.voice is None else one.voice
         sides[-1].append(one.text)
     if len(sides) == 1:
+        # A repair can put a whole phrase on one speech clock. It must stay
+        # in one cue, but its display rows can still break at word boundaries.
+        if final and len(part) == 1 and layout.width < len(part[0].text) <= 2 * layout.width + 1:
+            words = part[0].text.split()
+            if " ".join(words) == part[0].text:
+                return breaks.dialogue_lines(words, layout.width)
         wrap = breaks.dialogue_lines if final else breaks.lines
         return wrap(sides[0], layout.width)
     both = tuple("- " + " ".join(side) for side in sides)
