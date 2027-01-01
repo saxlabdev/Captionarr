@@ -90,7 +90,7 @@ def sweep(*, varied=False):
         cases = mixed() if varied else (exchange(n/100, tail) for n in range(190, 241, 5)
                                         for tail in (.3, .7, 1.4))
         for spoken in cases:
-            original = render.cues(spoken, render.Layout(fps=fps))
+            original, _ = render._initial_cues(spoken, render.Layout(fps=fps))
             totals["original"].update(measure(original, fps))
             for key in ("chain", "transfer"):
                 changed = adjust(original, spoken, fps, chain=key == "chain")
