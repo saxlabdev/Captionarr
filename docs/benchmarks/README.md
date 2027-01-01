@@ -3,6 +3,7 @@
 [Reading time between consecutive cues](reading-time.md) compares two offline timing changes on synthetic dialogue.
 [Keeping phrases together](phrase-wrap.md) compares line breaks on invented dialogue.
 [Where reading time runs out](capacity.md) tests alternative word groups.
+[Cue boundaries, line wraps and width](wrap-score.md) separates two break scores and measures rendered width.
 
 What was tested here, and what came out. Each link opens the full record as it was on 29 December 2026. How a test is made is in [the plan](../PLAN.md#how-a-change-is-tested). What DubTitlerr tested before is in [its own page](predecessor-results.md): read that first, so that nothing is tested twice.
 
