@@ -234,3 +234,60 @@ class LaterEpisodes(unittest.TestCase):
         self.assertNotIn("starting_choices", result)
         self.assertNotIn("after_review", result)
         self.assertEqual(result["counts"]["episodes_helped"], 4)
+
+
+class FourShows(unittest.TestCase):
+    def setUp(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.args = [sys.executable, Path(__file__).resolve().parents[1] / "tools/study_case.py", "--four-shows"]
+        for show in range(1, 5):
+            episodes, refs = [], []
+            for episode in (1, 2):
+                raw = subtitle(f"Find mira {show} {episode}.")
+                digest = hashlib.sha256(raw).hexdigest()
+                path = base / f"Private{show}-{episode}"
+                path.write_bytes(raw)
+                answer = path.with_suffix(".ref")
+                answer.write_bytes(raw.replace(b"mira", b"Mira"))
+                episodes.append(dict(file=path.name, episode=episode, sha256=digest))
+                refs.append(dict(file=answer.name, sha256=digest))
+            if show == 4:
+                episodes[0]["approve_after"] = ["Mira"]
+            plan, key = base / f"plan{show}", base / f"key{show}"
+            plan.write_text(json.dumps(dict(choices(), chronological=True, episodes=episodes)))
+            key.write_text(json.dumps(dict(names={"Mira": []}, references=refs)))
+            self.args.extend([plan, key])
+
+    def test_gain_in_fourth_show_only(self):
+        result = subprocess.run(self.args, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(b"Mira", result.stdout)
+        self.assertNotIn(b"Private", result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual([s["after_review"]["terms_fixed"] for s in report["shows"]], [0, 0, 0, 1])
+        self.assertEqual(report["all_shows"]["after_review"]["shows_with_net_exact_gain"], 1)
+        self.assertEqual(report["without_show_4"]["after_review"]["terms_fixed"], 0)
+        self.assertEqual(report["without_show_4"]["counts"]["episodes"], 6)
+        self.assertEqual(report["all_shows"]["starting_choices"]["episodes"], 8)
+
+    def test_duplicate_rejected_before_any_key_is_opened(self):
+        from tools.study_case import four_shows
+        self.args[-2:] = self.args[3:5]
+        self.args[4].unlink()
+        with self.assertRaises(ValueError):
+            four_shows(self.args[3:])
+
+    def test_static_show_rejected_without_partial_report(self):
+        plan = self.args[3]
+        plan.write_text(json.dumps(json.loads(plan.read_text()) | {"chronological": False}))
+        result = subprocess.run(self.args, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(json.loads(result.stderr), {"error": "invalid_or_unreadable_trial"})
+
+    def test_offsetting_damage_is_not_a_net_gain(self):
+        from tools.study_case import pooled
+        row = dict(exact_before=2, exact_after=2, terms_fixed=1, terms_damaged=1)
+        totals = pooled([dict(counts=row, starting_choices=row, after_review=row)])
+        self.assertEqual(totals["after_review"]["shows_with_net_exact_gain"], 0)
+        self.assertEqual(totals["after_review"]["terms_damaged"], 1)
