@@ -106,3 +106,5 @@ Made-up, to test the tools only.
 - [Synthetic example v1](examples/synthetic-v1.json) · `synthetic-001` · SHA-256 `061178da4041975736df2f5531c20412ad63b39aa82b0d4c3e0d300b5c1e74ec`
 
 [Caption agreement v1](caption-agreement-v1.md) and [name lens v1](name-lens-v1.md) say how timing, breaks and names are counted.
+
+[Watch and measure a synthetic cut](playback.md) across seven frame rates.
