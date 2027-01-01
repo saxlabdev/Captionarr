@@ -44,6 +44,13 @@ class Capitalization(unittest.TestCase):
         data = subtitle("Find mira and nasa. Try mia.")
         self.assertEqual(replay(data, choices("Mira", "MIRA", "NASA", "Mia", "Mia"))[0], data)
 
+    def test_acronym_inside_compound_protects_all_components(self):
+        data = subtitle("Find nasa-xray and esa/vale, then vale and mira-lane.")
+        new, counts = replay(data, choices("NASA-Xray", "ESA/Vale", "Vale", "Mira-Lane"))
+        self.assertEqual(new, data.replace(b"mira-lane", b"Mira-Lane"))
+        self.assertEqual(counts["protected"], 3)
+        self.assertEqual(counts["changed"], 1)
+
     def test_protect_sentence_starts_speakers_and_markup(self):
         data = subtitle("mira came. mira left!", r"-Ask her.\N-mira left.", r"See {\i1}mira{\i0}.",
                         "MIRA: call mira.", "Captain mira: Hello.", "Use mira_id.", "See [mira] again.", "♪ call mira ♪", r"Try north\Nvale.")

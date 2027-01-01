@@ -38,6 +38,12 @@ def words(text):
     return tuple(key(m[0]) for m in terms.WORD.finditer(text))
 
 
+def contains_acronym(name):
+    # Keep the original whole-token guard for forms like A-B and R2.
+    return any(len(part) > 1 and part.isupper()
+               for token in name.split() for part in (token, *re.findall(r"[^\W_]+", token)))
+
+
 def rules(plan):
     approved = defaultdict(list)
     blocked = set(COMMON)
@@ -49,7 +55,7 @@ def rules(plan):
             else:
                 blocked.update(words(name))
     for spelling, forms in approved.items():
-        if len(forms) != 1 or any(w.isupper() and len(w) > 1 for w in forms[0].split()):
+        if len(forms) != 1 or contains_acronym(forms[0]):
             blocked.update(spelling)
     return {k: v[0] for k, v in approved.items()}, blocked
 
