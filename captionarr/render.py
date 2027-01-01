@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 10  # raise it when the same words and layout give another file
+VERSION = 11  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -455,6 +455,63 @@ def _planned(text, layout, duration, together):
     return made, parts
 
 
+def _pause(start, stop):
+    """Remove subtraction noise at pause thresholds without snapping to frames."""
+    return round(start - stop, 9)
+
+
+def _finish_phrases(cues, by_words, words, layout):
+    """Give a rushed phrase its ending when a stronger pause opens the next clause."""
+    gap = layout.frames(2)
+    for i in range(len(cues) - 1):
+        left, right = cues[i:i + 2]
+        if (right.start - left.end != gap
+                or 100 * sum(map(len, left.lines)) <= READ * (left.end - left.start)):
+            continue
+        # A pause split or a previous move is final. Never bridge an omission.
+        a, b = by_words.get(left.words), by_words.get(right.words)
+        if not a or not b:
+            continue
+        units = a + b
+        if any(len(x.words) != 1 or x.voice != a[0].voice or x.joins
+               or words[x.words[0]].start is None or words[x.words[0]].end is None for x in units):
+            continue
+        if any(y.words[0] != x.words[0] + 1 or y.start < x.end or _pause(y.start, x.end) >= .5
+               for x, y in zip(units, units[1:])):
+            continue
+        if (breaks.ends_sentence(a[-1].text) or a[-1].text.endswith((",", ";", ":", "—", "–"))
+                or breaks.starts_clause(b[0].text)):
+            continue
+        # Move at most three words of continuous speech, leaving at least three.
+        # Stop before a pause or a sentence end instead of revealing a new thought.
+        old_pause = _pause(b[0].start, a[-1].end)
+        for n in range(1, min(3, len(b) - 3) + 1):
+            previous = b[n - 2] if n > 1 else a[-1]
+            if _pause(b[n - 1].start, previous.end) >= .1 or breaks.ends_sentence(b[n - 1].text):
+                break
+            pause = _pause(b[n].start, b[n - 1].end)
+            if not breaks.starts_clause(b[n].text) or pause < max(.1, round(old_pause + .05, 9)):
+                continue
+            end = math.ceil(b[n - 1].end * 100 - 1e-8)
+            onset = math.floor(b[n].start * 100 + 1e-8)
+            start = max(end + gap, onset - LATE)
+            if start > onset or start <= right.start:
+                continue
+            before = _lines(a + b[:n], layout, final=True)
+            after = _lines(b[n:], layout, final=True)
+            if not before or not after:
+                continue
+            minimum = max(84, layout.frames(20))
+            first, second = start - gap - left.start, right.end - start
+            if (not minimum <= first <= LONGEST or second < minimum
+                    or 100 * sum(map(len, before)) > READ * first
+                    or 100 * sum(map(len, after)) > 17 * second):
+                continue
+            cues[i] = Cue(left.start, start - gap, before, left.words + right.words[:n])
+            cues[i + 1] = Cue(start, right.end, after, right.words[n:])
+            break
+
+
 def _pause_split(cue, part, words, layout, limit):
     """Keep a delayed answer out of the preceding dialogue. All pieces must fit."""
     if len(part) < 2 or any(x.voice not in (None, part[0].voice) for x in part):
@@ -470,7 +527,7 @@ def _pause_split(cue, part, words, layout, limit):
         offset = max(words[n].end for n in unit.words)
         if previous is not None and onset < previous:
             return [cue]
-        if stop is None or onset >= stop + 2.0:
+        if stop is None or _pause(onset, stop) >= 2.0:
             groups.append((i, onset))
         previous = onset
         stop = offset if stop is None else max(stop, offset)
@@ -550,6 +607,7 @@ def finished(
             latest = kept[i + 1].start - max(FLICKER, layout.frames(2))
             limit = min(limit, max(cue.end, latest))
         final.extend(_pause_split(cue, by_words[cue.words], words, layout, limit))
+    _finish_phrases(final, by_words, words, layout)
     return final, frozenset(gone)
 
 

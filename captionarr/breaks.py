@@ -99,6 +99,11 @@ def ends_sentence(word: str) -> bool:
     return word.rstrip(_CLOSERS)[-1:] in tuple(ENDS) and _bare(word) not in _TITLES
 
 
+def starts_clause(word: str) -> bool:
+    """A possible conjunction at the start of an English clause."""
+    return word.lower() in _JOINING
+
+
 def _ramp(x: float, low: float, high: float) -> float:
     return min(1.0, max(0.0, (x - low) / (high - low)))
 

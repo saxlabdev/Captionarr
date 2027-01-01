@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-10-c7c3d67a20c692e7")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-11-515ce4606f16f9f4")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -289,6 +289,51 @@ class Times(unittest.TestCase):
         self.assertEqual(self.one(first, following, duration=3), [(18, 199), (208, 300)])
         self.assertEqual(self.one(first, replace(following, text="We have to stick together now.")), unchanged)
 
+    def rushed_phrase(self):
+        text = "I have been trying to reach the department of transportation because the bridge is closed."
+        words = []
+        start = 1
+        for i, token in enumerate(text.split()):
+            step = .24 if i < 8 else .5 if i < 10 else .29
+            words.append(Word(token, start, start + step - .03))
+            start += step + (.1 if i == 9 else 0)
+        return words
+
+    def test_fast_phrase_uses_the_pause_before_a_clause(self):
+        words = self.rushed_phrase()
+        text = " ".join(w.text for w in words)
+        plan = cues(shown(words))
+        self.assertEqual(plan[1].words[0], 8)
+        self.assertGreater(100 * len(plan[0].lines[0]), 20 * (plan[0].end - plan[0].start))
+        for fps in (23.976, 24, 25, 29.97, 30, 50, 60):
+            layout = Layout(fps=fps)
+            made, gone = render.finished(words, layout=layout)
+            self.assertFalse(gone)
+            if fps >= 50:  # The existing timing pass already gives the phrase enough time.
+                self.assertEqual(made, cues(shown(words), layout))
+                continue
+            left, right = made
+            self.assertEqual((left.start, right.end), (plan[0].start, plan[1].end))
+            self.assertEqual(left.words, tuple(range(10)))
+            self.assertEqual(right.words, tuple(range(10, 15)))
+            self.assertEqual(" ".join(left.lines + right.lines), text)
+            self.assertEqual(right.start - left.end, layout.frames(2))
+            self.assertGreaterEqual(left.end, 389)
+            self.assertLessEqual(right.start, 402)
+            for cue in made:
+                self.assertLessEqual(100 * sum(map(len, cue.lines)), 20 * (cue.end - cue.start))
+
+    def test_clause_move_needs_confirmed_speech_and_room(self):
+        words = self.rushed_phrase()
+        missing = words[:9] + [replace(words[9], start=None, end=None)] + words[10:]
+        no_pause = words[:10] + [replace(w, start=w.start - .1, end=w.end - .1) for w in words[10:]]
+        for trial, voices, duration in (
+            (missing, {}, None), (no_pause, {}, None), (words, {9: "other"}, None), (words, {}, 5.5),
+        ):
+            plan = cues(shown(trial, voices), duration=duration)
+            self.assertEqual(plan[1].words[0], 8)
+            self.assertEqual(render.finished(trial, voices=voices, duration=duration)[0], plan)
+
     def test_delayed_answer_in_final_output_only(self):
         words = [Word("The", 1, 1.25), Word("code", 1.25, 1.6), Word("is", 1.6, 2), Word("seven.", 5.001, 5.5)]
         self.assertEqual(cues(shown(words))[0].lines, ("The code is seven.",))
@@ -299,6 +344,11 @@ class Times(unittest.TestCase):
                 (78, 230, ("The code is",), (0, 1, 2)), (501, 585, ("seven.",), (3,))])
             self.assertIn(b"0:00:05.01,0:00:05.85", ass(made))
             self.assertIn(b"00:00:05,010 --> 00:00:05,850", formats.srt(made))
+
+    def test_exact_pause_is_independent_of_clock_position(self):
+        for onset, count in ((2.279999, 1), (2.28, 2), (2.280001, 2)):
+            words = [Word("Wait", 0, .28), Word("stop.", onset, 2.8)]
+            self.assertEqual(len(render.finished(words)[0]), count)
 
     def test_pause_split_requires_room_and_confirmed_word_times(self):
         words = [Word("The code is", 1, 2), Word("seven.", 5, 5.5)]
