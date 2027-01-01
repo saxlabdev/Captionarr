@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 
-from captionarr import breaks, recognition, render, repair
+from captionarr import breaks, formats, recognition, render, repair
 from captionarr.recognition import Chunk, Request, Word
 from captionarr.render import Layout, RenderError, Shown, ass, cues, shown
 from captionarr.repair import Reading
@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-9-9feae071c99a511c")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-10-c7c3d67a20c692e7")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -288,6 +288,46 @@ class Times(unittest.TestCase):
         self.assertEqual(self.one(replace(first, end=2.079), following), unchanged)
         self.assertEqual(self.one(first, following, duration=3), [(18, 199), (208, 300)])
         self.assertEqual(self.one(first, replace(following, text="We have to stick together now.")), unchanged)
+
+    def test_delayed_answer_in_final_output_only(self):
+        words = [Word("The", 1, 1.25), Word("code", 1.25, 1.6), Word("is", 1.6, 2), Word("seven.", 5.001, 5.5)]
+        self.assertEqual(cues(shown(words))[0].lines, ("The code is seven.",))
+        for fps in (23.976, 24, 25, 29.97, 30, 50, 60):
+            made, gone = render.finished(words, layout=Layout(fps=fps))
+            self.assertFalse(gone)
+            self.assertEqual([(c.start, c.end, c.lines, c.words) for c in made], [
+                (78, 230, ("The code is",), (0, 1, 2)), (501, 585, ("seven.",), (3,))])
+            self.assertIn(b"0:00:05.01,0:00:05.85", ass(made))
+            self.assertIn(b"00:00:05,010 --> 00:00:05,850", formats.srt(made))
+
+    def test_pause_split_requires_room_and_confirmed_word_times(self):
+        words = [Word("The code is", 1, 2), Word("seven.", 5, 5.5)]
+        for trial, opts in [
+            (words, {"duration": 5.8}),
+            ([words[0], Word("seven.", 3.99, 4.5)], {}),
+            ([words[0], Word("actually", None, None), words[1]], {}),
+            ([Word("The code is", 1, 2), Word("seven hundred and twenty five.", 5, 5.4)], {}),
+        ]:
+            self.assertEqual(render.finished(trial, **opts)[0], cues(shown(trial), **opts))
+        self.assertEqual(len(render.finished([words[0], Word("seven.", 4, 4.5)])[0]), 2)
+
+    def test_delayed_answer_respects_repair_ids_voices_and_omissions(self):
+        words = [Word("Noise", 0, .2), Word("The code is", 1, 2), Word("sew", 5, 5.2), Word("ven.", 5.2, 5.6)]
+        reasons = {}
+        made, gone = render.finished(words, [Reading(2, 3, "seven.")], unvoiced=frozenset({0}), omissions=reasons)
+        self.assertEqual(gone, {0})
+        self.assertEqual(reasons, {0: "voice"})
+        self.assertEqual([(c.words, c.lines) for c in made], [((1,), ("The code is",)), ((2, 3), ("seven.",))])
+        shared = shown(words[1:], {0: "a", 1: "b", 2: "b"})
+        self.assertEqual(render.finished(words[1:], voices={0: "a", 1: "b", 2: "b"})[0], cues(shared))
+
+    def test_pause_split_keeps_following_cue_and_picture_limit(self):
+        words = [Word("The code is", 1, 2), Word("seven.", 5, 5.5), Word("Why?", 7, 7.3)]
+        plan = cues(shown(words), duration=8)
+        final, _ = render.finished(words, duration=8)
+        self.assertEqual(len(final), 3)
+        self.assertEqual(final[-1], plan[-1])
+        self.assertEqual(final[1].start, 500)
 
     def test_picture_end_keeps_whole_hundredths_after_subtraction(self):
         for start, end, expected in ((0, 4.35, 435), (0.021, 263.931, 26391)):

@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 9  # raise it when the same words and layout give another file
+VERSION = 10  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -418,6 +418,11 @@ def cues(
 ) -> list[Cue]:  # fmt: skip
     """``duration`` is the length of the video in seconds; nothing is shown after it. ``together`` is what
     :func:`together` gave for the translation."""
+    return _planned(text, layout, duration, together)[0]
+
+
+def _planned(text, layout, duration, together):
+    """Keep the displayed units with the plan for final-only pause handling."""
     made, parts = _initial_cues(text, layout, duration, together)
     gap = layout.frames(2)
     minimum = max(84, layout.frames(20))  # at least 5/6 second on the ASS clock
@@ -447,7 +452,49 @@ def cues(
             continue
         made[i] = replace(left, end=left.end + shift)
         made[i + 1] = replace(right, start=right.start + shift)
-    return made
+    return made, parts
+
+
+def _pause_split(cue, part, words, layout, limit):
+    """Keep a delayed answer out of the preceding dialogue. All pieces must fit."""
+    if len(part) < 2 or any(x.voice not in (None, part[0].voice) for x in part):
+        return [cue]
+    if any(words[n].start is None or words[n].end is None for n in cue.words):
+        return [cue]
+    # Use source times, including words absorbed by a repair. Never divide a
+    # repaired unit or infer silence from the end of an overlapping word.
+    groups = []
+    previous = stop = None
+    for i, unit in enumerate(part):
+        onset = min(words[n].start for n in unit.words)
+        offset = max(words[n].end for n in unit.words)
+        if previous is not None and onset < previous:
+            return [cue]
+        if stop is None or onset >= stop + 2.0:
+            groups.append((i, onset))
+        previous = onset
+        stop = offset if stop is None else max(stop, offset)
+    if len(groups) == 1:
+        return [cue]
+
+    result = []
+    for n, (i, onset) in enumerate(groups):
+        last = n + 1 == len(groups)
+        j = len(part) if last else groups[n + 1][0]
+        section = part[i:j]
+        rows = _lines(section, layout, final=True)
+        if not rows:
+            return [cue]
+        ids = tuple(k for unit in section for k in unit.words)
+        start = cue.start if not n else math.ceil(onset * 100 - 1e-8)
+        offset = math.ceil(max(words[k].end for k in ids) * 100 - 1e-8)
+        need = max(84, layout.frames(20), math.ceil(100 * sum(map(len, rows)) / READ))
+        end = max(start + need, cue.end if last else offset + LINGER)
+        if (end > limit or end - start > LONGEST or end < offset or end > offset + HOLD
+                or (result and start - result[-1].end < max(FLICKER, layout.frames(2)))):
+            return [cue]
+        result.append(Cue(start, end, rows, ids))
+    return result
 
 
 def finished(
@@ -477,7 +524,7 @@ def finished(
     after_opening = without(text, invented(words, layout.opening))
     said = _stuck(after_opening)
     gone = {n for one in text for n in one.words} - {n for one in said for n in one.words}
-    made = cues(said, layout, duration, together)
+    made, parts = _planned(said, layout, duration, together)
     kept = [cue for cue in made if not UNSAID.search(" ".join(cue.lines))]
     if omissions is not None:
         # A single reading may cover several words. Count a word only once it has no surviving reading.
@@ -491,7 +538,19 @@ def finished(
     if omissions is not None:
         for n in gone:
             omissions.setdefault(n, "song" if n in before_song else "stock")
-    return kept, frozenset(gone)
+    # Apply only after all omission decisions. Grouping for the repair writer,
+    # song detection and stock phrase filtering stays unchanged.
+    by_words = {cue.words: part for cue, part in zip(made, parts, strict=True)}
+    final = []
+    picture = picture_end(duration) if duration is not None else math.inf
+    for i, cue in enumerate(kept):
+        limit = picture
+        if i + 1 < len(kept):
+            # Preserve existing short gaps. A longer tail must not create flicker.
+            latest = kept[i + 1].start - max(FLICKER, layout.frames(2))
+            limit = min(limit, max(cue.end, latest))
+        final.extend(_pause_split(cue, by_words[cue.words], words, layout, limit))
+    return final, frozenset(gone)
 
 
 HEADER = """[Script Info]
