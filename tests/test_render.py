@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-5-43a004da7178d7e0")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-6-daf83c2a7611c274")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -172,6 +172,32 @@ class Layouts(unittest.TestCase):
             ("I would stay here, but nobody ever asked me", "I would stay here,"),
         ):
             self.assertEqual(breaks.lines(text.split(), 42)[0], first)
+
+    def test_dialogue_wrap_in_delivered_ass(self):
+        cases = [
+            ("My brother says we'll leave tomorrow morning.", "My brother says", 235),
+            ("The captain thinks we can't stay much longer than planned.", "The captain thinks", 325),
+            ("They turned back according to several reliable witnesses.", "They turned back", 285),
+            ("We heard you were waiting outside the station.", "We heard you were waiting", 265),
+            ("Please contact Ana de Silva tomorrow morning please.", "Please contact Ana de Silva", 265),
+        ]
+        for text, first, end in cases:
+            with self.subTest(text=text):
+                made, gone = render.finished(spoken(text))
+                self.assertFalse(gone)
+                self.assertEqual(len(made), 1)
+                cue = made[0]
+                self.assertEqual((cue.start, cue.end), (0, end))
+                self.assertEqual(cue.words, tuple(range(len(text.split()))))
+                self.assertEqual(" ".join(cue.lines), text)
+                self.assertEqual(cue.lines[0], first)
+                self.assertIn((first + r"\N").encode(), ass(made))
+
+    def test_keep_clause_and_forced_breaks(self):
+        for text in ("If you hurry, we can still catch the last train home.",
+                     "I thought you were going to drive us there.",
+                     "They turned back according to multiple independent observers."):
+            self.assertEqual(cues(shown(spoken(text)))[0].lines, breaks.lines(text.split(), 42))
 
     def test_two_bad_lines_are_worse_than_one_long_line(self):
         self.assertEqual(

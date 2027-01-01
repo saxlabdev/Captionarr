@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 5  # raise it when the same words and layout give another file
+VERSION = 6  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -335,7 +335,7 @@ def _whole(text: Sequence[Shown], width: int) -> list[Shown]:
     return out
 
 
-def _lines(part: Sequence[Shown], layout: Layout) -> tuple[str, ...] | None:
+def _lines(part: Sequence[Shown], layout: Layout, *, final: bool = False) -> tuple[str, ...] | None:
     """Two voices get a line and a dash each; three never share a subtitle."""
     sides: list[list[str]] = [[]]
     voice = None
@@ -345,7 +345,8 @@ def _lines(part: Sequence[Shown], layout: Layout) -> tuple[str, ...] | None:
         voice = voice if one.voice is None else one.voice
         sides[-1].append(one.text)
     if len(sides) == 1:
-        return breaks.lines(sides[0], layout.width)
+        wrap = breaks.dialogue_lines if final else breaks.lines
+        return wrap(sides[0], layout.width)
     both = tuple("- " + " ".join(side) for side in sides)
     return both if len(both) == 2 and max(map(len, both)) <= layout.width else None
 
@@ -397,7 +398,7 @@ def cues(
         2 * layout.width + 1, fits, together,
     )  # fmt: skip
     parts = [text[i:j] for i, j in chosen]
-    laid = [_lines(part, layout) or (part[0].text,) for part in parts]
+    laid = [_lines(part, layout, final=True) or (part[0].text,) for part in parts]
     spans = [(round(p[0].start * 100), round(max(one.end for one in p) * 100)) for p in parts]
     times = _times(spans, [len(" ".join(x)) for x in laid], layout, None if duration is None else picture_end(duration))
     return [

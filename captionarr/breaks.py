@@ -229,3 +229,47 @@ def lines(words: Sequence[str], width: int) -> tuple[str, ...] | None:
         if max(map(len, pair)) <= width:
             options.append((_line_score(words[:i], words[i:]), -i, pair))
     return max(options)[2] if options else None
+
+
+def dialogue_lines(words: Sequence[str], width: int) -> tuple[str, ...] | None:
+    """Improve a feasible single-speaker wrap without changing cue membership."""
+    original = lines(words, width)
+    if not original or len(original) == 1:
+        return original
+    # A repaired unit can contain several words. Only break between source units.
+    at = next(i for i in range(1, len(words)) if " ".join(words[:i]) == original[0])
+    if original[0].rstrip(_CLOSERS).endswith(tuple(ENDS + ",;:—–")):
+        return original
+
+    blocked = set()
+    compounds = set()
+    for i in range(1, len(words)):
+        left, right = words[i - 1], words[i]
+        token = left.lower().replace("’", "'")
+        if token.endswith(("n't", "'ll", "'ve", "'re", "'m")):
+            blocked.add(i)
+        if (token, right.lower()) in {("according", "to"), ("because", "of"), ("instead", "of"),
+                                    ("out", "of"), ("going", "to")}:
+            blocked.add(i)
+            compounds.add(i)
+        # A lowercase particle between capitalized tokens can belong to a surname.
+        if (i >= 2 and left in {"de", "del", "van", "von", "da", "di"}
+                and words[i - 2][:1].isupper() and right[:1].isupper()):
+            blocked.update((i - 1, i))
+
+    imbalance = len(original[1]) - len(original[0])
+    if at not in blocked and not (at < 3 and imbalance > len(original[0])):
+        return original
+    options = []
+    for i in range(2, len(words) - 1):
+        if i in blocked or (at in compounds and i >= at):
+            continue
+        pair = " ".join(words[:i]), " ".join(words[i:])
+        if max(map(len, pair)) > width:
+            continue
+        if at not in blocked and (i < 3 or abs(len(pair[0]) - len(pair[1])) >= imbalance):
+            continue
+        score = _line_score(words[:i], words[i:])
+        if score > -200:
+            options.append((i >= 3, score, -i, pair))
+    return max(options)[-1] if options else original
