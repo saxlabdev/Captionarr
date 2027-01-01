@@ -3,7 +3,7 @@
 from captionarr import breaks
 
 
-def wrap(turns, *, phrases=(), width=42):
+def wrap(turns, *, phrases=(), width=42, blocked=()):
     """Return None when the cue needs resegmentation. Phrase inputs are exact token groups."""
     if not 1 <= len(turns) <= 2 or any(not line.strip() for line in turns):
         return None
@@ -14,7 +14,7 @@ def wrap(turns, *, phrases=(), width=42):
     text = " ".join(words)
     if len(text) <= width:
         return (text,)
-    protected = set()
+    protected = set(blocked)
     for phrase in phrases:
         group = phrase.split()
         for i in range(len(words)-len(group)+1):
