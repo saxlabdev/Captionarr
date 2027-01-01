@@ -380,6 +380,7 @@ Paths are relative to the containing manifest. Keep both manifests and all capti
 
 The replay only raises lowercase letters with reversible one-character mappings inside plain dialogue.
 It skips line and sentence starts, markup, speaker labels and conflicting or acronym approvals.
+An uppercase acronym inside a compound such as NASA-Xray also blocks the approval.
 Every component of an excluded or ambiguous phrase is protected everywhere, so even standalone Mira
 is blocked in this example. Rose, Hope, King and Light are always blocked. Supply other ordinary uses
 and conflicting identities explicitly. The tool cannot infer meaning from context.
