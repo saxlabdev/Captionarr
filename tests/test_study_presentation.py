@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from tools.study_presentation import CHILD, FAST, LONGEST_MS, SHORT_MS, ass_cues, measure, srt_cues
@@ -65,15 +66,14 @@ class Check(unittest.TestCase):
         self.assertEqual(m["cues"], 0)
         cues, skipped = ass_cues(ass(dlg("0:00:01.00", "0:00:02.00"), "Dialogue: 0,0:00:xx,0:00:03.00,Dialogue,,0,0,0,,oops"))
         self.assertEqual(len(cues), 1)
-        self.assertEqual(len(skipped), 1)
-        self.assertIn("xx", skipped[0])
+        self.assertEqual(skipped, {"time": 1})
 
     def test_srt_parse(self):
         text = "1\n00:00:01,000 --> 00:00:02,500\nHello there.\n\n2\n00:00:02,600 --> 00:00:03,000\nBye.\n"
         cues, skipped = srt_cues(text)
         self.assertEqual(len(cues), 2)
         self.assertEqual(cues[0][:2], (1000, 2500))
-        self.assertEqual(skipped, [])
+        self.assertEqual(skipped, Counter())
         m = measure(cues, skipped, fps=30)
         self.assertEqual(m["gap_min"], 100)
 
@@ -90,6 +90,39 @@ class Check(unittest.TestCase):
         self.assertEqual(data["format"], "ass")
         self.assertEqual(data["cues"], 1)
         self.assertEqual(data["least_ms"], 834)
+
+
+    def _cli(self, text, *args):
+        import tempfile
+        tool = Path(__file__).resolve().parents[1] / "tools/study_presentation.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "check.ass"
+            p.write_text(text, encoding="utf-8")
+            return subprocess.run([sys.executable, "-B", str(tool), str(p), *args],
+                                  capture_output=True, text=True)
+
+    def test_cli_never_prints_dialogue_text(self):
+        r = self._cli("[Events]\nDialogue: SECRET_DIALOGUE_TEXT\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("SECRET", r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout)["skipped_reasons"], {"fields": 1})
+
+    def test_empty_ass_is_not_read_as_srt(self):
+        r = self._cli(HEAD)
+        data = json.loads(r.stdout)
+        self.assertEqual(data["format"], "ass")
+        self.assertTrue(data["empty"])
+        self.assertEqual((data["skipped"], data["skipped_reasons"]), (0, {}))
+
+    def test_ass_with_an_arrow_is_still_ass(self):
+        text = ass(dlg("0:00:01.00", "0:00:02.00", "A --> B"))
+        data = json.loads(self._cli(text).stdout)
+        self.assertEqual(data["format"], "ass")
+        self.assertEqual(data["cues"], 1)
+
+    def test_bad_fps_is_an_error(self):
+        r = self._cli(ass(dlg("0:00:01.00", "0:00:02.00")), "--fps", "0")
+        self.assertEqual(r.returncode, 2)
 
 
 if __name__ == "__main__":
