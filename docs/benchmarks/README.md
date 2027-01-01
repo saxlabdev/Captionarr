@@ -12,6 +12,8 @@ Numbers compare with hidden captions of the dub unless a row says otherwise. No 
 
 ## Tests on unused shows
 
+[Four-show comparison and occurrence counts](unseen-2026/README.md) records the #292 and #403 results.
+
 | Record | Question | Episodes | Outcome |
 | --- | --- | --- | --- |
 | [Starts from the sound](https://github.com/saxlabdev/Captionarr/blob/d681cb411da6f0338e20f14ded38bdb5298cddb9/docs/benchmarks/2026-12-25-sound-starts.md) | Does skipping the quiet beginning of a word help on shows that had no part in it? | 8 drawn from 2 unused shows, 8 scored | Passes. Starts 46.39% to 78.27%, ends 66.73% to 74.24%, fast cards 4.76% to 6.02%. The default since 25 December 2026 by the owner's decision; the blind playback was stopped without a verdict |
