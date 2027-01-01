@@ -67,7 +67,7 @@ class ReadingTime(unittest.TestCase):
     def test_production_timing_on_mixed_exchanges(self):
         from tools.study_reading_time import mixed
 
-        rescued = 0
+        rescued = chained = 0
         for fps in RATES:
             layout = render.Layout(fps=fps)
             for speech in mixed():
@@ -84,16 +84,27 @@ class ReadingTime(unittest.TestCase):
                 for i, (a, b) in enumerate(zip(before, after, strict=True)):
                     self.assertEqual((a.lines, a.words), (b.lines, b.words))
                     if i:
-                        self.assertEqual(a.start - before[i-1].end, b.start - after[i-1].end)
+                        old_gap = a.start - before[i-1].end
+                        new_gap = b.start - after[i-1].end
+                        if old_gap != new_gap:
+                            chained += 1
+                            self.assertTrue(layout.frames(2) < old_gap < 50)
+                            self.assertEqual(new_gap, layout.frames(2))
+                            self.assertEqual(a.start, b.start)
                     if a.start != b.start:
                         self.assertLess(a.start, b.start)
                         self.assertLessEqual(b.start / 100, min(w.start for w in groups[i]))
                         self.assertEqual(measure([b], fps)["over_17"], 0)
                     if a.end != b.end:
                         self.assertLess(a.end, b.end)
-                        self.assertLessEqual(b.end / 100, max(w.end for w in groups[i]))
+                        offset = max(w.end for w in groups[i])
+                        if before[i+1].start == after[i+1].start:
+                            self.assertLessEqual((b.end - 80) / 100, offset)
+                        else:
+                            self.assertLessEqual(b.end / 100, offset)
                         self.assertEqual(measure([b], fps)["fast"], 0)
         self.assertEqual(rescued, 48)
+        self.assertEqual(chained, 102)
 
     def test_isolated_speech_and_cut(self):
         from tools.study_reading_time import isolated
