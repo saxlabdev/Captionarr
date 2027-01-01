@@ -280,9 +280,9 @@ cannot establish when a change happened.
 ### Compare vocabulary order on synthetic windows (#412)
 
 Run `python3 -B -m unittest tests.test_study_local_hints`. The [replay](../tools/study_local_hints.py)
-uses one show, dub and episode per call. All five orders start with the same approved, permitted
+uses one show, dub and episode per call. All six orders start with the same approved, permitted
 whole spellings. Use the same time unit for the window, translation and unchanged first hearing.
-Only fully contained spans count as local. With no translation all five lists stay empty.
+Only fully contained spans count as local. With no translation all six lists stay empty.
 
 1. **Episode** uses `names.hint` on the episode translation. The fixture supplies no other episodes'
    translations, partial names or aliases. This is a controlled comparison of ordering.
@@ -296,6 +296,18 @@ Only fully contained spans count as local. With no translation all five lists st
    episode name after the direct matches. No second hop is allowed.
 5. **Appearance** also starts from local order. Promote an eligible episode name after the direct
    matches when the current episode is inside its documented appearance range.
+6. **Phrase** starts from local order. Look for a previously verified mishearing of two or
+   more alphabetic words inside one first-hearing span. Require a unique approved target
+   already present in the local translation hints. Ignore case and selected punctuation at
+   the edges. Never join spans or skip punctuation between words. Abstain on overlapping
+   preferred names or conflicting verified matches. Keep the same prompt limit.
+
+For example, with one slot and both Alden and Miravale in the scene, the episode ranking
+may favor Alden. A verified correction of “mirror veil” can promote Miravale when the
+first hearing says “Find mirror veil, please.” Whole-span history misses this match. If
+the relevant name was Alden, the same promotion costs a correct hint. Compare both
+`gained` and `displaced` against local order. The synthetic example demonstrates how a
+choice changes. Only a separate listening test can establish what was said.
 
 For the [synthetic wiki tests](../tests/test_study_wiki_signals.py), supply `relations` and
 `appearances` with show, dub, identity numbers, availability episode and source revision.
