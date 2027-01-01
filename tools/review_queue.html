@@ -40,7 +40,10 @@ h2{font-size:1.1rem;margin:8px 0}
 </section>
 <section aria-label="Replay">
 <label>Choose local video <input type="file" accept="video/*" id="file"></label>
-<p>Use a matching video with visible subtitles to check layout. The report contains no dialogue or video.</p>
+<p>For clean video, load the original subtitle file. Browser styling and wrapping may differ.</p>
+<nav><label>Subtitles <input id="subs" type="file" accept=".ass,.srt"></label>
+<button id="clear" disabled>Unload</button></nav>
+<small id="feedback" role="status">No subtitles loaded.</small>
 <video controls playsinline id="video"></video>
 <h2 id="title" aria-live="polite"></h2>
 <p id="stats"></p>
@@ -54,6 +57,73 @@ h2{font-size:1.1rem;margin:8px 0}
 const data=/*REPORT*/;
 const el=id=>document.getElementById(id);
 const video=el('video');
+// Read only a byte-for-byte match. The report contains event positions, never cue text.
+let track, revision=0;
+function unload(reset=true){
+ revision++;
+ if(track){
+  track.mode='hidden';
+  for(const cue of Array.from(track.cues))track.removeCue(cue);
+  track.mode='disabled';
+ }
+ el('clear').disabled=true;
+ if(reset)el('subs').value='';
+ el('feedback').textContent='No subtitles loaded.';
+}
+function dialogue(raw,kind){
+ const text=raw.replace(/\r\n?/g,'\n');
+ if(kind==='srt')return text.trim().split(/\n(?:[ \t]*\n)+/).map(block=>{
+  const lines=block.split('\n');
+  return lines.slice(lines[0].includes('-->')?1:2).join('\n').replace(/<\/?(?:[ibu]|font)(?:\s[^>]*)?>/gi,'');
+ });
+ return text.split(/[\n\v\f\x1c-\x1e\x85\u2028\u2029]/).filter(x=>x.startsWith('Dialogue:')).map(row=>{
+  let drawing=false, result='';
+  for(const part of row.split(',').slice(9).join(',').split(/(\{[^}]*\})/)){
+   if(part.startsWith('{')&&part.endsWith('}')){
+    for(const tag of part.matchAll(/\\p(\d+)/g))drawing=Number(tag[1])>0;
+   }else if(!drawing)result+=part;
+  }
+  return result.replace(/\\N/g,'\n').replace(/\\[nh]/g,' ');
+ });
+}
+el('clear').onclick=unload;
+el('subs').onchange=async()=>{
+ const file=el('subs').files[0];
+ unload(false);
+ if(!file)return;
+ const job=revision;
+ const info=data.preview;
+ el('feedback').textContent='Checking subtitle file…';
+ try{
+  if(file.size!==info.size){
+   el('feedback').textContent='File mismatch. Choose the exact subtitle file used for this report.';
+   return;
+  }
+  const bytes=await file.arrayBuffer();
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+  if(job!==revision)return;
+  if(Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')!==info.digest){
+   el('feedback').textContent='File mismatch. Choose the exact subtitle file used for this report.';
+   return;
+  }
+  const events=dialogue(new TextDecoder('utf-8',{fatal:true}).decode(bytes),info.kind);
+  const cues=[];
+  for(const [start,end,index] of info.positions){
+   if(end<=start)continue;
+   const text=events[index].replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+   cues.push(new VTTCue(start/1000,end/1000,text));
+  }
+  track??=video.addTextTrack('subtitles','Review');
+  track.mode='showing';
+  for(const cue of cues)track.addCue(cue);
+  el('clear').disabled=false;
+  el('feedback').textContent=cues.length+' loaded · '+(info.positions.length-cues.length)+' invalid durations skipped';
+ }catch{
+  if(job!==revision)return;
+  unload();
+  el('feedback').textContent='Preview unavailable. Use a browser with local file verification and subtitle support.';
+ }
+};
 let rows=[], current=0, stop=null, url;
 function clock(ms){
  const pad=n=>String(Math.floor(n)).padStart(2,'0');

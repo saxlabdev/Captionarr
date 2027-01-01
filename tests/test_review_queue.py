@@ -56,3 +56,21 @@ class ReviewQueue(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertNotIn(b"private-title", result.stderr)
             self.assertEqual(output.read_bytes(), b"unchanged")
+
+    def test_index_tracks_source_order_without_text(self):
+        from tools.review_queue import preview_index
+        data = (b"[Events]\nDialogue: 0,0:00:03.00,0:00:04.00,D,,0,0,0,,Later\n"
+                b"Dialogue: 0,0:00:00.00,0:00:01.00,Sign,,0,0,0,,Hidden\n"
+                b"Dialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,,Earlier")
+        index = preview_index(data, "ass", ["D"])
+        self.assertEqual(index["positions"], [(1000, 2000, 2), (3000, 4000, 0)])
+        self.assertNotIn("Earlier", page(data, "ass", styles=["D"]))
+        self.assertNotIn("Hidden", page(data, "ass", styles=["D"]))
+
+    def test_preview_bound_to_exact_bytes(self):
+        from tools.review_queue import preview_index
+        data = (b"2\r\n00:00:01,500 --> 00:00:02,000\r\nTest\r\n \r\n"
+                b"1\r\n00:00:00,500 --> 00:00:01,500\r\nOther")
+        index = preview_index(data, "srt", None)
+        self.assertEqual(index["positions"], [(500, 1500, 1), (1500, 2000, 0)])
+        self.assertNotEqual(index["digest"], preview_index(data.replace(b"Test", b"Next"), "srt", None)["digest"])
