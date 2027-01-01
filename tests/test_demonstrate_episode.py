@@ -547,6 +547,17 @@ class Demonstration(unittest.TestCase):
                 self.assertEqual((self.work(), self.work("video")), (["skip"], ["skip"]))
                 self.assertEqual([(f.stat().st_ino, f.stat().st_mtime_ns) for f in files], before)
 
+    def test_delayed_answer_survives_sidecar_and_embedding(self):
+        words = [(1, 1.25, "The"), (1.3, 1.6, "code"), (1.7, 2, "is"), (5, 5.5, "seven.")]
+        episode(self.made / "answer.mkv", words)
+        self.assertEqual(self.go("answer", Listener(words), videos=True), "done")
+        self.assertEqual(self.installed(), [(True, "current")] * 2)
+        inside = generate._run("ffmpeg", "-v", "error", "-i", self.embedded, "-map", "0:s:0", "-f", "ass", "-")
+        for text in (self.subtitle.read_text("utf-8"), inside.decode()):
+            cues, skipped = ass_cues(text)
+            self.assertFalse(skipped)
+            self.assertEqual(cues, [(780, 2300, ["The code is"]), (5000, 5840, ["seven."])])
+
     def test_picture_rate_sets_the_gap_unless_layout_is_explicit(self):
         episode(self.made / "fast.mkv", fps=30)
 
