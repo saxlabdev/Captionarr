@@ -13,9 +13,18 @@ finding to seek, then Replay for about one second of context on each side.
 Use half or quarter speed to inspect a transition. Browser seeking and
 automatic stopping are approximate. Confirm exact frames in an editor.
 
-The report does not render subtitle text. Use a video with subtitles
-already visible to check line layout. A clean video can help check
-speech timing by ear. The page cannot verify a video matches the file.
+For clean video, choose the same ASS or SRT file under Subtitles. The page
+checks its size and SHA-256 digest locally before loading a browser text
+track. Even a line ending change requires a fresh report. Choosing another
+file clears the old cues. Unload removes the track contents. Skip this step
+if the video already shows captions. The page cannot verify the video.
+
+The preview follows the selected ASS events, strips drawing commands and
+formatting, and preserves explicit line breaks. It can show labels within
+a selected event that the scorer ignores. Nonpositive durations are skipped.
+Browser captions can wrap or position text differently from libass.
+Use the final player to judge exact appearance. If local file verification
+or native captions are unavailable, the findings list still works.
 
 ## Reading the list
 
@@ -38,7 +47,7 @@ and expects UTF-8 with millisecond timestamps and blank separators.
 The two formats can yield different counts. Bad input or an existing
 output path returns exit code 2.
 
-The HTML contains times and measurements, which can still be identifying.
+The HTML contains a subtitle file digest, event positions, times and measurements, which can still be identifying.
 Keep it local. No dialogue, speaker names, paths or media are written into
 the report. The page uses a local video object URL and has no network
 dependencies. It never edits subtitles, publishes results or saves progress.

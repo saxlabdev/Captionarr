@@ -1,12 +1,12 @@
 """Build an offline replay queue. python3 -B -m tools.review_queue input.ass report.html --fps 24"""
 
 import argparse
+import hashlib
 import json
 import re
-import sys
 from pathlib import Path
 
-from tools.score_captions import Card, InvalidInput, read_cards, score_layout
+from tools.score_captions import Card, InvalidInput, milliseconds, read_cards, score_layout, visible
 from tools.study_presentation import srt_cues
 
 LABELS = {
@@ -81,8 +81,27 @@ def queue(data, kind, fps=None, styles=None):
     return dict(total=len(cards), excluded=excluded["events"], fps=fps, items=items)
 
 
+def preview_index(data, kind, styles):
+    """Match validated cards to source events without embedding any dialogue."""
+    cards, _ = read(data, kind, styles)
+    if kind == "ass":
+        events = (line[9:].split(",", 9) for line in data.decode("utf-8-sig").splitlines()
+                  if line.startswith("Dialogue:"))
+        positions = sorted((milliseconds(row[1]), milliseconds(row[2]), index)
+                           for index, row in enumerate(events)
+                           if (styles is None or row[3].strip() in styles) and visible(row[9]))
+    else:
+        text = data.decode("utf-8-sig").replace("\r\n", "\n").strip()
+        events, _ = srt_cues(re.sub(r"\n[ \t]*\n", "\n\n", text))
+        positions = sorted((a, b, index) for index, (a, b, _) in enumerate(events))
+    if [(a, b) for a, b, _ in positions] != [(c.start, c.end) for c in cards]:
+        raise InvalidInput("preview_index_mismatch")
+    return dict(kind=kind, size=len(data), digest=hashlib.sha256(data).hexdigest(), positions=positions)
+
+
 def page(data, kind, fps=None, styles=None):
     payload = queue(data, kind, fps, styles)
+    payload["preview"] = preview_index(data, kind, styles)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     return template.replace("/*REPORT*/", json.dumps(payload, allow_nan=False).replace("<", r"\u003c"))
 
