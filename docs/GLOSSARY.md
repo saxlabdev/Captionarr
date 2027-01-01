@@ -520,6 +520,23 @@ They are development material. The #292 results cannot serve as the current base
    A gain confined to one show warrants a show-specific investigation. Missing evidence or no
    eligible changes is inconclusive. These are proposed screening criteria, not release thresholds.
 
+For a synthetic rehearsal, or after approval for the private trial, supply one chronological
+plan and withheld key per show for the same dub. Fix the show order before looking at results.
+Use the original show 4 in the last position regardless of its current score.
+
+```sh
+python3 -B tools/study_case.py --four-shows \
+  plan1.json key1.json plan2.json key2.json plan3.json key3.json plan4.json key4.json
+```
+
+The tool freezes all four replays before opening any key and refuses repeated candidate
+digests across shows. Verify show identities and decision dates separately. Different files
+can describe the same episode. The `shows` array preserves input order. `all_shows` and
+`without_show_4` sum counts for each comparison. Divide summed exact counts by summed
+scorable terms for a pooled rate when the denominator is positive. In each comparison,
+`shows_with_net_exact_gain` counts shows where exact mentions increased. Check damage and
+uncertainty separately even when that count is high. The report makes no approval decision.
+
 Record independent agreement and owner approval of regression limits under the
 [testing rules](PLAN.md#how-a-change-is-tested) before testing. Even a successful screen
 requires separate validation on untouched shows and an owner decision before changing defaults.
