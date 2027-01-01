@@ -239,6 +239,39 @@ Do not count those rows as failed name retrieval. No prompt text is printed.
 
 The saved first request does not prove which names reached a second hearing. Second hearing, selection and omission causes stay unknown in this mode. Only separately verified evidence can fill them in the snapshot contract. Keep database copies private.
 
+### Test protecting one name during a line rewrite
+
+The [historical replay](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8267652417)
+reported 22 initially exact mentions damaged by delivery. Of the 22 tracked losses, 21
+were already visible at combined repair and one appeared later. The
+[concentration report](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8268797599)
+puts 14 damaged mentions across two identities in show 2. Therefore at least 13 of those
+14 were wrong by combined repair. The totals cannot distinguish word decisions from line
+rewrites. They also show 58 fixes in that show, so disabling all repair risks losing gains.
+
+Run `python3 -B -m unittest tests.test_study_line_guard` for a
+[synthetic comparison](../tools/study_line_guard.py). Freeze invented accepted rewrites
+with a separate list of preferred and suspect spelling pairs for one show and dub.
+Use only disjoint single words. The experiment requires one matching substitution with
+unchanged word count, unique forms, spaces on both sides and unchanged immediate neighbours.
+Otherwise all three alternatives keep the rewrite. The experiment trusts the supplied
+pairs. It cannot verify their source, dates, scope or meaning.
+
+Given “Tell Mira we need the blue boat.” rewritten to “Tell Mirror we need the blue coat.”,
+compare keeping the rewrite, vetoing it entirely and restoring only Mira. Score against
+each possible answer separately after freezing.
+
+| Intended words | Rewrite errors | Veto errors | Selective errors |
+| --- | ---: | ---: | ---: |
+| Mira, coat | 1 | 1 | 0 |
+| Mirror, coat | 0 | 2 | 1 |
+
+These are alternate labels on one example. Equal weighting hides one gain and one loss.
+Report improved and worsened lines separately. Word errors ignore case and punctuation,
+while exact lines require identical text. No rule runs on delivered subtitles. Before
+testing on episodes, verify actual line-stage losses and independently dated choices.
+Check ordinary-word negatives and unrelated dialogue changes by ear.
+
 ### Count repeated errors across episodes
 
 The [43-episode report](https://github.com/saxlabdev/Captionarr/issues/409#issuecomment-8267652417)
