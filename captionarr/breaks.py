@@ -26,6 +26,11 @@ _TITLES = frozenset("mr mrs ms dr prof sir lady lord miss".split())
 _JOINING = frozenset(
     "and but or nor so because if when while although though since unless until whereas whether".split()
 )
+# Only these common pairings, since "on when" can also follow "depends".
+_PARTICLES = {
+    "on": frozenset("still back left stayed came switched turned went".split()),
+    "in": frozenset("still back came checked logged moved signed walked went".split()),
+}
 _QUESTION = frozenset("that who which what where how why".split())
 _PRONOUNS = frozenset("i you he she it we they".split())
 _PREPOSITIONS = frozenset(
@@ -278,3 +283,19 @@ def dialogue_lines(words: Sequence[str], width: int) -> tuple[str, ...] | None:
         if score > -200:
             options.append((i >= 3, score, -i, pair))
     return max(options)[-1] if options else original
+
+
+def particle_lines(rows: tuple[str, ...], width: int) -> tuple[str, ...]:
+    """Keep a particle with its predicate before a time clause in single-speaker dialogue."""
+    if len(rows) != 2:
+        return rows
+    left, right = rows
+    predicate = left.rsplit(" ", 1)[-1].lower()
+    particle, _, clause = right.partition(" ")
+    if predicate not in _PARTICLES.get(particle, ()):
+        return rows
+    tail = clause.split()
+    if len(tail) < 3 or tail[0] not in {"when", "while", "before", "after", "until"}:
+        return rows
+    first = left + " " + particle
+    return (first, clause) if len(first) <= width else rows

@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 13  # raise it when the same words and layout give another file
+VERSION = 14  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -650,7 +650,13 @@ def finished(
             # Preserve existing short gaps. A longer tail must not create flicker.
             latest = kept[i + 1].start - max(FLICKER, layout.frames(2))
             limit = min(limit, max(cue.end, latest))
-        final.extend(_pause_split(cue, by_words[cue.words], words, layout, limit))
+        part = by_words[cue.words]
+        # Never split a multiword unit or move a particle between speakers.
+        if len(cue.lines) == 2 and all(x.voice == part[0].voice and " " not in x.text for x in part):
+            rows = breaks.particle_lines(cue.lines, layout.width)
+            if rows != cue.lines:
+                cue = replace(cue, lines=rows)
+        final.extend(_pause_split(cue, part, words, layout, limit))
     _finish_phrases(final, by_words, words, layout)
     _recover_lead(final, by_words, words, layout)
     return final, frozenset(gone)

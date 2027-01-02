@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-13-2cf36779d787212d")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-14-6c34ba4e8a3dccae")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -318,6 +318,46 @@ class Times(unittest.TestCase):
         busy = replace(following, text="We have to stick together now.")
         made, _ = render.finished([first, busy])
         self.assertEqual([(c.start, c.end) for c in made], [(18, 204), (213, 390)])
+
+    def test_particle_stays_with_its_verb_before_a_time_clause(self):
+        for first, second in (
+            ("but the kitchen light was still on", "when I came home."),
+            ("but the kitchen light was turned on", "when I came home."),
+            ("and my brother was still logged in", "when I checked."),
+            ("The driver had already checked in", "before I got there."),
+        ):
+            tokens = (first + " " + second).split()
+            self.assertEqual(breaks.particle_lines(breaks.dialogue_lines(tokens, 42), 42), (first, second))
+            self.assertEqual(breaks.lines(tokens, 42)[1].split()[0], first.split()[-1])
+        for text, width in (
+            ("The final decision depends on when the bus arrives.", 42),
+            ("but the kitchen light was still on when I came home.", 32),
+            ("We were still on the road when the storm reached us.", 42),
+        ):
+            rows = breaks.dialogue_lines(text.split(), width)
+            self.assertEqual(breaks.particle_lines(rows, width), rows)
+
+    def test_particle_wrap_changes_only_final_single_speaker_rows(self):
+        words = spoken("but the kitchen light was still on when I came home.")
+        plan, = cues(shown(words))
+        self.assertEqual(plan.lines, ("but the kitchen light was still", "on when I came home."))
+        expected = replace(plan, lines=("but the kitchen light was still on", "when I came home."))
+        self.assertEqual(render.finished(words)[0], [expected])
+        voices = {i: int(i >= 6) for i in range(len(words))}
+        self.assertEqual(render.finished(words, voices=voices)[0], cues(shown(words, voices)))
+
+    def test_particle_wrap_makes_the_spoken_pause_available(self):
+        tokens = "We checked every single window but the kitchen light was still on when I came home.".split()
+        words = [replace(word, text=token) for word, token in zip(self.camera_words(), tokens, strict=True)]
+        self.assertEqual(cues(shown(words))[1].lines, ("but the kitchen light was still", "on when I came home."))
+        made, gone = render.finished(words)
+        self.assertFalse(gone)
+        self.assertEqual(made[0].lines, ("We checked every single window", "but the kitchen light was still on"))
+        self.assertEqual(made[1].lines, ("when I came home.",))
+        self.assertEqual(made[0].words + made[1].words, tuple(range(len(tokens))))
+        self.assertEqual(made[1].start - made[0].end, Layout().frames(2))
+        for cue in made:
+            self.assertLessEqual(100 * sum(map(len, cue.lines)), 20 * (cue.end - cue.start))
 
     def camera_words(self, pause=.1):
         text = "I checked the security cameras and the front door was still locked when I got back."
