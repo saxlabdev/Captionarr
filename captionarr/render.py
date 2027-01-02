@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 14  # raise it when the same words and layout give another file
+VERSION = 15  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -38,6 +38,7 @@ ROW_LEAD = 175  # how early a moved continuation row may appear before its first
 ROW_LIMIT = 400  # maximum combined exposure after moving a full row
 VISIBLE = 5  # crowded words get at least this
 READ = 20  # characters a second
+LONG_PAUSE = 2.0  # seconds of confirmed silence before a delayed answer
 LEFT = 0.08  # seconds of a word that stay when its quiet beginning is skipped
 
 # What a recogniser writes where nobody speaks, mostly over music. People say it too, so the words alone prove nothing.
@@ -556,6 +557,24 @@ def _recover_lead(cues, by_words, words, layout):
             cues[i + 1] = replace(right, start=right.start + shift)
 
 
+def _resume_after_pause(cues, words, layout):
+    """Avoid previewing a separate answer when the full cue fits from speech onset."""
+    minimum = max(84, layout.frames(20))
+    for i in range(1, len(cues)):
+        previous, cue = cues[i - 1], cues[i]
+        if cue.start - previous.end < FLICKER or previous.words[-1] + 1 != cue.words[0]:
+            continue
+        if any(words[k].start is None or words[k].end is None for k in previous.words + cue.words):
+            continue
+        stop = max(words[k].end for k in previous.words)
+        onset = min(words[k].start for k in cue.words)
+        if _pause(onset, stop) < LONG_PAUSE:
+            continue
+        start = math.ceil(onset * 100 - 1e-8)
+        if cue.start < start and cue.end - start >= _reading_time(cue, minimum, 17):
+            cues[i] = replace(cue, start=start)
+
+
 def _pause_split(cue, part, words, layout, limit):
     """Keep a delayed answer out of the preceding dialogue. All pieces must fit."""
     if len(part) < 2 or any(x.voice not in (None, part[0].voice) for x in part):
@@ -571,7 +590,7 @@ def _pause_split(cue, part, words, layout, limit):
         offset = max(words[n].end for n in unit.words)
         if previous is not None and onset < previous:
             return [cue]
-        if stop is None or _pause(onset, stop) >= 2.0:
+        if stop is None or _pause(onset, stop) >= LONG_PAUSE:
             groups.append((i, onset))
         previous = onset
         stop = offset if stop is None else max(stop, offset)
@@ -659,6 +678,7 @@ def finished(
         final.extend(_pause_split(cue, part, words, layout, limit))
     _finish_phrases(final, by_words, words, layout)
     _recover_lead(final, by_words, words, layout)
+    _resume_after_pause(final, words, layout)
     return final, frozenset(gone)
 
 
