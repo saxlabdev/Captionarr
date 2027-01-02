@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 12  # raise it when the same words and layout give another file
+VERSION = 14  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -34,6 +34,8 @@ HOLD = 80  # and up to this long after its last word when it could not be read o
 DELAY = 50  # the most a start moves later so that a short one before it can be seen
 FLICKER = 50  # display gaps shorter than half a second, at any picture rate
 LONGEST = 700
+ROW_LEAD = 175  # how early a moved continuation row may appear before its first word
+ROW_LIMIT = 400  # maximum combined exposure after moving a full row
 VISIBLE = 5  # crowded words get at least this
 READ = 20  # characters a second
 LEFT = 0.08  # seconds of a word that stay when its quiet beginning is skipped
@@ -483,13 +485,18 @@ def _finish_phrases(cues, by_words, words, layout):
         if any(y.words[0] != x.words[0] + 1 or y.start < x.end or _pause(y.start, x.end) >= .5
                for x, y in zip(units, units[1:])):
             continue
-        if (breaks.ends_sentence(a[-1].text) or a[-1].text.endswith((",", ";", ":", "—", "–"))
-                or breaks.starts_clause(b[0].text)):
+        if breaks.ends_sentence(a[-1].text) or a[-1].text.endswith((",", ";", ":", "—", "–")):
             continue
-        # Move at most three words of continuous speech, leaving at least three.
-        # Stop before a pause or a sentence end instead of revealing a new thought.
+        # Usually move at most three words. At a conjunction only move a
+        # complete continuation row, and only if lead recovery cannot suffice.
+        row = breaks.starts_clause(b[0].text)
+        if row and (b[0].text not in ("and", "but") or len(left.lines) != 1 or len(right.lines) != 2
+                    or len(left.lines[0]) * 100 <= READ * (left.end - left.start + LATE)
+                    or _pause(b[0].start, left.start / 100) > ROW_LEAD / 100):
+            continue
+        limit = len(b) - 3 if row else min(3, len(b) - 3)
         old_pause = _pause(b[0].start, a[-1].end)
-        for n in range(1, min(3, len(b) - 3) + 1):
+        for n in range(1, limit + 1):
             previous = b[n - 2] if n > 1 else a[-1]
             if _pause(b[n - 1].start, previous.end) >= .1 or breaks.ends_sentence(b[n - 1].text):
                 break
@@ -504,6 +511,9 @@ def _finish_phrases(cues, by_words, words, layout):
             before = _lines(a + b[:n], layout, final=True)
             after = _lines(b[n:], layout, final=True)
             if not before or not after:
+                continue
+            if row and (before != left.lines + right.lines[:1] or after != right.lines[1:]
+                        or start - gap - left.start > ROW_LIMIT):
                 continue
             minimum = max(84, layout.frames(20))
             first, second = start - gap - left.start, right.end - start
@@ -640,7 +650,13 @@ def finished(
             # Preserve existing short gaps. A longer tail must not create flicker.
             latest = kept[i + 1].start - max(FLICKER, layout.frames(2))
             limit = min(limit, max(cue.end, latest))
-        final.extend(_pause_split(cue, by_words[cue.words], words, layout, limit))
+        part = by_words[cue.words]
+        # Never split a multiword unit or move a particle between speakers.
+        if len(cue.lines) == 2 and all(x.voice == part[0].voice and " " not in x.text for x in part):
+            rows = breaks.particle_lines(cue.lines, layout.width)
+            if rows != cue.lines:
+                cue = replace(cue, lines=rows)
+        final.extend(_pause_split(cue, part, words, layout, limit))
     _finish_phrases(final, by_words, words, layout)
     _recover_lead(final, by_words, words, layout)
     return final, frozenset(gone)
