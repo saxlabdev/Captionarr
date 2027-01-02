@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-14-6c34ba4e8a3dccae")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-15-7dd4780fb38cbfc0")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -451,6 +451,32 @@ class Times(unittest.TestCase):
             # Timing may recover unused lead, but no word may change cues.
             expected = [replace(left, end=left.end + shift), replace(right, start=right.start + shift)]
             self.assertEqual(render.finished(trial, voices=voices, duration=duration)[0], expected)
+
+    def test_separate_answer_after_long_silence_starts_with_speech(self):
+        for fps in (23.976, 24, 25, 29.97, 30, 50, 60):
+            layout = Layout(fps=fps)
+            words = [Word("Wait.", 1, 1.6), Word("It", 5, 5.3), Word("was", 5.3, 5.7), Word("me.", 5.7, 6)]
+            first, answer = cues(shown(words), layout)
+            self.assertEqual(answer.start, 478)
+            made, gone = render.finished(words, layout=layout)
+            self.assertFalse(gone)
+            self.assertEqual(made, [first, replace(answer, start=500)])
+            self.assertIn(b"0:00:05.00,0:00:06.30", ass(made))
+            self.assertIn(b"00:00:05,000 --> 00:00:06,300", formats.srt(made))
+
+    def test_resumed_dialogue_needs_silence_and_reading_room(self):
+        first = Word("Wait.", 1, 1.6)
+        answer = Word("It was me.", 3.6, 4.6)
+        for trial, duration in (
+            ([first, replace(answer, start=3.599)], None),
+            ([first, replace(answer, text="The south gate is open.")], None),
+            ([first, answer], 4.42),
+            ([first, Word("It", 3.6, 4), Word("was", None, None), Word("me.", 4.3, 4.6)], None),
+        ):
+            self.assertEqual(render.finished(trial, duration=duration)[0], cues(shown(trial), duration=duration))
+        self.assertEqual(render.finished([first, answer])[0][-1].start, 360)
+        later = replace(answer, start=3.601)
+        self.assertEqual(render.finished([first, later])[0][-1].start, 361)
 
     def test_delayed_answer_in_final_output_only(self):
         words = [Word("The", 1, 1.25), Word("code", 1.25, 1.6), Word("is", 1.6, 2), Word("seven.", 5.001, 5.5)]
