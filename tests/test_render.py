@@ -54,7 +54,7 @@ class Layouts(unittest.TestCase):
     def test_the_revision_names_the_layout(self):
         self.assertEqual(render.revision(), render.revision(Layout()))
         self.assertNotEqual(render.revision(), render.revision(Layout(width=32)))
-        self.assertEqual(render.revision(), "ass-12-ecfda23eb22aa00d")  # another name makes every finished file again
+        self.assertEqual(render.revision(), "ass-13-2cf36779d787212d")  # another name makes every finished file again
 
     def test_a_stock_phrase_before_the_first_line_is_left_out(self):
         first, talk = spoken("Thank you. You!", 0.2), spoken("The bridge is closed.", 30.0)
@@ -318,6 +318,52 @@ class Times(unittest.TestCase):
         busy = replace(following, text="We have to stick together now.")
         made, _ = render.finished([first, busy])
         self.assertEqual([(c.start, c.end) for c in made], [(18, 204), (213, 390)])
+
+    def camera_words(self, pause=.1):
+        text = "I checked the security cameras and the front door was still locked when I got back."
+        words = []
+        start = 1
+        for i, token in enumerate(text.split()):
+            step = .24 if i < 10 else .5 if i < 12 else .3
+            words.append(Word(token, start, start + step - .03))
+            start += step + (pause if i == 11 else 0)
+        return words
+
+    def test_keep_continuous_row_with_rushed_first_clause(self):
+        words = self.camera_words()
+        for fps in (23.976, 24, 25, 29.97, 30, 50, 60):
+            layout = Layout(fps=fps)
+            first, second = cues(shown(words), layout)
+            self.assertEqual(second.lines, ("and the front door was still locked", "when I got back."))
+            made, gone = render.finished(words, layout=layout)
+            self.assertFalse(gone)
+            left, right = made
+            self.assertEqual(left.lines, first.lines + second.lines[:1])
+            self.assertEqual(right.lines, second.lines[1:])
+            self.assertEqual(left.words, tuple(range(12)))
+            self.assertEqual(right.words, tuple(range(12, 16)))
+            self.assertEqual((left.start, right.end), (first.start, second.end))
+            self.assertEqual(right.start - left.end, layout.frames(2))
+            self.assertGreaterEqual(left.end, 437)
+            self.assertLessEqual(right.start, 450)
+            for cue in made:
+                self.assertLessEqual(100 * sum(map(len, cue.lines)), 20 * (cue.end - cue.start))
+
+    def test_keep_rows_in_place_without_a_safe_clause_boundary(self):
+        words = self.camera_words()
+        for trial, voices in (
+            (self.camera_words(.0), {}),
+            (words[:5] + [replace(words[5], text="And")] + words[6:], {}),
+            (words[:11] + [replace(words[11], end=4.92)]
+             + [replace(w, start=w.start + .55, end=w.end + .55) for w in words[12:]], {}),
+            (words, {i: int(i >= 5) for i in range(len(words))}),
+            (words[:7] + [replace(words[7], start=None, end=None)] + words[8:], {}),
+            (words[:6] + [replace(words[6], start=words[5].end - .01)] + words[7:], {}),
+        ):
+            plan = cues(shown(trial, voices))
+            self.assertEqual(plan[0].words, tuple(range(5)))
+            made, _ = render.finished(trial, voices=voices)
+            self.assertEqual([(c.words, c.lines) for c in made], [(c.words, c.lines) for c in plan])
 
     def rushed_phrase(self):
         text = "I have been trying to reach the department of transportation because the bridge is closed."
