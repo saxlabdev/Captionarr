@@ -23,7 +23,7 @@ from . import breaks
 from .recognition import INSIDE, Word, joined
 from .repair import Reading
 
-VERSION = 11  # raise it when the same words and layout give another file
+VERSION = 12  # raise it when the same words and layout give another file
 
 # In hundredths of a second.
 LEAD = 22  # a subtitle may appear this long before its first word when nothing is in the way,
@@ -421,6 +421,10 @@ def cues(
     return _planned(text, layout, duration, together)[0]
 
 
+def _reading_time(cue, minimum, speed):
+    return max(minimum, math.ceil(100 * sum(map(len, cue.lines)) / speed))
+
+
 def _planned(text, layout, duration, together):
     """Keep the displayed units with the plan for final-only pause handling."""
     made, parts = _initial_cues(text, layout, duration, together)
@@ -439,11 +443,11 @@ def _planned(text, layout, duration, together):
         if space != gap:
             continue
         # Only borrow from the next cue's lead. Both edges must move toward speech.
-        needed = max(minimum, math.ceil(100 * sum(map(len, left.lines)) / READ))
+        needed = _reading_time(left, minimum, READ)
         shift = needed - (left.end - left.start)
         if not 0 < shift <= LATE or needed > LONGEST:
             continue
-        reserve = max(minimum, math.ceil(100 * sum(map(len, right.lines)) / 17))
+        reserve = _reading_time(right, minimum, 17)
         if right.end - right.start - shift < reserve:
             continue
         offset = max(word.end for word in parts[i])
@@ -510,6 +514,36 @@ def _finish_phrases(cues, by_words, words, layout):
             cues[i] = Cue(left.start, start - gap, before, left.words + right.words[:n])
             cues[i + 1] = Cue(start, right.end, after, right.words[n:])
             break
+
+
+def _recover_lead(cues, by_words, words, layout):
+    """After reflow, use even a partial reading-time gain when both edges approach speech."""
+    gap = layout.frames(2)
+    minimum = max(84, layout.frames(20))
+    for i in range(len(cues) - 1):
+        left, right = cues[i:i + 2]
+        if right.start - left.end != gap:
+            continue
+        needed = _reading_time(left, minimum, READ) - (left.end - left.start)
+        spare = right.end - right.start - _reading_time(right, minimum, 17)
+        if min(needed, spare) <= 0:
+            continue
+        # Leave splits, clause moves and omissions alone. Inferred times cannot
+        # establish that the next line really has unused lead.
+        if (left.words not in by_words or right.words not in by_words
+                or left.words[-1] + 1 != right.words[0]
+                or any(words[k].start is None or words[k].end is None for k in left.words + right.words)):
+            continue
+        offset = max(words[k].end for k in left.words)
+        onset = min(words[k].start for k in right.words)
+        if offset > onset:
+            continue
+        shift = min(needed, spare, LATE, LONGEST - (left.end - left.start),
+                    math.floor(offset * 100 + 1e-8) - left.end,
+                    math.floor(onset * 100 + 1e-8) - right.start)
+        if shift > 0:
+            cues[i] = replace(left, end=left.end + shift)
+            cues[i + 1] = replace(right, start=right.start + shift)
 
 
 def _pause_split(cue, part, words, layout, limit):
@@ -608,6 +642,7 @@ def finished(
             limit = min(limit, max(cue.end, latest))
         final.extend(_pause_split(cue, by_words[cue.words], words, layout, limit))
     _finish_phrases(final, by_words, words, layout)
+    _recover_lead(final, by_words, words, layout)
     return final, frozenset(gone)
 
 
